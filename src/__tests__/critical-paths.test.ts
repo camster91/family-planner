@@ -25,6 +25,7 @@ jest.mock("next/server", () => ({
 import {
   signToken,
   verifyToken,
+  getJwtSecret,
   hashPassword,
   verifyPassword,
 } from "@/lib/auth";
@@ -72,6 +73,21 @@ describe("Auth", () => {
       const token = signToken({ userId: "u1", email: "a@b.com" });
       const tampered = token.slice(0, -3) + "xyz";
       expect(verifyToken(tampered)).toBeNull();
+    });
+
+    it("signs with HS256 and accepts no other algorithm, even with the right secret", () => {
+      const token = signToken({ userId: "u1", email: "a@b.com" });
+      const header = JSON.parse(
+        Buffer.from(token.split(".")[0], "base64url").toString(),
+      );
+      expect(header.alg).toBe("HS256");
+      const jwt = jest.requireActual("jsonwebtoken");
+      const hs512 = jwt.sign(
+        { userId: "u1", email: "a@b.com" },
+        getJwtSecret(),
+        { algorithm: "HS512" },
+      );
+      expect(verifyToken(hs512)).toBeNull();
     });
   });
 
