@@ -31,6 +31,12 @@ jobs:
         with:
           java-version: "21"
           distribution: temurin
+          # Reuse downloaded Gradle dependencies between runs. Without it every
+          # run fetches everything from Maven Central again, which rate-limits
+          # shared GitHub runners (HTTP 429) and fails the job. Keyed on the
+          # Gradle files, so a dependency change starts a fresh cache. The
+          # signing workflow (apk.yml) intentionally stays uncached.
+          cache: gradle
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
           packages: platform-tools
