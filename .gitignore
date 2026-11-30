@@ -58,3 +58,6 @@ next-env.d.ts
 # Generated Workers read client; SQL migrations remain canonical
 /prisma/cloudflare-read.prisma
 /src/generated/cloudflare-read/
+
+# Local agent working notes (not source)
+/work/
