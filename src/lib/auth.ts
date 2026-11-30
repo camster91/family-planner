@@ -135,13 +135,20 @@ export async function safeVerifyPassword(
     : bcrypt.compare(password, hash || DUMMY_HASH)
 }
 
+/**
+ * Session tokens are HMAC-signed with the shared secret. Pin the algorithm on
+ * both sides so a token can never be accepted under another algorithm (for
+ * example if the key type or library defaults change).
+ */
+const JWT_ALGORITHM = 'HS256' as const
+
 export function signToken(payload: TokenPayload): string {
-  return jwt.sign({ ...payload, sid: randomUUID() }, getJwtSecret(), { expiresIn: '7d' })
+  return jwt.sign({ ...payload, sid: randomUUID() }, getJwtSecret(), { algorithm: JWT_ALGORITHM, expiresIn: '7d' })
 }
 
 export function verifyToken(token: string): TokenPayload | null {
   try {
-    const decoded = jwt.verify(token, getJwtSecret()) as jwt.JwtPayload
+    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: [JWT_ALGORITHM] }) as jwt.JwtPayload
     if (!decoded.userId || !decoded.email) {
       return null
     }

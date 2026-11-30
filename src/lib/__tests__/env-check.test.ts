@@ -2,6 +2,7 @@ import { assertProductionEnv, checkProductionEnv } from '@/lib/env-check'
 
 const GOOD = {
   NODE_ENV: 'production',
+  HEREWOVEN_STORAGE: 'postgres',
   JWT_SECRET: 'x'.repeat(64),
   DATABASE_URL: 'postgresql://u@h:5432/db',
   MAILGUN_API_KEY: 'key',
@@ -27,6 +28,12 @@ describe('checkProductionEnv', () => {
     expect(checkProductionEnv({ ...GOOD, HEREWOVEN_STORAGE: 'd1', DATABASE_URL: undefined }).errors).toEqual([])
     expect(checkProductionEnv({ ...GOOD, HEREWOVEN_STORAGE: 'typo' }).errors).toEqual(['HEREWOVEN_STORAGE must be postgres or d1.'])
     expect(checkProductionEnv({ ...GOOD, HEREWOVEN_STORAGE: 'd1', JWT_SECRET: undefined }).errors).toHaveLength(1)
+  })
+
+  it('a production server must name its storage: unset is an error, not a PostgreSQL default', () => {
+    expect(checkProductionEnv({ ...GOOD, HEREWOVEN_STORAGE: undefined }).errors).toEqual([
+      'HEREWOVEN_STORAGE is not set: set it to postgres or d1.',
+    ])
   })
 
   it('missing mail or proxy hops are warnings', () => {

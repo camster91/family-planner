@@ -14,6 +14,9 @@ import { brandedEmailHtml, emailButton } from '@/lib/email-layout'
 import { logRouteError, logRouteWarning } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
 
+/** Reset emails one account can receive per hour, whatever the source IP. */
+const FORGOT_PER_ACCOUNT_PER_HOUR = 3
+
 export async function POST(request: NextRequest) {
   try {
     const ip = getClientIp(request)
@@ -53,6 +56,15 @@ export async function POST(request: NextRequest) {
 
     // Always return success to prevent email enumeration
     if (!user) {
+      return NextResponse.json({ message: 'If an account exists with that email, a reset link has been sent.' })
+    }
+
+    // Per-account limit as well as per-IP: requests spread over many IPs must
+    // not flood one person with reset emails (each one also replaces their
+    // live reset link). Answer exactly as for an unknown address, so the
+    // limit does not reveal that the account exists.
+    const accountCheck = await checkRateLimit(`forgot-account:${user.id}`, FORGOT_PER_ACCOUNT_PER_HOUR, 60 * 60 * 1000)
+    if (!accountCheck.allowed) {
       return NextResponse.json({ message: 'If an account exists with that email, a reset link has been sent.' })
     }
 

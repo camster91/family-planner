@@ -96,6 +96,10 @@ USER nextjs
 
 EXPOSE 3000
 
+# The container image is the PostgreSQL runtime (local compose, CI smoke tests
+# and an approved rollback). Production servers must name their database
+# explicitly (src/lib/storage-backend.ts).
+ENV HEREWOVEN_STORAGE=postgres
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 ENV HOST="0.0.0.0"

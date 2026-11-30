@@ -1,6 +1,16 @@
 # Deployment
 
-## Current scoped release route — 2026-10-07
+## Current runtime — Cloudflare Workers (since the 2026-10-29 cutover)
+
+Production runs on Cloudflare Workers with native D1 and private R2 at `https://herewoven.com`. Installed Android clients keep `https://family.ashbi.ca`, which is served by the stateless legacy-alias Worker (`wrangler.legacy-alias.jsonc`), not by a second backend.
+
+- Source/runtime contract, release and recovery: [`docs/architecture/CLOUDFLARE_RUNTIME.md`](docs/architecture/CLOUDFLARE_RUNTIME.md).
+- Live artifact/version identities, domain/TLS and acceptance evidence: [rollout registry #604](https://github.com/camster91/family-planner/issues/604).
+- Releases use an immutable Cloudflare CI artifact with recorded source and verified module checksums. A passing build or merge is not deployment approval (`AGENTS.md`).
+
+Everything below this section describes **retired** routes. The Coolify/VPS runtime is decommissioned. Its container image checks still run in CI for compatibility, and the SSH scripts (`.github/scripts/deploy-over-ssh.sh`, `deploy-vps.sh`) are kept only for an explicitly approved rollback (see `CLOUDFLARE_RUNTIME.md`). Do not use them as a deployment path.
+
+## Historical: Coolify source-build route — 2026-10-07
 
 Protected `main` is the release branch. GitHub-hosted Actions validate the exact source head with Build & Test, E2E and checked-image checks. The existing production deployment recorded in #362/#363/#377 is Coolify **source builds** after main merges, at `https://family.ashbi.ca`.
 
@@ -14,7 +24,7 @@ Candidate-specific scoped authorization and evidence live in `docs/engineering/C
 
 ## Historical SSH transport reference
 
-The following describes the retained manual SSH workflow implementation. It is not the current task's production deployment instruction.
+The following describes the retained manual SSH workflow implementation. It is not a production deployment instruction; the scripts are kept only for an explicitly approved rollback.
 
 
 The retained manual SSH workflow validates and transports a checked image without rebuilding it on the host.
@@ -63,6 +73,6 @@ The production host must already have the Docker network, persistent upload stor
 
 ## Paths intentionally removed
 
-The old local SSH release helper and duplicate CI/GHCR image-publishing workflow were removed. The historical manual SSH path and dormant immutable publisher remain source references. For the current scoped Coolify source-build route, follow the dated section above. Do not activate another production owner.
+The old local SSH release helper and duplicate CI/GHCR image-publishing workflow were removed. The historical manual SSH path and dormant immutable publisher remain source references. For the current runtime, follow the Cloudflare section at the top of this file. Do not activate another production owner.
 
 `scripts/webhook-receiver.sh` and `scripts/family-planner-webhook.service` remain in the repository as a legacy, pull-based deploy trigger. They are not the supported production path. Do not install, enable or use them on a production host without Cameron's explicit approval for that exact action. See `docs/engineering/CI_AND_RELEASE.md`.

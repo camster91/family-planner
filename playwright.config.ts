@@ -144,6 +144,10 @@ export default defineConfig({
       TZ: E2E_TIMEZONE,
       JWT_SECRET: process.env.JWT_SECRET || E2E_DEFAULT_JWT_SECRET,
       NEXT_TELEMETRY_DISABLED: "1",
+      // `next start` is a production server, which must name its database
+      // explicitly (src/lib/storage-backend.ts). The browser suite runs on the
+      // CI PostgreSQL service unless a job chooses otherwise.
+      HEREWOVEN_STORAGE: process.env.HEREWOVEN_STORAGE || "postgres",
       // Real upload journeys need a writable, disposable root. Never fall back
       // to the production /data volume on a fresh unprivileged CI runner.
       UPLOAD_DIR: path.resolve(outputDir, "uploads"),

@@ -56,7 +56,7 @@ Emergency contacts and their printable fridge card are on for new households. Ex
 | Calendar | ical.js |
 | Mobile | Capacitor 8 (Android) |
 | Testing | Jest, Testing Library, Playwright with axe-core |
-| Delivery | Docker, GitHub Actions |
+| Delivery | Cloudflare Workers (D1, R2), GitHub Actions |
 
 ## Getting started
 
@@ -117,9 +117,9 @@ docs/                Product, architecture and engineering docs
 
 ## Deployment
 
-The current release path is protected `main` followed by the existing Coolify source build. Coolify rebuilds the merged revision; this is not promotion of an immutable CI image. Retained manual SSH/image-promotion instructions describe a historical route and must not be triggered as a second deployment. Confirm the exact merged revision at `/api/version`, healthy `/api/health`, approved assets and applicable safe journeys before claiming production success. Keep the prior healthy revision and rollback evidence. Changes to deployment policy or infrastructure require owner approval.
+Production runs on Cloudflare Workers with D1 and private R2 at `https://herewoven.com`. Installed Android clients keep `family.ashbi.ca`, which a stateless alias Worker serves. Releases use an immutable Cloudflare CI artifact; current versions and acceptance evidence are tracked in [#604](https://github.com/camster91/family-planner/issues/604). A passing build or a merge is not deployment approval, and changes to deployment policy or infrastructure require owner approval.
 
-See [Coolify operations](docs/runbooks/COOLIFY_DEPLOY.md). `docker-compose.yml` is for local, self-contained runs.
+See [Cloudflare runtime](docs/architecture/CLOUDFLARE_RUNTIME.md) and [DEPLOYMENT.md](DEPLOYMENT.md). The earlier Coolify/VPS route is retired; its container checks and scripts remain only for compatibility and an approved rollback. `docker-compose.yml` is for local, self-contained runs.
 
 ## License
 

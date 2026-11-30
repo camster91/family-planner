@@ -200,6 +200,25 @@ describe('POST /api/auth/forgot-password email lookup', () => {
     expect(db.rows('user').every((u: any) => !u.reset_token)).toBe(true)
   })
 
+  it('limits reset emails per account across many IPs, answering like an unknown address', async () => {
+    const { sendAccountMail } = jest.requireMock('@/lib/notification-delivery')
+    sendAccountMail.mockClear()
+    // Three from different IPs go out (the per-IP limit never trips).
+    for (const ip of ['198.51.100.1', '198.51.100.2', '198.51.100.3']) {
+      expect((await forgot('parent-a@example.test', ip)).status).toBe(200)
+    }
+    expect(sendAccountMail).toHaveBeenCalledTimes(3)
+    const linkBefore = db.find('user', 'parent-a')!.reset_token
+    // The fourth, from yet another IP: same answer, no email, link unchanged.
+    const res = await forgot('parent-a@example.test', '198.51.100.4')
+    expect(res.status).toBe(200)
+    expect((await res.json()).message).toBe(
+      'If an account exists with that email, a reset link has been sent.',
+    )
+    expect(sendAccountMail).toHaveBeenCalledTimes(3)
+    expect(db.find('user', 'parent-a')!.reset_token).toBe(linkBefore)
+  })
+
   it('does not expose a reset token when NODE_ENV is unset', async () => {
     const { NODE_ENV: _ignoredNodeEnv, ...withoutNodeEnv } = process.env
     // Jest's ProcessEnv declaration requires NODE_ENV even though Workers may omit it.
