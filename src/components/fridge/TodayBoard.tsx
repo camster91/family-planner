@@ -69,6 +69,7 @@ import DisplayPreferencesStatus from "@/components/account/DisplayPreferencesSta
 import personalStyles from "./personal-today.module.css";
 import { PersonQueueStorageRecovery } from "./PersonQueueStorageRecovery";
 import { NextUpRegion } from "./NextUpRegion";
+import { PeopleBoard } from "./PeopleBoard";
 import { useBoardTiles, type BoardActions } from "./board-actions";
 import { usePersonBoardActions } from "./use-person-board-actions";
 
@@ -291,6 +292,16 @@ export function boardGridClass(
     .filter(Boolean)
     .join(" ");
 }
+
+/**
+ * Fridge "by person" layout (board setting `display.view`): the people
+ * timeline fills the screen beside a narrow rail with tonight's dinner and the
+ * grocery list. Portrait tablets put the rail underneath, side by side.
+ */
+const PEOPLE_GRID =
+  "grid gap-3 md:gap-4 2xl:gap-6 [&>*]:min-w-0 lg:landscape:min-h-0 lg:landscape:flex-1 lg:landscape:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] 2xl:landscape:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)] md:portrait:min-h-0 md:portrait:flex-1 md:portrait:grid-rows-[minmax(0,1fr)_auto]";
+const PEOPLE_RAIL =
+  "flex flex-col gap-3 md:gap-4 2xl:gap-6 lg:landscape:min-h-0 lg:landscape:overflow-y-auto md:portrait:grid md:portrait:grid-cols-2 [&>*]:min-w-0";
 
 /**
  * Hides the app chrome for a mounted tablet. Rendered only in fridge mode, so
@@ -841,6 +852,8 @@ export default function TodayBoard({
         displayLocale,
       ),
       people,
+      members: withColors,
+      names,
       weather: weatherView(data.weather, now),
       useSoon: itemsToUseSoon(data.useSoon, now),
       next: nextEvent(data.events, now, displayLocale),
@@ -1274,6 +1287,39 @@ export default function TodayBoard({
                   {renderPersonalSection(section)}
                 </div>
               ))}
+          </div>
+        ) : view && now && fridgeMode && display.view === "people" ? (
+          <div data-testid="board-grid" data-board-view="people" className={PEOPLE_GRID}>
+            <PeopleBoard
+              events={data.events}
+              members={view.members}
+              names={view.names}
+              chores={view.chores}
+              now={now}
+              dayKey={view.day}
+              calendarHref={data.links.calendar}
+              choresHref={data.links.chores}
+              onTick={tiles.tickChore}
+              canTick={tiles.canTickChore}
+            />
+            <div className={PEOPLE_RAIL}>
+              <DinnerRegion
+                day={view.day}
+                dinner={view.dinner}
+                compactLandscape
+                mealsEnabled={data.dinners !== null}
+                mealsHref={data.links.meals}
+                featuresHref={data.links.features}
+              />
+              <GroceriesRegion
+                compactLandscape
+                noList={noGroceryList}
+                shopping={tiles.shopping}
+                listsHref={data.links.lists}
+                onTick={tiles.tickGrocery}
+                action={groceryAction}
+              />
+            </div>
           </div>
         ) : view ? (
           <div

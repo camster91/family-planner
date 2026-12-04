@@ -668,7 +668,7 @@ function displayNames(people: PersonChores[]): Map<string, string> {
  * every palette fill is AA for it (src/lib/member-colors.ts). Decoration: the
  * name is always printed next to it.
  */
-function Monogram({ name, color }: { name: string; color?: MemberColorKey }) {
+export function Monogram({ name, color }: { name: string; color?: MemberColorKey }) {
   return (
     <span
       aria-hidden="true"

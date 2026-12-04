@@ -158,6 +158,7 @@ const boardSchema: z.ZodType<TodayBoardData> = z.object({
         z.literal(30),
       ]),
       night: z.object({ start: clock, end: clock }).nullable(),
+      view: z.enum(["cards", "people"]).optional(),
     })
     .optional(),
   version: z.string().max(128).optional(),

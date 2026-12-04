@@ -35,9 +35,12 @@ export async function testBoardSettings(db: D1Store) {
   const initialBody = initial.body as { display: { photoIds: string[]; uploads: unknown[] }; members: unknown[] }
   check(initialBody.display.photoIds.includes(photoId) && initialBody.display.uploads.length === 1, `photo picker privacy and selected photo: ${JSON.stringify(initial.body)}`)
   check(initialBody.members.length === 2, 'household members only')
-  const saved = await updateD1BoardSettings(person, { memberColors: { [childId]: 'sky' }, display: { idleMinutes: 10, photoIds: [photoId] } }, now, db)
+  check((initial.body as { display: { view?: string } }).display.view === 'cards', 'board view defaults to cards')
+  const saved = await updateD1BoardSettings(person, { memberColors: { [childId]: 'sky' }, display: { idleMinutes: 10, photoIds: [photoId], view: 'people' } }, now, db)
   check(saved.status === 200, 'person board settings write')
   check((await db.prepare('SELECT board_color FROM "User" WHERE id=?1').bind(childId).first<{ board_color: string }>())?.board_color === 'sky', 'member colour persisted')
+  check((await db.prepare('SELECT board_view FROM "Family" WHERE id=?1').bind(familyId).first<{ board_view: string }>())?.board_view === 'people', 'board view persisted')
+  check((await db.prepare('SELECT board_view FROM "Family" WHERE id=?1').bind(foreignFamilyId).first<{ board_view: string }>())?.board_view === 'cards', 'board view stays in its household')
   check((await db.prepare('SELECT count(*) AS n FROM "AuditLog" WHERE family_id=?1 AND action=\'board_settings.changed\'').bind(familyId).first<{ n: number }>())?.n === 1, 'household audit persisted')
   const foreignPhoto = await updateD1BoardSettings(person, { display: { photoIds: ['native-board-settings-foreign-photo'] } }, now, db)
   check(foreignPhoto.status === 400, 'foreign photo refused')
@@ -48,9 +51,10 @@ export async function testBoardSettings(db: D1Store) {
   check(deviceRead.status === 200, 'device board settings read')
   const deviceBody = deviceRead.body as { weather: { place: unknown }; display: Record<string, unknown> }
   check(deviceBody.weather.place === null && !('photoIds' in deviceBody.display), 'device privacy projection')
-  const deviceSaved = await updateD1DeviceBoardSettings(device, elevation, { memberColors: { [childId]: 'green' }, display: { idleMinutes: 15 }, deviceWrites: { enabled: true } }, now, db)
+  const deviceSaved = await updateD1DeviceBoardSettings(device, elevation, { memberColors: { [childId]: 'green' }, display: { idleMinutes: 15, view: 'cards' }, deviceWrites: { enabled: true } }, now, db)
   check(deviceSaved.status === 200, `device board settings write: ${JSON.stringify(deviceSaved)}`)
   check((await db.prepare('SELECT device_writes_enabled AS enabled FROM "Family" WHERE id=?1').bind(familyId).first<{ enabled: number }>())?.enabled === 1, 'device writes persisted')
+  check((await db.prepare('SELECT board_view FROM "Family" WHERE id=?1').bind(familyId).first<{ board_view: string }>())?.board_view === 'cards', 'elevated tablet sets board view')
   const event = await db.prepare('SELECT metadata FROM "DeviceAuditEvent" WHERE device_id=?1 AND type=\'device.elevated_action\' ORDER BY created_at DESC LIMIT 1').bind(deviceId).first<{ metadata: string }>()
   check(event?.metadata.includes('update_board_settings') && event.metadata.includes('memberColors'), 'device audit persisted')
   const rejectedPhoto = await updateD1DeviceBoardSettings(device, elevation, { display: { photoIds: [photoId] } }, now, db)
@@ -58,5 +62,5 @@ export async function testBoardSettings(db: D1Store) {
   await db.prepare('UPDATE "HouseholdDevice" SET elevation_expires_at=?1 WHERE id=?2').bind(now.getTime() - 1, deviceId).run()
   const expired = await readD1DeviceBoardSettings(device, elevation, now, db)
   check(expired.status === 403 && expired.code === 'ELEVATION_EXPIRED', 'expired elevation refused')
-  return { personPrivacy: true, personWrite: true, foreignPhotoRefusal: true, devicePrivacy: true, deviceWrite: true, audit: true, elevationExpiry: true }
+  return { personPrivacy: true, personWrite: true, boardView: true, foreignPhotoRefusal: true, devicePrivacy: true, deviceWrite: true, audit: true, elevationExpiry: true }
 }
