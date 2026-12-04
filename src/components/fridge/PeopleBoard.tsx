@@ -50,7 +50,11 @@ function EventBlock({
   // Under an hour the block is one line tall: one line, cut with an ellipsis,
   // instead of a second line clipped in half.
   // Side-by-side lanes are narrow too, so they get one line as well.
-  const short = lanes > 1 || new Date(event.end).getTime() - new Date(event.start).getTime() < 60 * 60 * 1000;
+  const hours = (new Date(event.end).getTime() - new Date(event.start).getTime()) / (60 * 60 * 1000);
+  const short = lanes > 1 || hours < 1;
+  // Longer blocks get as many title lines as the shortest fridge timeline
+  // (about 22px an hour) can hold, ending in an ellipsis, never a half line.
+  const titleLines = hours < 2 ? "line-clamp-1" : hours < 3 ? "line-clamp-2" : "line-clamp-3";
   return (
     <li
       data-testid="people-event"
@@ -71,7 +75,7 @@ function EventBlock({
       <p
         className={cn(
           "text-[15px] font-bold leading-tight md:text-[16px] 2xl:text-[21px]",
-          short ? "truncate" : "break-words",
+          short && "truncate",
         )}
       >
         <span
@@ -82,7 +86,7 @@ function EventBlock({
         >
           {formatTime(event.start, locale)}
         </span>
-        {event.title}
+        {short ? event.title : <span className={cn("block break-words", titleLines)}>{event.title}</span>}
         {ownerName && <span className="sr-only">, {ownerName}</span>}
       </p>
     </li>

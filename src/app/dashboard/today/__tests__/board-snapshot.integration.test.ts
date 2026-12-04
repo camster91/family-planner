@@ -93,11 +93,11 @@ describeWithDatabase('board snapshot against Postgres', () => {
   it('migrate.js defaults: 5 idle minutes, night hours off, no photos', async () => {
     const family = await prisma.family.findUniqueOrThrow({
       where: { id: FAM },
-      select: { ambient_idle_minutes: true, night_start: true, night_end: true, ambient_photo_ids: true },
+      select: { ambient_idle_minutes: true, night_start: true, night_end: true, ambient_photo_ids: true, board_view: true },
     })
-    expect(family).toEqual({ ambient_idle_minutes: 5, night_start: null, night_end: null, ambient_photo_ids: [] })
+    expect(family).toEqual({ ambient_idle_minutes: 5, night_start: null, night_end: null, ambient_photo_ids: [], board_view: 'cards' })
     const board = await lib.loadTodayBoard(prisma, { familyId: FAM, role: 'parent', now: NOW })
-    expect(board.display).toEqual({ idleMinutes: 5, night: null, photos: [] })
+    expect(board.display).toEqual({ idleMinutes: 5, night: null, view: 'cards', photos: [] })
   })
 
   it('stores night hours and photo ids; photos reach members only', async () => {
@@ -109,11 +109,23 @@ describeWithDatabase('board snapshot against Postgres', () => {
     expect(person.display).toEqual({
       idleMinutes: 5,
       night: { start: '21:30', end: '06:30' },
+      view: 'cards',
       photos: [{ id: 'bsint-upload', url: '/api/files/chores/bb5171ab0000aaaa.jpg' }],
     })
     const device = await lib.loadTodayBoard(prisma, { familyId: FAM, audience: 'device', now: NOW })
-    expect(device.display).toEqual({ idleMinutes: 5, night: { start: '21:30', end: '06:30' } })
+    expect(device.display).toEqual({ idleMinutes: 5, night: { start: '21:30', end: '06:30' }, view: 'cards' })
     expect(JSON.stringify(device)).not.toContain('bsint-upload')
+  })
+
+  it('stores the fridge board view and sends it to members and the tablet', async () => {
+    await prisma.family.update({ where: { id: FAM }, data: { board_view: 'people' } })
+    const person = await lib.loadTodayBoard(prisma, { familyId: FAM, role: 'parent', now: NOW })
+    const device = await lib.loadTodayBoard(prisma, { familyId: FAM, audience: 'device', now: NOW })
+    expect(person.display?.view).toBe('people')
+    expect(device.display?.view).toBe('people')
+    // The database refuses anything but the two views.
+    await expect(prisma.family.update({ where: { id: FAM }, data: { board_view: 'grid' } })).rejects.toThrow()
+    await prisma.family.update({ where: { id: FAM }, data: { board_view: 'cards' } })
   })
 
   it('the version is stable, moves on a ticked chore or a deleted row, and ignores the other household', async () => {

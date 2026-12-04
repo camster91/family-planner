@@ -909,6 +909,62 @@ test.describe("Today board: Family A parent", () => {
     }
   });
 
+  test("by-person layout fits one tablet screen with every column, dinner and groceries", async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      ![...LANDSCAPE_HUBS, "tablet-portrait-800x1280"].includes(
+        testInfo.project.name,
+      ),
+      "The by-person fridge layout is for tablet sizes.",
+    );
+    await withDb((db) =>
+      db.query(`UPDATE "Family" SET board_view = 'people' WHERE id = $1`, [A]),
+    );
+    try {
+      await openBoard(page, "/dashboard/today?mode=fridge");
+      const people = page.getByTestId("region-people");
+      await expect(people).toBeVisible();
+      await expect(page.getByTestId("board-grid")).toHaveAttribute(
+        "data-board-view",
+        "people",
+      );
+      const viewport = page.viewportSize();
+      if (!viewport) throw new Error("No viewport");
+      expect(
+        await page.evaluate(() => document.documentElement.scrollHeight),
+      ).toBeLessThanOrEqual(viewport.height);
+      for (const testId of [
+        "region-people",
+        "people-timeline",
+        "region-dinner",
+        "region-groceries",
+      ]) {
+        const box = await page.getByTestId(testId).boundingBox();
+        expect(box, testId).not.toBeNull();
+        expect(box!.y + box!.height, testId).toBeLessThanOrEqual(
+          viewport.height,
+        );
+      }
+      // Every person column fits on screen side by side (no sideways scroll).
+      const headings = people.getByRole("heading", { level: 3 });
+      expect(await headings.count()).toBeGreaterThan(1);
+      for (const heading of await headings.all()) {
+        const box = await heading.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+      }
+      // The timeline gets real height on every tablet size.
+      const timeline = await page.getByTestId("people-timeline").boundingBox();
+      expect(timeline!.height).toBeGreaterThanOrEqual(250);
+      await expectNoHorizontalOverflow(page);
+    } finally {
+      await withDb((db) =>
+        db.query(`UPDATE "Family" SET board_view = 'cards' WHERE id = $1`, [A]),
+      );
+    }
+  });
+
   test("portrait tablet fits one screen with Use soon and Coming up visible", async ({
     page,
   }, testInfo) => {
