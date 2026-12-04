@@ -19,6 +19,12 @@ export const MAX_PEOPLE_COLUMNS = 5
 /** Hours shown when today's events all fit inside them. */
 export const DEFAULT_TIMELINE_START = 7
 export const DEFAULT_TIMELINE_END = 21
+/**
+ * A portrait tablet has less height for the timeline once dinner and
+ * groceries sit under it, so it starts from a shorter day. Events outside it
+ * still widen the timeline.
+ */
+export const PORTRAIT_TIMELINE_HOURS = { start: 8, end: 20 } as const
 
 export interface PlacedEvent {
   event: BoardEvent
@@ -83,6 +89,7 @@ export function peopleDay(
   now: Date,
   dayKey: string,
   maxColumns: number = MAX_PEOPLE_COLUMNS,
+  defaultHours: { start: number; end: number } = { start: DEFAULT_TIMELINE_START, end: DEFAULT_TIMELINE_END },
 ): PeopleDay {
   const dayStart = localMidnight(now)
   const dayEnd = addDays(dayStart, 1)
@@ -115,8 +122,8 @@ export function peopleDay(
     for (const id of ids) perMember.get(id)!.push(e)
   }
 
-  let startHour = DEFAULT_TIMELINE_START
-  let endHour = DEFAULT_TIMELINE_END
+  let startHour = defaultHours.start
+  let endHour = defaultHours.end
   for (const e of timed) {
     startHour = Math.min(startHour, Math.floor(hourOf(new Date(e.start).getTime(), dayStart, dayEnd)))
     endHour = Math.max(endHour, Math.ceil(hourOf(new Date(e.end).getTime(), dayStart, dayEnd)))

@@ -21,7 +21,7 @@ import { Glyph } from "@/components/ui/glyph";
 import { cn } from "@/lib/utils";
 import { ChoreRow, Monogram } from "./regions";
 import { firstName, formatTime, type PersonChores } from "./board-model";
-import { peopleDay, type PeopleColumn, type PlacedEvent } from "./people-day";
+import { MAX_PEOPLE_COLUMNS, peopleDay, type PeopleColumn, type PlacedEvent } from "./people-day";
 import {
   emptyTextClass,
   headerLinkClass,
@@ -123,6 +123,7 @@ export function PeopleBoard({
   choresHref,
   onTick,
   canTick,
+  defaultHours,
 }: {
   events: BoardEvent[];
   /** Household order, with board colours resolved. */
@@ -137,12 +138,14 @@ export function PeopleBoard({
   choresHref: string | null;
   onTick?: ((chore: BoardChore) => void) | null;
   canTick?: (chore: BoardChore) => boolean;
+  /** Hours the timeline starts from before fitting events (shorter on portrait). */
+  defaultHours?: { start: number; end: number };
 }) {
   const text = useTodayBoardText();
   const locale = useDisplayLocale();
   const day = React.useMemo(
-    () => peopleDay(events, members, now, dayKey),
-    [events, members, now, dayKey],
+    () => peopleDay(events, members, now, dayKey, MAX_PEOPLE_COLUMNS, defaultHours),
+    [events, members, now, dayKey, defaultHours],
   );
   const choresByMember = new Map(chores.map((p) => [p.member.id, p]));
   // Every other hour on a long day, and none at the very top edge, so the
@@ -278,7 +281,7 @@ export function PeopleBoard({
           aria-label={text("choresToday")}
           className={cn(
             gridClass,
-            "mt-3 shrink-0 lg:landscape:max-h-[11.5rem] lg:landscape:overflow-y-auto md:portrait:max-h-[16rem] md:portrait:overflow-y-auto 2xl:landscape:max-h-[15rem]",
+            "mt-3 shrink-0 lg:landscape:max-h-[11.5rem] lg:landscape:overflow-y-auto md:portrait:max-h-[10rem] md:portrait:overflow-y-auto 2xl:landscape:max-h-[15rem]",
           )}
           style={gridStyle}
         >

@@ -70,6 +70,12 @@ describe('peopleDay', () => {
     expect(wide.endHour).toBe(23)
   })
 
+  it('starts from shorter hours on a portrait tablet and still fits outside events', () => {
+    const portrait = { start: 8, end: 20 }
+    expect(peopleDay([ev('lunch', 12, 13)], MEMBERS, NOW, DAY, 5, portrait)).toMatchObject({ startHour: 8, endHour: 20 })
+    expect(peopleDay([ev('swim', 7, 8)], MEMBERS, NOW, DAY, 5, portrait).startHour).toBe(7)
+  })
+
   it('places events and the current time as a share of the timeline', () => {
     // 7:00 to 21:00 is 14 hours; 9:00 to 10:00 is the 2nd to 3rd hour.
     const day = peopleDay([ev('school', 9, 10)], MEMBERS, NOW, DAY)

@@ -70,6 +70,7 @@ import personalStyles from "./personal-today.module.css";
 import { PersonQueueStorageRecovery } from "./PersonQueueStorageRecovery";
 import { NextUpRegion } from "./NextUpRegion";
 import { PeopleBoard } from "./PeopleBoard";
+import { PORTRAIT_TIMELINE_HOURS } from "./people-day";
 import { useBoardTiles, type BoardActions } from "./board-actions";
 import { usePersonBoardActions } from "./use-person-board-actions";
 
@@ -300,6 +301,8 @@ export function boardGridClass(
  */
 const PEOPLE_GRID =
   "grid gap-3 md:gap-4 2xl:gap-6 [&>*]:min-w-0 lg:landscape:min-h-0 lg:landscape:flex-1 lg:landscape:grid-cols-[minmax(0,1fr)_minmax(14rem,17rem)] 2xl:landscape:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)] md:portrait:min-h-0 md:portrait:flex-1 md:portrait:grid-rows-[minmax(0,1fr)_auto]";
+/** Grocery rows beside dinner on a portrait tablet; the rest is an honest "+N more". */
+const PORTRAIT_RAIL_GROCERIES = 3;
 const PEOPLE_RAIL =
   "flex flex-col gap-3 md:gap-4 2xl:gap-6 lg:landscape:min-h-0 lg:landscape:overflow-y-auto md:portrait:flex-row md:portrait:items-start [&>*]:min-w-0 md:portrait:[&>*]:flex-1";
 
@@ -1301,6 +1304,7 @@ export default function TodayBoard({
               choresHref={data.links.chores}
               onTick={tiles.tickChore}
               canTick={tiles.canTickChore}
+              defaultHours={fridgeFit === "portrait" ? PORTRAIT_TIMELINE_HOURS : undefined}
             />
             <div className={PEOPLE_RAIL}>
               <DinnerRegion
@@ -1318,7 +1322,7 @@ export default function TodayBoard({
                 listsHref={data.links.lists}
                 onTick={tiles.tickGrocery}
                 action={groceryAction}
-                maxRows={limits?.groceries}
+                maxRows={fridgeFit === "portrait" ? PORTRAIT_RAIL_GROCERIES : limits?.groceries}
               />
             </div>
           </div>
