@@ -12,7 +12,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronRight } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import type { BoardChore, BoardEvent, BoardMember } from "@/app/dashboard/today/today-board-data";
 import { MEMBER_COLOR_CSS, type MemberColorKey } from "@/lib/member-colors";
 import { useTodayBoardText } from "@/i18n/today-board";
@@ -20,14 +20,13 @@ import { useDisplayLocale } from "@/components/ui/use-display-locale";
 import { Glyph } from "@/components/ui/glyph";
 import { cn } from "@/lib/utils";
 import { ChoreRow, Monogram } from "./regions";
-import { formatTime, type PersonChores } from "./board-model";
+import { firstName, formatTime, type PersonChores } from "./board-model";
 import { peopleDay, type PeopleColumn, type PlacedEvent } from "./people-day";
 import {
   emptyTextClass,
   headerLinkClass,
   metaTextClass,
   regionClass,
-  regionTitleClass,
 } from "./styles";
 
 function hourLabel(hour: number, locale: string): string {
@@ -48,11 +47,15 @@ function EventBlock({
 }) {
   const { event, top, height, lane, lanes } = placed;
   const width = 100 / lanes;
+  // Under an hour the block is one line tall: one line, cut with an ellipsis,
+  // instead of a second line clipped in half.
+  // Side-by-side lanes are narrow too, so they get one line as well.
+  const short = lanes > 1 || new Date(event.end).getTime() - new Date(event.start).getTime() < 60 * 60 * 1000;
   return (
     <li
       data-testid="people-event"
       className={cn(
-        "absolute overflow-hidden rounded-[var(--radius-md)] px-2 py-1 md:px-2.5",
+        "absolute overflow-hidden rounded-[var(--radius-md)] px-2 py-0.5 md:px-2.5 md:py-1",
         color ? "text-white" : "border border-[var(--surface-separator)] bg-[var(--surface-fill)] text-label-primary",
       )}
       style={{
@@ -63,10 +66,22 @@ function EventBlock({
         ...(color ? { backgroundColor: MEMBER_COLOR_CSS[color] } : {}),
       }}
     >
-      <p className="text-[13px] font-semibold leading-tight opacity-90 tabular-nums md:text-[14px] 2xl:text-[17px]">
-        {formatTime(event.start, locale)}
-      </p>
-      <p className="break-words text-[15px] font-bold leading-tight md:text-[17px] 2xl:text-[21px]">
+      {/* A short block puts time and title on one line so the title still shows;
+          a longer one gives the time its own line above the title. */}
+      <p
+        className={cn(
+          "text-[15px] font-bold leading-tight md:text-[16px] 2xl:text-[21px]",
+          short ? "truncate" : "break-words",
+        )}
+      >
+        <span
+          className={cn(
+            "whitespace-nowrap text-[13px] font-semibold tabular-nums opacity-90 md:text-[14px] 2xl:text-[17px]",
+            short ? "mr-1.5" : "block",
+          )}
+        >
+          {formatTime(event.start, locale)}
+        </span>
         {event.title}
         {ownerName && <span className="sr-only">, {ownerName}</span>}
       </p>
@@ -82,7 +97,7 @@ function ColumnHeader({
   name: string;
 }) {
   return (
-    <div className="flex min-h-[48px] min-w-0 items-center gap-2.5">
+    <div className="flex min-h-[48px] min-w-0 items-center gap-2.5 md:portrait:flex-col md:portrait:items-start md:portrait:gap-1">
       {column.member ? (
         <Monogram name={name} color={column.member.color} />
       ) : (
@@ -90,7 +105,7 @@ function ColumnHeader({
           <CalendarDays className="h-5 w-5" aria-hidden="true" />
         </Glyph>
       )}
-      <h3 className="min-w-0 truncate text-[19px] font-bold leading-tight text-label-primary md:text-[21px] 2xl:text-[26px]">
+      <h3 className="min-w-0 max-w-full truncate text-[19px] font-bold leading-tight text-label-primary md:text-[21px] 2xl:text-[26px]">
         {name}
       </h3>
     </div>
@@ -130,17 +145,24 @@ export function PeopleBoard({
     [events, members, now, dayKey],
   );
   const choresByMember = new Map(chores.map((p) => [p.member.id, p]));
-  const hours = Array.from(
-    { length: day.endHour - day.startHour },
-    (_, i) => day.startHour + i,
+  // Every other hour on a long day, and none at the very top edge, so the
+  // labels never touch.
+  const span = day.endHour - day.startHour;
+  const step = span > 10 ? 2 : 1;
+  const hours = Array.from({ length: span }, (_, i) => day.startHour + i).filter(
+    (hour) => hour > day.startHour && (hour - day.startHour) % step === 0,
   );
   const columnName = (column: PeopleColumn) =>
     column.member
       ? (names.get(column.member.id) ?? column.member.name)
       : text("everyone");
+  // Narrow screens scroll sideways with readable columns; the fridge hub
+  // fits every column on screen (--people-col-min drops to 0).
   const gridStyle = {
-    gridTemplateColumns: `3rem repeat(${day.columns.length}, minmax(9.5rem, 1fr))`,
+    gridTemplateColumns: `var(--people-gutter) repeat(${day.columns.length}, minmax(var(--people-col-min), 1fr))`,
   };
+  const gridClass =
+    "grid min-w-max gap-x-2 [--people-gutter:2.75rem] [--people-col-min:9.5rem] md:gap-x-3 2xl:[--people-gutter:3.75rem] lg:landscape:min-w-0 lg:landscape:[--people-col-min:0px] md:portrait:min-w-0 md:portrait:[--people-col-min:0px]";
 
   return (
     <section
@@ -151,16 +173,10 @@ export function PeopleBoard({
         "flex min-h-0 flex-col gap-3 lg:landscape:h-full md:portrait:h-full",
       )}
     >
-      <h2 id="board-people-title" className={cn(regionTitleClass, "flex min-h-[48px] items-center")}>
-        {calendarHref ? (
-          <Link href={calendarHref} className={headerLinkClass}>
-            <span>{text("peopleTitle")}</span>
-            <span className="sr-only">, {text("openCalendar")}</span>
-            <ChevronRight className="h-6 w-6 shrink-0 text-label-secondary" aria-hidden="true" />
-          </Link>
-        ) : (
-          text("peopleTitle")
-        )}
+      {/* The timeline needs the height, so the title is for screen readers;
+          the calendar link moves to the corner of the column headings. */}
+      <h2 id="board-people-title" className="sr-only">
+        {text("peopleTitle")}
       </h2>
 
       {day.allDay.length > 0 && (
@@ -181,7 +197,7 @@ export function PeopleBoard({
                   className="rounded-full px-2.5 py-0.5 text-[13px] font-bold text-white md:text-[14px]"
                   style={{ backgroundColor: MEMBER_COLOR_CSS[who.color] }}
                 >
-                  {who.name}
+                  {firstName(who.name)}
                 </span>
               ))}
             </li>
@@ -191,8 +207,15 @@ export function PeopleBoard({
 
       {/* Wide households scroll sideways on a narrow screen; the fridge fits five people. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-x-auto">
-        <div className="grid min-w-max gap-x-3 lg:min-w-0" style={gridStyle}>
-          <span aria-hidden="true" />
+        <div className={gridClass} style={gridStyle}>
+          {calendarHref ? (
+            <Link href={calendarHref} className={cn(headerLinkClass, "justify-center text-label-secondary")}>
+              <CalendarDays className="h-6 w-6" aria-hidden="true" />
+              <span className="sr-only">{text("openCalendar")}</span>
+            </Link>
+          ) : (
+            <span aria-hidden="true" />
+          )}
           {day.columns.map((column) => (
             <ColumnHeader key={column.member?.id ?? "everyone"} column={column} name={columnName(column)} />
           ))}
@@ -200,15 +223,18 @@ export function PeopleBoard({
 
         <div
           data-testid="people-timeline"
-          className="relative mt-2 grid h-[26rem] min-w-max gap-x-3 lg:min-w-0 lg:landscape:h-auto lg:landscape:min-h-[14rem] lg:landscape:flex-1 md:portrait:h-auto md:portrait:min-h-[16rem] md:portrait:flex-1"
+          className={cn(
+            gridClass,
+            "relative mt-2 h-[26rem] lg:landscape:h-auto lg:landscape:min-h-[12rem] lg:landscape:flex-1 md:portrait:h-auto md:portrait:min-h-[16rem] md:portrait:flex-1",
+          )}
           style={gridStyle}
         >
           <ol aria-hidden="true" className="relative">
             {hours.map((hour) => (
               <li
                 key={hour}
-                className="absolute left-0 -translate-y-1/2 text-[12px] font-semibold tabular-nums text-label-secondary first:translate-y-0 md:text-[13px] 2xl:text-[16px]"
-                style={{ top: `${((hour - day.startHour) / (day.endHour - day.startHour)) * 100}%` }}
+                className="absolute left-0 -translate-y-1/2 whitespace-nowrap text-[12px] font-semibold tabular-nums text-label-secondary md:text-[13px] 2xl:text-[16px]"
+                style={{ top: `${((hour - day.startHour) / span) * 100}%` }}
               >
                 {hourLabel(hour, locale)}
               </li>
@@ -245,7 +271,17 @@ export function PeopleBoard({
           )}
         </div>
 
-        <div className="mt-3 grid min-w-max gap-x-3 lg:min-w-0 lg:landscape:max-h-[40%] lg:landscape:overflow-y-auto" style={gridStyle}>
+        {/* Chores keep a bounded strip so the timeline gets the height; a long
+            list scrolls inside it (the strip is keyboard-reachable). */}
+        <div
+          tabIndex={0}
+          aria-label={text("choresToday")}
+          className={cn(
+            gridClass,
+            "mt-3 shrink-0 lg:landscape:max-h-[11.5rem] lg:landscape:overflow-y-auto md:portrait:max-h-[16rem] md:portrait:overflow-y-auto 2xl:landscape:max-h-[15rem]",
+          )}
+          style={gridStyle}
+        >
           <span aria-hidden="true" />
           {day.columns.map((column) => {
             if (!column.member) return <span key="everyone" aria-hidden="true" />;

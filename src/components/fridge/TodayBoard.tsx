@@ -299,9 +299,9 @@ export function boardGridClass(
  * grocery list. Portrait tablets put the rail underneath, side by side.
  */
 const PEOPLE_GRID =
-  "grid gap-3 md:gap-4 2xl:gap-6 [&>*]:min-w-0 lg:landscape:min-h-0 lg:landscape:flex-1 lg:landscape:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] 2xl:landscape:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)] md:portrait:min-h-0 md:portrait:flex-1 md:portrait:grid-rows-[minmax(0,1fr)_auto]";
+  "grid gap-3 md:gap-4 2xl:gap-6 [&>*]:min-w-0 lg:landscape:min-h-0 lg:landscape:flex-1 lg:landscape:grid-cols-[minmax(0,1fr)_minmax(14rem,17rem)] 2xl:landscape:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)] md:portrait:min-h-0 md:portrait:flex-1 md:portrait:grid-rows-[minmax(0,1fr)_auto]";
 const PEOPLE_RAIL =
-  "flex flex-col gap-3 md:gap-4 2xl:gap-6 lg:landscape:min-h-0 lg:landscape:overflow-y-auto md:portrait:grid md:portrait:grid-cols-2 [&>*]:min-w-0";
+  "flex flex-col gap-3 md:gap-4 2xl:gap-6 lg:landscape:min-h-0 lg:landscape:overflow-y-auto md:portrait:flex-row md:portrait:items-start [&>*]:min-w-0 md:portrait:[&>*]:flex-1";
 
 /**
  * Hides the app chrome for a mounted tablet. Rendered only in fridge mode, so
@@ -1318,6 +1318,7 @@ export default function TodayBoard({
                 listsHref={data.links.lists}
                 onTick={tiles.tickGrocery}
                 action={groceryAction}
+                maxRows={limits?.groceries}
               />
             </div>
           </div>
