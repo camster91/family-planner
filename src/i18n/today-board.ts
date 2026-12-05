@@ -59,6 +59,11 @@ export const todayBoardEnglish = {
   openChores: "open chores",
   choresEmpty: "No chores due today.",
   allDoneToday: "All done for today",
+  peopleTitle: "Today by person",
+  everyone: "Everyone",
+  personDay: "{name}'s day",
+  nothingToDo: "Nothing to do",
+  morePeople: "{count} more people on the Chores page",
   inProgress: "In progress",
   overdue: "Overdue",
   profileChoreArchived:
@@ -177,6 +182,11 @@ export const todayBoardSpanish: TodayBoardMessages = {
   openChores: "abrir tareas",
   choresEmpty: "No hay tareas para hoy.",
   allDoneToday: "Todo listo por hoy",
+  peopleTitle: "Hoy por persona",
+  everyone: "Todos",
+  personDay: "El día de {name}",
+  nothingToDo: "Nada pendiente",
+  morePeople: "{count} personas más en la página de tareas",
   inProgress: "En curso",
   overdue: "Atrasada",
   profileChoreArchived:

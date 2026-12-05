@@ -24,6 +24,7 @@ import {
   MAX_AMBIENT_PHOTOS,
   idleMinutesFrom,
   nightHoursFrom,
+  boardViewFrom,
   type BoardDisplay,
 } from "@/lib/ambient";
 import { CHORE_PHOTO_FILENAME_RE, chorePhotoPath } from "@/lib/chore-photos";
@@ -234,7 +235,7 @@ async function readFamily(db: D1Session, familyId: string) {
   return db
     .prepare(
       `SELECT features,weather_enabled,weather_label,weather_unit,weather_latitude,weather_longitude,
-    ambient_idle_minutes,night_start,night_end,ambient_photo_ids FROM "Family" WHERE id=?1`,
+    ambient_idle_minutes,night_start,night_end,board_view,ambient_photo_ids FROM "Family" WHERE id=?1`,
     )
     .bind(familyId)
     .first<Row>();
@@ -961,6 +962,7 @@ export async function readD1TodayBoard(
   for (const row of await attachD1EventParticipants(db, options.familyId, events.map((event) => ({ id: event.id })))) {
     if (!row.participants.length) continue;
     events.find((event) => event.id === row.id)!.forPeople = row.participants.map((person) => ({
+      id: person.kind === "account" ? person.id : `profile:${person.id}`,
       name: person.name,
       color: colors.get(person.kind === "account" ? person.id : `profile:${person.id}`) ?? person.color,
     }));
@@ -989,6 +991,7 @@ export async function readD1TodayBoard(
       family?.night_start as string | null,
       family?.night_end as string | null,
     ),
+    view: boardViewFrom(family?.board_view as string | null),
     ...(isDevice ? {} : { photos }),
   };
   const weatherKey = isWeatherEnabledForFamily(family)

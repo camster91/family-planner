@@ -33,6 +33,8 @@ interface DisplaySettings {
   idleMinutes: number
   idleChoices: number[]
   night: { start: string; end: string } | null
+  /** Fridge layout. Optional for older servers (the choice is then hidden). */
+  view?: 'cards' | 'people'
   /** Person audience only: a paired tablet never lists or picks photos. */
   photoIds?: string[]
   uploads?: Array<{ id: string; url: string; createdAt: string }>
@@ -471,6 +473,28 @@ export default function BoardSettings({
 
             {data.display && (
               <>
+                {data.display.view !== undefined && (
+                  <fieldset className="space-y-3" data-testid="board-view-settings">
+                    <legend className="text-headline font-semibold text-label-primary">{text("boardLayout")}</legend>
+                    <p className="text-subhead text-label-secondary">{text("boardLayoutHint")}</p>
+                    <div className="flex flex-wrap gap-4">
+                      {(['cards', 'people'] as const).map((v) => (
+                        <label key={v} className="flex min-h-[44px] items-center gap-2 text-body text-label-primary">
+                          <input
+                            type="radio"
+                            name="board-view"
+                            className="h-5 w-5"
+                            checked={data.display!.view === v}
+                            disabled={busy}
+                            onChange={() => void save({ display: { view: v } }, notice('viewSaved'))}
+                          />
+                          {text(v === 'cards' ? 'viewCards' : 'viewPeople')}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
+
                 <fieldset className="space-y-3" data-testid="calm-display-settings">
                   <legend className="text-headline font-semibold text-label-primary">{text("calmScreen")}</legend>
                   <p className="text-subhead text-label-secondary">{text("calmHint")}</p>

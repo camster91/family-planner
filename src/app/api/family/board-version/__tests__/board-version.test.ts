@@ -242,13 +242,14 @@ describe('board version (#271)', () => {
       expect(board.display).toEqual({
         idleMinutes: 10,
         night: { start: '22:00', end: '06:00' },
+        view: 'cards',
         photos: [{ id: 'up-a', url: '/api/files/chores/aaaaaaaaaaaaaaa1.jpg' }],
       })
     })
 
     it('the device board has the display settings but no photos at all', async () => {
       const body = await (await deviceToday.GET(deviceReq({ cookies: fx.d1.cookies }))).json()
-      expect(body.display).toEqual({ idleMinutes: 10, night: { start: '22:00', end: '06:00' } })
+      expect(body.display).toEqual({ idleMinutes: 10, night: { start: '22:00', end: '06:00' }, view: 'cards' })
       const text = JSON.stringify(body)
       for (const s of ['up-a', 'aaaaaaaaaaaaaaa1', '/api/files', 'photo']) expect(text).not.toContain(s)
     })
