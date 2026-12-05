@@ -4,7 +4,7 @@ One calm home for the whole household: chores, calendar, meals, groceries and li
 
 ![Herewoven](public/brand/woven-grove/logos/herewoven-horizontal.png)
 
-**Live:** https://family.ashbi.ca
+**Live:** https://herewoven.com (installed Android clients still use https://family.ashbi.ca, served by an alias Worker)
 
 **Contributors and agents:** start with [AGENTS.md](AGENTS.md) and [docs/START_HERE.md](docs/START_HERE.md). [CURRENT_STATE.md](docs/CURRENT_STATE.md) records implementation and external gates; the [launch checklist](docs/LAUNCH_CHECKLIST.md) tracks production acceptance. This repository is `camster91/family-planner`; legal and transactional-email naming remain owner decisions (#372).
 
@@ -49,10 +49,10 @@ Emergency contacts and their printable fridge card are on for new households. Ex
 |---|---|
 | Framework | Next.js 16 (App Router), React 18 |
 | Language | TypeScript (strict) |
-| Database | PostgreSQL via Prisma 7 |
+| Database | Cloudflare D1 in production; PostgreSQL via Prisma 7 for local development and CI (being retired) |
 | Auth | Self-hosted JWT session cookies (bcryptjs, jsonwebtoken) |
 | UI | Tailwind CSS with design tokens, lucide icons |
-| State and forms | Zustand, React Hook Form, Zod |
+| Validation | Zod |
 | Calendar | ical.js |
 | Mobile | Capacitor 8 (Android) |
 | Testing | Jest, Testing Library, Playwright with axe-core |
@@ -60,7 +60,7 @@ Emergency contacts and their printable fridge card are on for new households. Ex
 
 ## Getting started
 
-Requires Node.js 22 (see `.nvmrc`) and Docker for the local database.
+Requires Node.js 22 (see `.nvmrc`) and Docker for the local database. Local development still runs on PostgreSQL; production runs on Cloudflare D1, whose native tests are `npm run cloudflare:test:schema`, `cloudflare:test:identity` and `cloudflare:test:reads` (no Docker needed).
 
 ```bash
 git clone https://github.com/camster91/family-planner.git
