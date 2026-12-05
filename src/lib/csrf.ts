@@ -51,12 +51,17 @@ export function validateCsrf(request: NextRequest): NextResponse | null {
     )
   }
 
-  if (cookieToken.length !== headerToken.length) {
+  // Compare bytes, not characters: a header with a non-ASCII character can
+  // have the cookie's length in characters but not in UTF-8 bytes, and
+  // timingSafeEqual throws on unequal buffers (a 500 instead of this 403).
+  const cookieBytes = Buffer.from(cookieToken)
+  const headerBytes = Buffer.from(headerToken)
+  if (cookieBytes.length !== headerBytes.length) {
     return NextResponse.json({ error: 'Invalid CSRF token' }, { status: 403 })
   }
 
   // Constant-time compare
-  if (!crypto.timingSafeEqual(Buffer.from(cookieToken), Buffer.from(headerToken))) {
+  if (!crypto.timingSafeEqual(cookieBytes, headerBytes)) {
     return NextResponse.json({ error: 'Invalid CSRF token' }, { status: 403 })
   }
 

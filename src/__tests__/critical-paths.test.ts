@@ -321,6 +321,19 @@ describe("CSRF protection", () => {
     expect(result?.status).toBe(403);
   });
 
+  it("validateCsrf answers 403, not a crash, for a non-ASCII header of the same length", () => {
+    const token = "a".repeat(64);
+    // 64 characters but 65 UTF-8 bytes: timingSafeEqual would throw on it.
+    const sameLength = "é" + "a".repeat(63);
+    const req = {
+      method: "POST",
+      cookies: { get: () => ({ value: token }) },
+      headers: { get: () => sameLength },
+    } as any;
+    expect(() => validateCsrf(req)).not.toThrow();
+    expect(validateCsrf(req)?.status).toBe(403);
+  });
+
   it("validateCsrf accepts POST with matching token", () => {
     const token = generateCsrfToken();
     const req = {
