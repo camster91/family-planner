@@ -52,6 +52,29 @@ describe('peopleDay', () => {
     expect(day.columns.find((c) => c.member === null)!.events).toHaveLength(1)
   })
 
+  it('matches on the member id when the server sends one, telling same-name twins apart', () => {
+    const twins: BoardMember[] = [
+      { id: 'x', name: 'Sam', color: 'green' },
+      { id: 'y', name: 'Sam', color: 'green' },
+    ]
+    const day = peopleDay([ev('swim', 9, 10, { forPeople: [{ id: 'y', name: 'Sam', color: 'green' }] })], twins, NOW, DAY)
+    expect(day.columns.find((c) => c.member?.id === 'x')!.events).toEqual([])
+    expect(day.columns.find((c) => c.member?.id === 'y')!.events.map((p) => p.event.id)).toEqual(['swim'])
+    expect(day.columns.some((c) => c.member === null)).toBe(false)
+  })
+
+  it('trusts the id over the name and colour, and sends an id past the column cap to the shared column', () => {
+    const renamed = peopleDay(
+      [ev('club', 15, 16, { forPeople: [{ id: 'c', name: 'Old name', color: 'sky' }] })],
+      MEMBERS,
+      NOW,
+      DAY,
+    )
+    expect(renamed.columns.find((c) => c.member?.id === 'c')!.events).toHaveLength(1)
+    const hidden = peopleDay([ev('late', 15, 16, { forPeople: [{ id: 't', name: 'Taylor Child', color: 'orange' }] })], MEMBERS, NOW, DAY, 2)
+    expect(hidden.columns.find((c) => c.member === null)!.events.map((p) => p.event.id)).toEqual(['late'])
+  })
+
   it('keeps all-day events out of the timeline and lists them separately', () => {
     const allDay = ev('holiday', 0, 23, { allDay: true, start: at(0), end: at(23, 59) })
     const day = peopleDay([allDay, ev('lunch', 12, 13)], MEMBERS, NOW, DAY)

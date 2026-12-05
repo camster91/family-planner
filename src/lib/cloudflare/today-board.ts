@@ -962,6 +962,7 @@ export async function readD1TodayBoard(
   for (const row of await attachD1EventParticipants(db, options.familyId, events.map((event) => ({ id: event.id })))) {
     if (!row.participants.length) continue;
     events.find((event) => event.id === row.id)!.forPeople = row.participants.map((person) => ({
+      id: person.kind === "account" ? person.id : `profile:${person.id}`,
       name: person.name,
       color: colors.get(person.kind === "account" ? person.id : `profile:${person.id}`) ?? person.color,
     }));

@@ -7,9 +7,10 @@
  * used here. An event with no people, or whose people are not shown as a
  * column, goes to the shared "Everyone" column so nothing is dropped.
  *
- * `forPeople` carries a name and a board colour, not an id, so a person is
- * matched by both. Two members with the same name and colour cannot be told
- * apart; their events go to "Everyone" rather than to a guess.
+ * A person is matched by the board member id `forPeople` carries. Snapshots
+ * from servers before that id only have a name and a board colour, so those
+ * match on both; two members with the same name and colour cannot be told
+ * apart that way, and their events go to "Everyone" rather than to a guess.
  */
 import type { BoardEvent, BoardMember } from '@/app/dashboard/today/today-board-data'
 import { allDayCovers } from '@/lib/all-day'
@@ -115,6 +116,11 @@ export function peopleDay(
   for (const e of timed) {
     const ids = new Set<string>()
     for (const person of e.forPeople ?? []) {
+      if (person.id !== undefined) {
+        // An id that is not a shown column (a member past the cap) matches nobody.
+        if (perMember.has(person.id)) ids.add(person.id)
+        continue
+      }
       const member = byKey.get(personKey(person.name, person.color))
       if (member) ids.add(member.id)
     }

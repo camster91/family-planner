@@ -99,7 +99,16 @@ export interface BoardEvent {
    * non-empty the board shows these instead of who added it. Absent or empty
    * for clients and servers without the capability.
    */
-  forPeople?: Array<{ name: string; color: MemberColorKey }>
+  forPeople?: Array<{
+    name: string
+    color: MemberColorKey
+    /**
+     * The person's board member id (an account id, or `profile:<id>`), the
+     * same id as in `members`. Optional: older servers and cached snapshots
+     * send name and colour only.
+     */
+    id?: string
+  }>
 }
 
 export interface BoardChore {
@@ -726,6 +735,7 @@ export async function buildTodayBoard(db: Db, options: BuildTodayBoardOptions): 
     events: events.map((e) => {
       const sub = e.source_subscription_id ? subById.get(e.source_subscription_id) : undefined
       const forPeople = (eventPeople.get(e.id) ?? []).map((person) => ({
+        id: person.kind === 'account' ? person.id : profileBoardId(person.id),
         name: person.name,
         // The board's own colour for this person, so a row matches the tiles.
         color: colors.get(person.kind === 'account' ? person.id : profileBoardId(person.id)) ?? person.color,
