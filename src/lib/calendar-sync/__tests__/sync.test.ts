@@ -437,7 +437,14 @@ describe("all-day events (Event.all_day)", () => {
     const ev = imported().find((e) => e.title === "Holiday")!;
     ev.all_day = false;
     const link = links().find((l) => l.event_id === ev.id)!;
-    link.synced_hash = fieldsHash({ ...ev, all_day: false });
+    link.synced_hash = fieldsHash({
+      title: ev.title as string,
+      description: (ev.description as string | null) ?? null,
+      location: (ev.location as string | null) ?? null,
+      start_time: ev.start_time as Date,
+      end_time: ev.end_time as Date,
+      all_day: false,
+    });
     provider.calls = [];
     await syncConnection("conn-a", FAMILY_A, deps);
     expect(ev.all_day).toBe(true);
