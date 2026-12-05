@@ -313,6 +313,8 @@ export async function readChores(
   profileGate: boolean,
   memberProtocol: MemberProtocol,
   overdue = false,
+  /** Window rows to read; the board's own cap unless a caller needs more. */
+  windowMax: number = MAX_CHORES,
 ): Promise<{ rows: ChoreRow[]; hasProfileRows: boolean }> {
   const db = store.withSession("first-primary");
   const rows: ChoreRow[] = [];
@@ -321,7 +323,7 @@ export async function readChores(
   // `overdue`: still-open rows due before `through` (here the window start),
   // most recently due first and bounded (owner decision 2026-11-19,
   // src/lib/chore-today.ts). Otherwise the window, oldest first.
-  const max = overdue ? MAX_OVERDUE_CHORES : MAX_CHORES;
+  const max = overdue ? MAX_OVERDUE_CHORES : windowMax;
   const cmp = overdue ? "<" : ">";
   const dir = overdue ? "DESC" : "ASC";
   const statusSql = overdue
