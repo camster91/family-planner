@@ -926,9 +926,12 @@ test.describe("Today board: Family A parent", () => {
     // A silent no-op update would leave the cards and hide a real failure.
     expect(updated.rowCount).toBe(1);
     try {
-      await openBoard(page, "/dashboard/today?mode=fridge");
+      // Not openBoard: it waits for the card grid's Today region, which this
+      // layout replaces.
+      await page.goto("/dashboard/today?mode=fridge");
       const people = page.getByTestId("region-people");
       await expect(people).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
       await expect(page.getByTestId("board-grid")).toHaveAttribute(
         "data-board-view",
         "people",
