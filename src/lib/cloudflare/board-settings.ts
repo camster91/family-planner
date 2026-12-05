@@ -20,6 +20,7 @@ import {
 } from '@/lib/device-session'
 import { writeD1DeviceAudit, type DeviceAuditInput } from '@/lib/device-audit'
 import { isWeatherEnabled } from '@/lib/weather/board-weather'
+import { boardViewFrom } from '@/lib/ambient'
 import { isValidLatitude, isValidLongitude, roundCoordinate } from '@/lib/weather/open-meteo'
 import { captureD1Reads } from './read-witness'
 import type { D1ReadClient, NativeD1 } from './read-client'
@@ -47,6 +48,7 @@ const FAMILY_FIELDS = {
   ambient_idle_minutes: true,
   night_start: true,
   night_end: true,
+  board_view: true,
   device_writes_enabled: true,
 } as const
 
@@ -75,6 +77,7 @@ function familyForProjection(row: FamilyRow | null, photoIds?: string[]): BoardS
     ambient_idle_minutes: Number(row.ambient_idle_minutes),
     night_start: row.night_start ?? null,
     night_end: row.night_end ?? null,
+    board_view: row.board_view ?? null,
     device_writes_enabled: Boolean(row.device_writes_enabled),
     ...(photoIds ? { ambient_photo_ids: photoIds } : {}),
   }
@@ -92,6 +95,7 @@ function snapshotFromFamily(row: FamilyRow | null, members: MemberRow[], photoId
       ambient_idle_minutes: Number(row.ambient_idle_minutes),
       night_start: row.night_start ?? null,
       night_end: row.night_end ?? null,
+      board_view: row.board_view ?? null,
       ambient_photo_ids: photoIds,
       device_writes_enabled: Boolean(row.device_writes_enabled),
     },
@@ -308,6 +312,7 @@ function normalizedPatch(
       nextFamily.night_start = patch.display.night?.start ?? null
       nextFamily.night_end = patch.display.night?.end ?? null
     }
+    if (patch.display.view !== undefined) nextFamily.board_view = patch.display.view
     if (audience === 'person' && patch.display.photoIds !== undefined) nextPhotoIds = [...new Set(patch.display.photoIds)]
   }
   if (patch.deviceWrites) nextFamily.device_writes_enabled = patch.deviceWrites.enabled
@@ -358,16 +363,16 @@ function familyChanged(before: BoardSettingsSnapshot, after: BoardSettingsSnapsh
 function familyUpdate(session: Pick<D1Store, 'prepare'>, familyId: string, family: FamilyRow, photoIds: string[], includePhotos: boolean) {
   const columns = includePhotos
     ? `weather_enabled=?1,weather_latitude=?2,weather_longitude=?3,weather_label=?4,weather_unit=?5,
-    ambient_idle_minutes=?6,night_start=?7,night_end=?8,ambient_photo_ids=?9,device_writes_enabled=?10`
+    ambient_idle_minutes=?6,night_start=?7,night_end=?8,ambient_photo_ids=?9,device_writes_enabled=?10,board_view=?11`
     : `weather_enabled=?1,weather_latitude=?2,weather_longitude=?3,weather_label=?4,weather_unit=?5,
-    ambient_idle_minutes=?6,night_start=?7,night_end=?8,device_writes_enabled=?9`
+    ambient_idle_minutes=?6,night_start=?7,night_end=?8,device_writes_enabled=?9,board_view=?10`
   const values = includePhotos
     ? [family.weather_enabled ? 1 : 0, family.weather_latitude, family.weather_longitude, family.weather_label, family.weather_unit,
-      family.ambient_idle_minutes, family.night_start, family.night_end, JSON.stringify(photoIds), family.device_writes_enabled ? 1 : 0, familyId]
+      family.ambient_idle_minutes, family.night_start, family.night_end, JSON.stringify(photoIds), family.device_writes_enabled ? 1 : 0, boardViewFrom(family.board_view), familyId]
     : [family.weather_enabled ? 1 : 0, family.weather_latitude, family.weather_longitude, family.weather_label, family.weather_unit,
-      family.ambient_idle_minutes, family.night_start, family.night_end, family.device_writes_enabled ? 1 : 0, familyId]
+      family.ambient_idle_minutes, family.night_start, family.night_end, family.device_writes_enabled ? 1 : 0, boardViewFrom(family.board_view), familyId]
   return session.prepare(`UPDATE "Family" SET
-    ${columns} WHERE id=?${includePhotos ? 11 : 10}`).bind(...values)
+    ${columns} WHERE id=?${includePhotos ? 12 : 11}`).bind(...values)
 }
 
 function memberUpdates(session: Pick<D1Store, 'prepare'>, familyId: string, before: MemberRow[], after: MemberRow[]) {
