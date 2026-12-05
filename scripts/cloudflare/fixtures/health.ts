@@ -73,13 +73,18 @@ export async function testHealth(db: D1Store) {
   check(childSickDays.status === 200 && (childSickDays.body as any).sickDays.length === 1 && (childSickDays.body as any).sickDays[0].person_id === child.userId, 'child sees only own sick day')
   const parentSickDays = await readD1SickDays(parent, db)
   check(parentSickDays.status === 200 && (parentSickDays.body as any).sickDays.length === 1, 'parent sees household sick days')
-  check((await createD1SickDay(child, { person_id: child.userId, severity: 'mild', symptoms: 'Headache' }, db)).status === 201, 'child reports self sick')
+  // Owner decision 2026-11-19: a child sees their own sick days but asks a
+  // parent to start one; a teen may still report themselves.
+  const sickRowsBefore = (await db.prepare(`SELECT count(*) AS n FROM "SickDay" WHERE family_id='health-family-a'`).first<{ n: number }>())?.n
+  check((await createD1SickDay(child, { person_id: child.userId, severity: 'mild', symptoms: 'Headache' }, db)).status === 403, 'child cannot start a sick day for themselves')
   check((await createD1SickDay(child, { person_id: teen.userId, severity: 'mild' }, db)).status === 403, 'child cannot report another member')
+  check((await db.prepare(`SELECT count(*) AS n FROM "SickDay" WHERE family_id='health-family-a'`).first<{ n: number }>())?.n === sickRowsBefore, 'refused child reports write nothing')
+  check((await createD1SickDay(teen, { person_id: teen.userId, severity: 'mild', symptoms: 'Headache' }, db)).status === 201, 'teen reports self sick')
   check((await updateD1SickDay(child, 'health-sick-a', { notes: 'No' }, db)).status === 403, 'child cannot edit sick day')
   const temperature = await updateD1SickDay(parent, 'health-sick-a', { addTemperature: { value: 38.2, unit: 'C' } }, db)
   check(temperature.status === 200, 'parent logs temperature')
   const afterTemperature = await readD1SickDays(parent, db)
-  // A child self-report is created above, so the newest row is not guaranteed
+  // A teen self-report is created above, so the newest row is not guaranteed
   // to be the row whose temperature was appended. Assert against the keyed
   // sick-day record rather than relying on list ordering.
   const sickDayAfterTemperature = (afterTemperature.body as any).sickDays.find((row: any) => row.id === 'health-sick-a')
