@@ -13,6 +13,10 @@ export const kidHomeEnglish = {
   markDoneError: "Couldn't mark it done",
   tryAgain: 'Please try again.',
   connectionError: 'Check your connection and try again.',
+  signedOut: 'Sign in again, then try.',
+  notYourChore: 'Only the person it is for, or a parent, can tick this one.',
+  choreGone: 'This chore is not here any more. Ask a parent.',
+  choreChanged: 'This chore just changed. Refresh to see it.',
   done: 'Done',
   doneToast: '“{title}” done',
   parentWillCheck: 'A parent will check it.',
@@ -78,6 +82,10 @@ export const kidHomeSpanish: Record<keyof typeof kidHomeEnglish, string> = {
   markDoneError: 'No se pudo marcar como hecha',
   tryAgain: 'Inténtalo de nuevo.',
   connectionError: 'Revisa tu conexión e inténtalo de nuevo.',
+  signedOut: 'Vuelve a iniciar sesión e inténtalo.',
+  notYourChore: 'Solo la persona a la que le toca, o un padre, puede marcar esta.',
+  choreGone: 'Esta tarea ya no está. Pregunta a un padre.',
+  choreChanged: 'Esta tarea acaba de cambiar. Actualiza para verla.',
   done: 'Hecha',
   doneToast: '«{title}» hecha',
   parentWillCheck: 'Un padre o madre la revisará.',
@@ -144,6 +152,18 @@ export const kidHomeMessages: Record<
 }
 
 export type KidHomeMessage = keyof typeof kidHomeEnglish
+
+/**
+ * What a child sees when marking a chore done fails, by HTTP status. Never the
+ * server's own text: it is English, may be technical, and may be an object.
+ */
+export function kidMarkDoneMessage(status: number): KidHomeMessage {
+  if (status === 401) return 'signedOut'
+  if (status === 403) return 'notYourChore'
+  if (status === 404) return 'choreGone'
+  if (status === 409) return 'choreChanged'
+  return 'tryAgain'
+}
 
 export function useKidHomeText() {
   const { t: translate } = useTranslation()
