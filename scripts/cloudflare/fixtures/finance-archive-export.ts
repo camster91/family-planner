@@ -56,13 +56,22 @@ function countedStore(database: D1Store) {
       get(target, property, receiver) {
         if (property === "bind")
           return (...values: any[]) => wrap(target.bind(...values));
-        if (property === "first" || property === "all" || property === "run") {
+        // `raw` is how the Prisma D1 adapter reads, so it counts too.
+        if (
+          property === "first" ||
+          property === "all" ||
+          property === "run" ||
+          property === "raw"
+        ) {
           return (...args: any[]) => {
             queries += 1;
             return Reflect.apply(target[property], target, args);
           };
         }
-        return Reflect.get(target, property, receiver);
+        // workerd statements keep private fields: any other method must run
+        // on the real statement, never with the Proxy as `this`.
+        const value = Reflect.get(target, property, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
       },
     });
   const counted: D1Store = {
