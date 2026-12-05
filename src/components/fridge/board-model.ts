@@ -396,9 +396,10 @@ export function nextEvent(events: BoardEvent[], now: Date, locale: string = 'en-
 }
 
 /** Tonight's dinner title for the calm display (as the Dinner region names it), or null. */
-export function dinnerTitle(dinner: BoardDinner | null): string | null {
+export function dinnerTitle(dinner: BoardDinner | null, planned = 'Dinner is planned'): string | null {
   if (!dinner) return null
-  return dinner.recipeName?.trim() || dinner.recipeTitle?.trim() || 'Dinner is planned'
+  // `planned`: the caller's translated words for a dinner with no name.
+  return dinner.recipeName?.trim() || dinner.recipeTitle?.trim() || planned
 }
 
 /** Same day: a use-by item (safety) before a best-before one (quality). */

@@ -30,7 +30,7 @@ export function usePersonBoardActions(
   afterRef.current = afterChange
   const viewerId = viewer?.id ?? null
   const isParent = viewer?.role === 'parent'
-  const profileChoreUnsupported = 'This profile chore needs a newer supported board.'
+  const profileChoreUnsupported = todayText('profileChoreUnsupported')
   const profileChorePaused = todayText('profileChorePaused')
   const isProfileChore = (chore: Parameters<BoardActions['canCompleteChore']>[0]) =>
     chore.subject?.kind === 'profile'
@@ -88,5 +88,5 @@ export function usePersonBoardActions(
       },
       afterChange: () => afterRef.current(),
     }
-  }, [viewerId, isParent, t, profileChorePaused])
+  }, [viewerId, isParent, t, profileChorePaused, profileChoreUnsupported])
 }
