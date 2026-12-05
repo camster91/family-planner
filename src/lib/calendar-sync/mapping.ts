@@ -82,6 +82,8 @@ export interface SyncedFields {
   location: string | null;
   start_time: Date;
   end_time: Date;
+  /** Event.all_day / the provider's all-day flag. */
+  all_day?: boolean;
 }
 
 /** Hash of the fields sync compares; a local edit changes it. */
@@ -94,6 +96,10 @@ export function fieldsHash(e: SyncedFields): string {
         e.location ?? null,
         new Date(e.start_time).getTime(),
         new Date(e.end_time).getTime(),
+        // Only an all-day event adds the flag, so the stored hash of every
+        // timed event is unchanged and nothing is re-pushed for it; turning
+        // all-day on or off locally or remotely now changes the hash.
+        ...(e.all_day ? [true] : []),
       ]),
     )
     .digest("hex");

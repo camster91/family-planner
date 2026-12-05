@@ -38,7 +38,7 @@ import {
 } from "../sync";
 import { decryptToken, encryptToken, tokenAad } from "../token-crypto";
 import { ProviderHttpError } from "../http";
-import { instantToLocalDate, localDateToInstant } from "../mapping";
+import { fieldsHash, instantToLocalDate, localDateToInstant } from "../mapping";
 import {
   clearSyncEnv,
   FakeOAuth,
@@ -398,6 +398,50 @@ describe("all-day events (Event.all_day)", () => {
     const local = db.find("event", "native-allday")!;
     expect(local.all_day).toBe(true);
     expect(provider.live().filter((e) => e.title === "Camping")).toHaveLength(1);
+  });
+
+  it("pushes a local all-day switch on a linked event even when its times are unchanged", async () => {
+    const first = day(4);
+    provider.remoteUpsert("r-bday", {
+      title: "Mom's birthday",
+      start: midnight(first),
+      end: midnight(nextDay(first)),
+      allDay: true,
+    });
+    await syncConnection("conn-a", FAMILY_A, deps);
+    const ev = imported().find((e) => e.title === "Mom's birthday")!;
+    expect(ev.all_day).toBe(true);
+
+    // The parent turns all-day off; the instants stay midnight to midnight.
+    ev.all_day = false;
+    ev.updated_at = new Date(NOW.getTime() + 1000);
+    const res = await syncConnection("conn-a", FAMILY_A, deps);
+    expect(res).toMatchObject({ pushed: { updated: 1 } });
+    expect(provider.items.get("r-bday")!.ev.allDay).toBe(false);
+    // The echo does not turn it back on.
+    await syncConnection("conn-a", FAMILY_A, deps);
+    expect(imported().find((e) => e.title === "Mom's birthday")!.all_day).toBe(false);
+  });
+
+  it("adopts the provider flag for a row pulled before Event.all_day, without pushing it", async () => {
+    const first = day(4);
+    provider.remoteUpsert("r-old", {
+      title: "Holiday",
+      start: midnight(first),
+      end: midnight(nextDay(first)),
+      allDay: true,
+    });
+    await syncConnection("conn-a", FAMILY_A, deps);
+    // Simulate the state an older release left: flag on the link only, and a
+    // hash computed without the flag.
+    const ev = imported().find((e) => e.title === "Holiday")!;
+    ev.all_day = false;
+    const link = links().find((l) => l.event_id === ev.id)!;
+    link.synced_hash = fieldsHash({ ...ev, all_day: false });
+    provider.calls = [];
+    await syncConnection("conn-a", FAMILY_A, deps);
+    expect(ev.all_day).toBe(true);
+    expect(provider.calls.filter((c) => c.startsWith("update"))).toEqual([]);
   });
 
   it("still pushes a timed event as timed", async () => {

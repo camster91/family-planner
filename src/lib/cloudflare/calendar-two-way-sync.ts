@@ -18,7 +18,6 @@ import { importWindow } from "@/lib/calendar-import/sync-values";
 import {
   allDaySpan,
   fieldsHash,
-  isLocalMidnightSpan,
   type SyncedFields,
 } from "@/lib/calendar-sync/mapping";
 import {
@@ -109,6 +108,7 @@ function remoteFields(remote: RemoteEvent): SyncedFields {
     location: remote.location,
     start_time: remote.start,
     end_time: remote.end,
+    all_day: remote.allDay,
   };
 }
 function localFields(event: EventRow): SyncedFields {
@@ -118,6 +118,7 @@ function localFields(event: EventRow): SyncedFields {
     location: event.location,
     start_time: new Date(event.start_time),
     end_time: new Date(event.end_time),
+    all_day: Boolean(event.all_day),
   };
 }
 function errorCode(error: unknown): string {
@@ -387,7 +388,7 @@ function inputFor(
 ) {
   const start = new Date(event.start_time),
     end = new Date(event.end_time);
-  // Same rule as the PostgreSQL sync: an all-day event goes out as dates.
+  // Same rule as the PostgreSQL sync: Event.all_day decides.
   const span = event.all_day ? allDaySpan(start, end, timeZone) : null;
   return {
     title: event.title,
@@ -395,9 +396,7 @@ function inputFor(
     location: event.location,
     start: span?.start ?? start,
     end: span?.end ?? end,
-    allDay:
-      span !== null ||
-      (Boolean(link?.all_day) && isLocalMidnightSpan(start, end, timeZone)),
+    allDay: span !== null,
     timeZone,
     marker: { connectionId: conn.id, eventId: event.id },
   };
@@ -702,6 +701,36 @@ async function pushLocal(
   }
   for (const link of currentLinks.filter((link) => link.event_id)) {
     const event = eventMap.get(link.event_id!);
+    // A provider all-day event pulled before Event.all_day was written
+    // (#664), unedited since: take the flag onto the event and re-stamp the
+    // link, as the PostgreSQL sync does. Then Event.all_day alone decides.
+    if (
+      event &&
+      link.all_day &&
+      !event.all_day &&
+      fieldsHash(localFields(event)) === link.synced_hash
+    ) {
+      event.all_day = 1;
+      const adoptedHash = fieldsHash(localFields(event));
+      await db
+        .withSession("first-primary")
+        .batch([
+          db
+            .prepare(
+              `UPDATE "Event" SET all_day=1 WHERE id=?5 AND family_id=?2
+               AND ${AUTH} AND EXISTS (SELECT 1 FROM "CalendarConnection" WHERE id=?6 AND family_id=?2 AND generation=?7)`,
+            )
+            .bind(...actorArgs(actor), event.id, conn.id, conn.generation),
+          db
+            .prepare(
+              `UPDATE "CalendarEventLink" SET synced_hash=?7 WHERE id=?5 AND connection_id=?6 AND family_id=?2
+               AND ${AUTH} AND EXISTS (SELECT 1 FROM "CalendarConnection" WHERE id=?6 AND family_id=?2 AND generation=?8)`,
+            )
+            .bind(...actorArgs(actor), link.id, conn.id, adoptedHash, conn.generation),
+        ]);
+      link.synced_hash = adoptedHash;
+      continue;
+    }
     if (
       !event ||
       fieldsHash(localFields(event)) === link.synced_hash ||
