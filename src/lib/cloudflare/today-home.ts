@@ -1,5 +1,6 @@
 import { getD1Database, type D1Store } from './database'
 import { isActiveProfileChoreRow, readChores } from './today-board'
+import { HOME_SUMMARY_MAX_CHORES } from '@/lib/board-constants'
 import { addUTCDays, startOfTodayUTC } from '@/lib/dates'
 import { canRoleAccessPath } from '@/lib/kid-access'
 import type { MemberProtocol } from '@/lib/member-subject-contract'
@@ -26,7 +27,8 @@ export async function readD1HomeSummary(
   // src/lib/chore-today.ts). Overdue rows come back most recently due first.
   const [overdue, windowRows] = await Promise.all([
     readChores(store, familyId, new Date(-8640000000000000), from, false, memberProtocol, true),
-    readChores(store, familyId, from, through, false, memberProtocol),
+    // Same window cap as the PostgreSQL summary, not the board's smaller one.
+    readChores(store, familyId, from, through, false, memberProtocol, false, HOME_SUMMARY_MAX_CHORES),
   ])
   const rows = [...overdue.rows.slice().reverse(), ...windowRows.rows]
   // The summary is account-personal: profile-only chores are not listed here.

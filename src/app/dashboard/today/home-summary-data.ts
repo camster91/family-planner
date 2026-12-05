@@ -19,7 +19,7 @@ import { isProfileAgeAllowed, profileRoleSchema } from '@/lib/member-subject-con
 import { profileChoreProtocolRefusal } from '@/lib/chore-profile'
 import { MAX_OVERDUE_CHORES, OPEN_CHORE_STATUSES } from '@/lib/chore-today'
 
-const MAX_CHORES = 120
+import { HOME_SUMMARY_MAX_CHORES as MAX_CHORES } from '@/lib/board-constants'
 
 /**
  * The home summary is intentionally capped. This bounded existence check keeps

@@ -27,15 +27,19 @@ new deployment/provider/scheduler authorization.
 
 ## Must do before the first family signs up
 
+Updated 2026-12-05 for the Cloudflare runtime; older sections below may still describe the retired Coolify/VPS route.
+
 | # | Item | Who | How | Status |
 |---|------|-----|-----|--------|
-| 1 | Production is running the current `main` | Owner | Use the existing protected-main Coolify source-build path; read the exact merged revision from `/api/version`, healthy `/api/health`, approved assets and applicable safe journeys (`runbooks/COOLIFY_DEPLOY.md`). Do not dispatch SSH or change settings | Current `main` is not verified live. Historical source-build revision verified 2026-10-07: PR #379 merge `a80c4753bba6f9aa5f978d4a9cff4ee039f97d44`, healthy `/api/health`, 26 approved asset hashes match. Existing Coolify path; no claim of immutable CI-image promotion. Live role/email/backup/device gates below remain open |
+| 1 | Production is running the current `main` | Owner | Release the immutable Cloudflare CI artifact for the merged revision (`architecture/CLOUDFLARE_RUNTIME.md`, rollout registry #604); then `/api/version` reports that revision and `/api/health` is healthy. A merge is not a deploy | Open. Not re-verified for current `main` since the 2026-10-29 Cloudflare cutover. The Coolify source-build path is retired |
 | 2 | Email sends | Owner | Mailgun domain, DNS (SPF, DKIM, DMARC), sending key in production, open and click tracking off (`runbooks/TRANSACTIONAL_EMAIL.md`) | Open. Without it a new parent cannot verify their email, so cannot sign in, and invites fail. The privacy page says Mailgun open and click tracking is off |
-| 3 | `TRUSTED_PROXY_HOPS` matches the real proxy chain | Owner | See `runbooks/COOLIFY_DEPLOY.md` or `engineering/CI_AND_RELEASE.md`. The server warns at start when it is missing | Open |
-| 4 | Backups run every day and a restore has been tested | Owner | Install the timer (`runbooks/BACKUPS.md`) or use Coolify scheduled backups, then do the restore test | Open. Scripts and retention are on `main` |
+| 3 | Client IP for rate limits is right | Owner | On Workers, leave `TRUSTED_PROXY_HOPS` unset: the Worker rebuilds one forwarding hop from `cf-connecting-ip` and drops client-sent forwarding headers (`architecture/CLOUDFLARE_RUNTIME.md`) | Open: confirm it is unset in the production Worker's variables |
+| 4 | A production recovery point exists and a restore has been tested | Owner | A fresh D1 recovery point or export plus private R2 recovery, restored into an isolated database (`runbooks/BACKUPS.md`, "Current runtime: Cloudflare D1"). The PostgreSQL timer is not for D1 | Open |
 | 5 | Support contact | Owner | Fill in `<SUPPORT_EMAIL>` in `product/BETA_OPERATIONS.md`, on the privacy page and in `src/lib/support.ts` (shown on the in-app Help page, `/dashboard/help`). How to handle requests: `runbooks/SUPPORT.md` | Open |
 | 6 | Privacy page names Mailgun | Agent | The privacy page names Mailgun and what it receives, and says its open and click tracking is off | Done 2026-10-02. Row 2 must keep tracking off so the page stays true |
 | 7 | Smoke test on production after the deploy | Owner, with an agent | Register a test parent, verify by email, create a household, invite a child, assign and complete a chore; then delete the test household | Open. The same journey runs in the E2E workflow (`e2e.yml`, `e2e/signup.spec.ts`), which is informational, not a required check: a merge does not prove it passed, so check that run or do this smoke test |
+| 8 | Pull requests cannot merge with failing CI | Owner | GitHub, Settings, Branches, `main`: require the Build & Test and E2E summary checks, plus "D1 read smoke (full)" once #665 merges. Today none are required, so a PR labelled `auto-merge` merges even with red CI | Open |
+| 9 | CSRF protection runs in production | Owner, with an agent | Send one cookie-authenticated `POST /api/...` without `X-CSRF-Token` to herewoven.com and expect 403 with an `X-Request-Id` header. The check lives only in the Node-runtime middleware | Open |
 
 ## Ready in code (done)
 

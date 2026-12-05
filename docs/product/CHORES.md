@@ -104,6 +104,10 @@ key only; routine names are not on the board or the shared device).
   household tablet-write opt-in (default off) and chores feature on, a picked household member can tick a chore
   due today. It waits for a parent's check, returns no XP and accepts no photo. Device Undo has its own short
   window/ownership rules; it is not the person-session assignee/parent Undo. This change does not alter device gates.
+  The tablet board also lists still-open overdue chores (owner decision 2026-11-19), but O-4 lets it tick only
+  chores due today somewhere, so overdue rows show there without a tick button (`isDueTodaySomewhere` in
+  `src/lib/chore-today.ts`, shared with the server checks). Ticking overdue chores on the tablet would need an
+  owner change to O-4.
 
 ## Taking turns (O-39)
 

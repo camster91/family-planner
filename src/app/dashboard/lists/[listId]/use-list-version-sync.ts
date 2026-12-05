@@ -10,12 +10,15 @@ export function useListVersionSync({
   generatedAt,
   versionQuery,
   refresh,
+  announcementMessage = "The list has been updated.",
 }: {
   listId: string;
   version?: string;
   generatedAt?: string;
   versionQuery?: string;
   refresh: () => void;
+  /** Screen-reader words when a newer list arrives, in the viewer's language. */
+  announcementMessage?: string;
 }) {
   const active = React.useRef(false);
   const contextKey = `${listId}?${versionQuery ?? ""}`;
@@ -61,7 +64,7 @@ export function useListVersionSync({
     checkVersion,
     refresh: safeRefresh,
     enabled: Boolean(version) && !terminal,
-    announcementMessage: "The list has been updated.",
+    announcementMessage,
   });
   return { ...sync, terminal };
 }
