@@ -91,6 +91,12 @@ export function peopleDay(
   dayKey: string,
   maxColumns: number = MAX_PEOPLE_COLUMNS,
   defaultHours: { start: number; end: number } = { start: DEFAULT_TIMELINE_START, end: DEFAULT_TIMELINE_END },
+  /**
+   * The hours a block takes on screen at its minimum height. Blocks are never
+   * shorter than that, so two events closer than it would paint over each
+   * other in one lane; they get side-by-side lanes instead. 0 places by time only.
+   */
+  minBlockHours = 0,
 ): PeopleDay {
   const dayStart = localMidnight(now)
   const dayEnd = addDays(dayStart, 1)
@@ -151,18 +157,20 @@ export function peopleDay(
     for (const e of list) {
       const from = hourOf(new Date(e.start).getTime(), dayStart, dayEnd)
       const to = Math.max(hourOf(new Date(e.end).getTime(), dayStart, dayEnd), from)
+      // Where the block ends on screen, which is later than `to` for a short event.
+      const shownTo = Math.max(to, from + minBlockHours)
       if (from >= clusterEnd) {
         close()
-        clusterEnd = to
+        clusterEnd = shownTo
       } else {
-        clusterEnd = Math.max(clusterEnd, to)
+        clusterEnd = Math.max(clusterEnd, shownTo)
       }
       let lane = laneEnds.findIndex((end) => end <= from)
       if (lane === -1) {
         lane = laneEnds.length
-        laneEnds.push(to)
+        laneEnds.push(shownTo)
       } else {
-        laneEnds[lane] = to
+        laneEnds[lane] = shownTo
       }
       const p: PlacedEvent = { event: e, top: toPercent(from), height: toPercent(to) - toPercent(from), lane, lanes: 1 }
       cluster.push(p)

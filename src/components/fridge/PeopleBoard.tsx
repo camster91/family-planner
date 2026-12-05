@@ -29,6 +29,9 @@ import {
   regionClass,
 } from "./styles";
 
+/** Shortest an event block is drawn, so its time and title stay readable. */
+const MIN_BLOCK_REM = 2.75;
+
 function hourLabel(hour: number, locale: string): string {
   const d = new Date(2000, 0, 1, hour % 24, 0, 0, 0);
   return d.toLocaleTimeString(locale, { hour: "numeric" });
@@ -64,7 +67,7 @@ function EventBlock({
       )}
       style={{
         top: `${top}%`,
-        height: `max(${height}%, 2.75rem)`,
+        height: `max(${height}%, ${MIN_BLOCK_REM}rem)`,
         left: `calc(${lane * width}% + 2px)`,
         width: `calc(${width}% - 4px)`,
         ...(color ? { backgroundColor: MEMBER_COLOR_CSS[color] } : {}),
@@ -147,10 +150,30 @@ export function PeopleBoard({
 }) {
   const text = useTodayBoardText();
   const locale = useDisplayLocale();
-  const day = React.useMemo(
-    () => peopleDay(events, members, now, dayKey, MAX_PEOPLE_COLUMNS, defaultHours),
-    [events, members, now, dayKey, defaultHours],
-  );
+  // The timeline's drawn height, so events closer together than a block's
+  // minimum height get side-by-side lanes instead of painting over each other.
+  const timelineRef = React.useRef<HTMLDivElement>(null);
+  const [minBlockPx, setMinBlockPx] = React.useState(0);
+  const [timelinePx, setTimelinePx] = React.useState(0);
+  React.useEffect(() => {
+    const el = timelineRef.current;
+    if (!el) return;
+    const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    setMinBlockPx(MIN_BLOCK_REM * rootPx);
+    setTimelinePx(el.getBoundingClientRect().height);
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(([entry]) =>
+      setTimelinePx(entry.contentRect.height),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const day = React.useMemo(() => {
+    const byTime = peopleDay(events, members, now, dayKey, MAX_PEOPLE_COLUMNS, defaultHours);
+    if (timelinePx <= 0 || minBlockPx <= 0) return byTime;
+    const pxPerHour = timelinePx / (byTime.endHour - byTime.startHour);
+    return peopleDay(events, members, now, dayKey, MAX_PEOPLE_COLUMNS, defaultHours, minBlockPx / pxPerHour);
+  }, [events, members, now, dayKey, defaultHours, timelinePx, minBlockPx]);
   const choresByMember = new Map(chores.map((p) => [p.member.id, p]));
   // Every other hour on a long day, and none at the very top edge, so the
   // labels never touch.
@@ -229,6 +252,7 @@ export function PeopleBoard({
         </div>
 
         <div
+          ref={timelineRef}
           data-testid="people-timeline"
           className={cn(
             gridClass,

@@ -118,6 +118,21 @@ describe('peopleDay', () => {
     ])
   })
 
+  it('gives back-to-back events their own lanes when blocks are drawn taller than the gap', () => {
+    const half = (id: string, h: number, m: number) => ({ ...ev(id, 0, 0), start: at(h, m), end: at(h, m + 30) })
+    const list = [half('school', 8, 15), half('pickup', 8, 45), ev('lunch', 12, 13)]
+    // By time alone the half hours do not overlap: one lane each.
+    const byTime = peopleDay(list, MEMBERS, NOW, DAY).columns.find((c) => c.member === null)!.events
+    expect(byTime.map((p) => p.lanes)).toEqual([1, 1, 1])
+    // Drawn at least an hour tall, the two would cover each other: two lanes.
+    const drawn = peopleDay(list, MEMBERS, NOW, DAY, 5, undefined, 1).columns.find((c) => c.member === null)!.events
+    expect(drawn.map((p) => [p.event.id, p.lane, p.lanes])).toEqual([
+      ['school', 0, 2],
+      ['pickup', 1, 2],
+      ['lunch', 0, 1],
+    ])
+  })
+
   it('clips an event that started yesterday to the start of today', () => {
     const overnight = { ...ev('overnight', 0, 0), start: at(22, 0, 4), end: at(8) }
     const day = peopleDay([overnight], MEMBERS, NOW, DAY)
