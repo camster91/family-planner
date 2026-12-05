@@ -19,7 +19,12 @@ import {
   type ProviderConfig,
 } from "./config";
 import { ProviderHttpError } from "./http";
-import { fieldsHash, isLocalMidnightSpan, type SyncedFields } from "./mapping";
+import {
+  allDaySpan,
+  fieldsHash,
+  isLocalMidnightSpan,
+  type SyncedFields,
+} from "./mapping";
 import { adapterFor, oauthFor } from "./providers";
 import {
   decryptToken,
@@ -141,12 +146,14 @@ const EVENT_SELECT = {
   end_time: true,
   updated_at: true,
   source_connection_id: true,
+  all_day: true,
 } as const;
 
 type LocalEvent = SyncedFields & {
   id: string;
   updated_at: Date | null;
   source_connection_id: string | null;
+  all_day: boolean;
 };
 
 type Link = {
@@ -343,14 +350,18 @@ async function withAuth<T>(
 function inputFor(ctx: Ctx, ev: LocalEvent, link: Link | null): EventInput {
   const start = new Date(ev.start_time);
   const end = new Date(ev.end_time);
+  // An app all-day event (00:00-23:59) goes out as dates; so does a row the
+  // provider sent as all-day before Event.all_day existed (link flag only).
+  const span = ev.all_day ? allDaySpan(start, end, ctx.timeZone) : null;
   return {
     title: ev.title,
     description: ev.description ?? null,
     location: ev.location ?? null,
-    start,
-    end,
+    start: span?.start ?? start,
+    end: span?.end ?? end,
     allDay:
-      Boolean(link?.all_day) && isLocalMidnightSpan(start, end, ctx.timeZone),
+      span !== null ||
+      (Boolean(link?.all_day) && isLocalMidnightSpan(start, end, ctx.timeZone)),
     timeZone: ctx.timeZone,
     marker: { connectionId: ctx.conn.id, eventId: ev.id },
   };
@@ -494,11 +505,12 @@ async function applyRemote(
         }
       }
       const hash = fieldsHash(incoming);
+      const allDayChanged = Boolean(ev.all_day) !== r.allDay;
       await db.$transaction(async (tx: any) => {
-        if (!sameFields(ev, incoming)) {
+        if (!sameFields(ev, incoming) || allDayChanged) {
           await tx.event.updateMany({
             where: { id: ev.id, family_id: conn.family_id },
-            data: incoming,
+            data: { ...incoming, all_day: r.allDay },
           });
         }
         await tx.calendarEventLink.updateMany({
@@ -512,8 +524,8 @@ async function applyRemote(
           },
         });
       });
-      if (!sameFields(ev, incoming)) summary.pulled.updated++;
-      Object.assign(ev, incoming);
+      if (!sameFields(ev, incoming) || allDayChanged) summary.pulled.updated++;
+      Object.assign(ev, incoming, { all_day: r.allDay });
       Object.assign(link, {
         external_etag: r.etag,
         synced_hash: hash,
@@ -565,6 +577,9 @@ async function applyRemote(
         const created = await tx.event.create({
           data: {
             ...incoming,
+            // The provider's all-day flag, so the board, feed and reminders
+            // treat it as a day, not 00:00-00:00 (src/lib/all-day.ts).
+            all_day: r.allDay,
             family_id: conn.family_id,
             event_type: "other",
             created_by: conn.user_id,
@@ -710,7 +725,7 @@ async function pushLocal(
             external_etag: res.etag,
             external_updated_at: res.updated,
             synced_hash: fieldsHash(ev),
-            all_day: false,
+            all_day: input.allDay,
             synced_at: now,
           },
         }),

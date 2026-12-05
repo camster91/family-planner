@@ -1,6 +1,7 @@
 // Field mapping helpers shared by the provider adapters and the sync engine (#264).
 
 import { createHash } from "crypto";
+import { allDayDays, dayAfter } from "@/lib/all-day";
 import {
   timeZoneOffsetMs,
   zonedWallTimeToUtc,
@@ -53,6 +54,26 @@ export function isLocalMidnightSpan(
     at(start)?.getTime() === start.getTime() &&
     at(end)?.getTime() === end.getTime()
   );
+}
+
+/**
+ * Push shape for an all-day event (`Event.all_day`): midnight of its first day
+ * to midnight after its last day in `timeZone`, the span the providers send
+ * as dates (end exclusive). Works for both stored shapes, 00:00-23:59 from the
+ * app and midnight-to-midnight from a pull (src/lib/all-day.ts).
+ */
+export function allDaySpan(
+  start: Date,
+  end: Date,
+  timeZone: string,
+): { start: Date; end: Date } | null {
+  const days = allDayDays(start, end);
+  if (!days) return null;
+  const from = localDateToInstant(days.first, timeZone);
+  const until = localDateToInstant(dayAfter(days.last), timeZone);
+  return from && until && until.getTime() > from.getTime()
+    ? { start: from, end: until }
+    : null;
 }
 
 export interface SyncedFields {
