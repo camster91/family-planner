@@ -918,9 +918,13 @@ test.describe("Today board: Family A parent", () => {
       ),
       "The by-person fridge layout is for tablet sizes.",
     );
-    await withDb((db) =>
-      db.query(`UPDATE "Family" SET board_view = 'people' WHERE id = $1`, [A]),
+    const updated = await withDb((db) =>
+      db.query(`UPDATE "Family" SET board_view = 'people' WHERE id = $1`, [
+        A.family,
+      ]),
     );
+    // A silent no-op update would leave the cards and hide a real failure.
+    expect(updated.rowCount).toBe(1);
     try {
       await openBoard(page, "/dashboard/today?mode=fridge");
       const people = page.getByTestId("region-people");
@@ -960,7 +964,9 @@ test.describe("Today board: Family A parent", () => {
       await expectNoHorizontalOverflow(page);
     } finally {
       await withDb((db) =>
-        db.query(`UPDATE "Family" SET board_view = 'cards' WHERE id = $1`, [A]),
+        db.query(`UPDATE "Family" SET board_view = 'cards' WHERE id = $1`, [
+          A.family,
+        ]),
       );
     }
   });
