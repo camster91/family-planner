@@ -17,7 +17,6 @@
  */
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { expandSeriesInTx, nextDueDate as nextDueDateForCompletion } from '@/lib/recurringChores'
-import { toDateOnlyUTC } from '@/lib/dates'
 import { recordBetaMetric } from '@/lib/beta-metrics'
 import { choreAssigneeForCreateInTx } from '@/lib/chore-member-subject'
 import { lockHousehold } from '@/lib/household-lock'
@@ -143,20 +142,5 @@ export async function completeChore(
   return completed
 }
 
-/**
- * The calendar days that are "today" somewhere right now: from UTC−12 to
- * UTC+14, as `YYYY-MM-DD`. A shared tablet's zone is not known to the server,
- * so a chore counts as due today when its date-only due day is one of these
- * (at most three days, usually two). Anything older or later is refused.
- */
-export function daysThatAreTodaySomewhere(now: Date): Set<string> {
-  const days = new Set<string>()
-  for (const offsetHours of [-12, 0, 14]) {
-    days.add(toDateOnlyUTC(new Date(now.getTime() + offsetHours * 60 * 60 * 1000)))
-  }
-  return days
-}
-
-export function isDueTodaySomewhere(dueDate: Date, now: Date): boolean {
-  return daysThatAreTodaySomewhere(now).has(toDateOnlyUTC(dueDate))
-}
+// One rule for the server and the tablet's tick buttons (client-safe module).
+export { daysThatAreTodaySomewhere, isDueTodaySomewhere } from '@/lib/chore-today'
