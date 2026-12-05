@@ -22,6 +22,7 @@ import { MEMBER_COLOR_CSS, type MemberColorKey } from "@/lib/member-colors";
 import { firstName, sharedBoardNames } from "@/components/fridge/board-model";
 import { focusRing } from "./styles";
 import { PRODUCT_BRAND } from "@/lib/brand";
+import { isDueTodaySomewhere } from "@/lib/chore-today";
 
 /** A picked member is remembered this long after the last tap (memory only). */
 export const ACTOR_IDLE_MS = 2 * 60 * 1000;
@@ -309,6 +310,9 @@ export function useDeviceBoardActions({
           : prepareSubject(profileIdForChore(chore)),
       canCompleteChore: (chore) => {
         if (chore.actionAvailability?.state === "paused") return false;
+        // Overdue rows are shown but not tickable here: the server takes
+        // only chores due today somewhere (O-4).
+        if (!isDueTodaySomewhere(chore.dueDay, new Date())) return false;
         const profileId = profileIdForChore(chore);
         if (profileId)
           return (
