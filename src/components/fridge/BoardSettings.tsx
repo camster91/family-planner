@@ -97,19 +97,19 @@ async function personRequest<T>(input: string, init: RequestInit | undefined, of
 /** The signed-in parent's routes (person session). */
 export const personBoardSettingsTransport: BoardSettingsTransport = {
   load: () =>
-    personRequest<BoardSettingsData>('/api/family/board-settings', undefined, 'Could not load board settings.'),
+    personRequest<BoardSettingsData>('/api/family/board-settings', undefined, boardSettingsEnglish.loadError),
   save: (patch) =>
     personRequest<BoardSettingsData>(
       '/api/family/board-settings',
       { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) },
-      'Could not save. Check your connection and try again.'
+      boardSettingsEnglish.saveError
     ),
   searchPlaces: async (q) =>
     (
       await personRequest<{ places: Place[] }>(
         `/api/family/board-settings/places?q=${encodeURIComponent(q)}`,
         undefined,
-        'Place search is not reachable right now.'
+        boardSettingsEnglish.searchError
       )
     ).places,
   uploadPhoto: (file) => {
@@ -118,7 +118,7 @@ export const personBoardSettingsTransport: BoardSettingsTransport = {
     return personRequest<{ filename?: string }>(
       '/api/upload',
       { method: 'POST', body: fd },
-      'Could not upload the photo. Check your connection and try again.'
+      boardSettingsEnglish.uploadError
     )
   },
 }

@@ -773,6 +773,7 @@ export default function TodayBoard({
     checkVersion:
       checkVersion ?? (() => fetchPersonBoardVersion(data.memberProtocol)),
     refresh,
+    announcementMessage: text("boardUpdated"),
   });
   const snapshotTime = Date.parse(data.generatedAt);
   const shownSyncAt = cachedSnapshot
@@ -1427,7 +1428,7 @@ export default function TodayBoard({
           now={now}
           weather={view?.weather ?? null}
           next={view?.next ?? null}
-          dinner={dinnerTitle(view?.dinner ?? null)}
+          dinner={dinnerTitle(view?.dinner ?? null, text("dinnerPlanned"))}
           photos={display.photos ?? []}
           onWake={wake}
         />

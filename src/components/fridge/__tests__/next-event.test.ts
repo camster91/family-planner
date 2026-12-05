@@ -47,4 +47,10 @@ describe('dinnerTitle', () => {
     expect(dinnerTitle({ id: 'd', day: '2026-01-05', recipeName: '  ', cookName: null })).toBe('Dinner is planned')
     expect(dinnerTitle(null)).toBeNull()
   })
+
+  it("uses the caller's translated words for an unnamed dinner", () => {
+    expect(dinnerTitle({ id: 'd', day: '2026-01-05', recipeName: null, cookName: null }, 'La cena está planificada')).toBe(
+      'La cena está planificada'
+    )
+  })
 })
