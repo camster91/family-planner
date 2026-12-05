@@ -649,7 +649,7 @@ describe('board setup on the tablet under elevation (#274)', () => {
     expect(res.headers.get('Cache-Control')).toBe('private, no-store')
     const body = await res.json()
     expect(body.weather).toEqual({ available: true, enabled: true, place: { label: 'Home town' }, unit: 'celsius' })
-    expect(body.display).toEqual({ idleMinutes: 5, idleChoices: [0, 1, 2, 5, 10, 15, 30], night: null })
+    expect(body.display).toEqual({ idleMinutes: 5, idleChoices: [0, 1, 2, 5, 10, 15, 30], night: null, view: 'cards' })
     expect(body.deviceWrites).toEqual({ available: true, enabled: false })
     const text = JSON.stringify(body)
     for (const banned of ['43.65', '-79.38', 'up-secret', 'photoIds', 'uploads', FOREIGN, '@example.test']) {
