@@ -135,11 +135,15 @@ export async function buildD1CalendarFeed(
     if (event.description) text("DESCRIPTION", event.description);
     if (event.location) text("LOCATION", event.location);
     if (event.recurrence !== null) {
+      // Only an unreadable rule is "invalid": the byte budget is checked by
+      // append, outside the try, so a full feed still says "too large".
+      let rule: string;
       try {
-        append(fold(`RRULE:${calendarFeedRule(event.recurrence)}`));
+        rule = calendarFeedRule(event.recurrence);
       } catch {
         throw new D1CalendarFeedInvalidRule();
       }
+      append(fold(`RRULE:${rule}`));
     }
     append("END:VEVENT");
   }
