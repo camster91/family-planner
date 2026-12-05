@@ -218,6 +218,10 @@ model Family {
   night_start        String?
   night_end          String?
   ambient_photo_ids  String[]  @default([])
+  // Fridge board view: "cards" (the tile grid, default) or "people" (one
+  // column per person, today's events on a timeline, chores below). Display
+  // only; chosen by a parent in the board settings.
+  board_view         String    @default("cards")
   // Shared-device writes (#274, SHARED_DEVICE.md §9.2). Per-household opt-in,
   // default off: while false a paired tablet stays read-only. A parent turns it
   // on in the board settings (person session or elevated on the tablet).
