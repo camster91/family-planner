@@ -42,7 +42,7 @@ import type { OwnPreparationContext } from "@/lib/event-preparation/discovery";
 import { useLocalNow } from "@/components/ui/use-hydrated";
 import { useDisplayLocale } from "@/components/ui/use-display-locale";
 import { useRewardsText } from "@/i18n/rewards";
-import { useKidHomeText } from "@/i18n/kid-home";
+import { kidMarkDoneMessage, useKidHomeText } from "@/i18n/kid-home";
 import { IDEMPOTENCY_HEADER, newIdempotencyKey } from "@/lib/idempotency-key";
 import Link from "next/link";
 import ExplorePanel from "@/components/layout/ExplorePanel";
@@ -614,11 +614,10 @@ export default function KidHome({
       // optimistic tick, or the chore looks done while the server disagrees.
       if (!res.ok) {
         rollback();
-        const data = await res.json().catch(() => ({}));
         addToast({
           type: "error",
           title: kidHomeText("markDoneError"),
-          message: data.error || kidHomeText("tryAgain"),
+          message: kidHomeText(kidMarkDoneMessage(res.status)),
         });
         return;
       }

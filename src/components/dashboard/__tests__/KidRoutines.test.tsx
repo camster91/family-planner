@@ -698,7 +698,9 @@ describe("KidHome picture routines", () => {
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
     // The child is told, instead of the tick silently disappearing.
     expect(await screen.findByText("Couldn't mark it done")).toBeTruthy();
-    expect(screen.getByText("nope")).toBeTruthy();
+    // A kid-friendly reason, never the server's own text.
+    expect(screen.getByText("Please try again.")).toBeTruthy();
+    expect(screen.queryByText("nope")).toBeNull();
   });
 
   it("says so when the tap cannot reach the server", async () => {

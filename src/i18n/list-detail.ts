@@ -7,6 +7,7 @@ const en = {
   moveOffline: "You’re offline. Moving an item needs a connection.",
   moveFailed: "Couldn’t move this item. Try again.",
   retry: "Retry",
+  listUpdated: "The list has been updated.",
   tryAgain: "Please try again.",
   connection: "Check your connection and try again.",
   restoreFailed: "Couldn't put back “{item}”",
@@ -92,6 +93,7 @@ const en = {
 } as const;
 const es: Record<keyof typeof en, string> = {
   itemPages: "Páginas de elementos",
+  listUpdated: "La lista se ha actualizado.",
   nextItems: "Siguientes elementos",
   firstItems: "Volver a los primeros elementos",
   pageProgress: "{done} de {total} elementos mostrados completados",

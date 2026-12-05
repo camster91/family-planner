@@ -162,7 +162,7 @@ describe("KidHome missions by due day", () => {
     expect(screen.queryByText("Coming up")).toBeNull();
   });
 
-  it("localizes chore error fallbacks without changing a server reason", async () => {
+  it("shows a translated, kid-friendly reason instead of the server's text", async () => {
     replies["/api/chores/complete"] = [
       { status: 500, body: { error: "server reason" } },
     ];
@@ -170,7 +170,19 @@ describe("KidHome missions by due day", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /Tidy bedroom/ }));
     expect(await screen.findByText("No se pudo marcar como hecha")).toBeTruthy();
-    expect(screen.getByText("server reason")).toBeTruthy();
+    expect(screen.getByText("Inténtalo de nuevo.")).toBeTruthy();
+    expect(screen.queryByText("server reason")).toBeNull();
+  });
+
+  it("explains a changed chore, even when the server sends its error as an object", async () => {
+    replies["/api/chores/complete"] = [
+      { status: 409, body: { error: { code: "ROUTINE_OCCURRENCE_UNAVAILABLE", message: "internal" } } },
+    ];
+    renderHome([{ id: "today", title: "Tidy bedroom", due_date: day(0) }]);
+
+    await userEvent.click(screen.getByRole("button", { name: /Tidy bedroom/ }));
+    expect(await screen.findByText("This chore just changed. Refresh to see it.")).toBeTruthy();
+    expect(screen.queryByText("internal")).toBeNull();
   });
 
   it("localizes the completion recovery action", async () => {
