@@ -471,7 +471,10 @@ async function expectBoardTypography(page: Page, fridgeMode: boolean) {
     );
     await expect(
       region(page, "dinner").getByRole("heading", { name: "Dinner tonight" }),
-    ).toHaveCSS("font-size", width >= 768 ? "18px" : "17px");
+    ).toHaveCSS(
+      "font-size",
+      width >= 1400 ? "22px" : width >= 768 ? "18px" : "17px",
+    );
     await expect(
       region(page, "groceries").getByText(
         "To-dos, wishlists and custom lists",
