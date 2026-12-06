@@ -1,6 +1,7 @@
 // Field mapping helpers shared by the provider adapters and the sync engine (#264).
 
 import { createHash } from "crypto";
+import { allDayDays, dayAfter } from "@/lib/all-day";
 import {
   timeZoneOffsetMs,
   zonedWallTimeToUtc,
@@ -55,12 +56,34 @@ export function isLocalMidnightSpan(
   );
 }
 
+/**
+ * Push shape for an all-day event (`Event.all_day`): midnight of its first day
+ * to midnight after its last day in `timeZone`, the span the providers send
+ * as dates (end exclusive). Works for both stored shapes, 00:00-23:59 from the
+ * app and midnight-to-midnight from a pull (src/lib/all-day.ts).
+ */
+export function allDaySpan(
+  start: Date,
+  end: Date,
+  timeZone: string,
+): { start: Date; end: Date } | null {
+  const days = allDayDays(start, end);
+  if (!days) return null;
+  const from = localDateToInstant(days.first, timeZone);
+  const until = localDateToInstant(dayAfter(days.last), timeZone);
+  return from && until && until.getTime() > from.getTime()
+    ? { start: from, end: until }
+    : null;
+}
+
 export interface SyncedFields {
   title: string;
   description: string | null;
   location: string | null;
   start_time: Date;
   end_time: Date;
+  /** Event.all_day / the provider's all-day flag. */
+  all_day?: boolean;
 }
 
 /** Hash of the fields sync compares; a local edit changes it. */
@@ -73,6 +96,10 @@ export function fieldsHash(e: SyncedFields): string {
         e.location ?? null,
         new Date(e.start_time).getTime(),
         new Date(e.end_time).getTime(),
+        // Only an all-day event adds the flag, so the stored hash of every
+        // timed event is unchanged and nothing is re-pushed for it; turning
+        // all-day on or off locally or remotely now changes the hash.
+        ...(e.all_day ? [true] : []),
       ]),
     )
     .digest("hex");
