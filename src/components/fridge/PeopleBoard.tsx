@@ -29,8 +29,15 @@ import {
   regionClass,
 } from "./styles";
 
-/** Shortest an event block is drawn, so its time and title stay readable. */
-const MIN_BLOCK_REM = 2.75;
+/**
+ * Shortest an event block is drawn: one line of time and title. Kept under an
+ * hour's height on the smallest fridge timeline (about 25px), so hourly
+ * back-to-back events stay in one lane at full width instead of squeezing
+ * into side-by-side slivers.
+ */
+const MIN_BLOCK_REM = 1.5;
+/** Below this drawn height a block shows one line; above it, time over title. */
+const TWO_LINE_PX = 44;
 
 function hourLabel(hour: number, locale: string): string {
   const d = new Date(2000, 0, 1, hour % 24, 0, 0, 0);
@@ -42,27 +49,29 @@ function EventBlock({
   color,
   ownerName,
   locale,
+  pxPerHour,
 }: {
   placed: PlacedEvent;
   color: MemberColorKey | null;
   ownerName: string | null;
   locale: string;
+  /** Measured timeline scale; 0 until the board has measured itself. */
+  pxPerHour: number;
 }) {
   const { event, top, height, lane, lanes } = placed;
   const width = 100 / lanes;
-  // Under an hour the block is one line tall: one line, cut with an ellipsis,
-  // instead of a second line clipped in half.
-  // Side-by-side lanes are narrow too, so they get one line as well.
+  // A block too short for two lines (or a narrow side-by-side lane) shows
+  // time and title on one line, cut with an ellipsis, never a half line.
   const hours = (new Date(event.end).getTime() - new Date(event.start).getTime()) / (60 * 60 * 1000);
-  const short = lanes > 1 || hours < 1;
-  // Longer blocks get as many title lines as the shortest fridge timeline
-  // (about 22px an hour) can hold, ending in an ellipsis, never a half line.
-  const titleLines = hours < 2 ? "line-clamp-1" : hours < 3 ? "line-clamp-2" : "line-clamp-3";
+  const drawnPx = pxPerHour > 0 ? hours * pxPerHour : hours * 25;
+  const short = lanes > 1 || drawnPx < TWO_LINE_PX;
+  // Taller blocks get as many title lines as their height holds.
+  const titleLines = drawnPx < 66 ? "line-clamp-1" : drawnPx < 88 ? "line-clamp-2" : "line-clamp-3";
   return (
     <li
       data-testid="people-event"
       className={cn(
-        "absolute overflow-hidden rounded-[var(--radius-md)] px-2 py-0.5 md:px-2.5 md:py-1",
+        "absolute overflow-hidden rounded-[var(--radius-md)] px-2 py-0.5 md:px-2.5",
         color ? "text-white" : "border border-[var(--surface-separator)] bg-[var(--surface-fill)] text-label-primary",
       )}
       style={{
@@ -77,13 +86,13 @@ function EventBlock({
           a longer one gives the time its own line above the title. */}
       <p
         className={cn(
-          "text-[15px] font-bold leading-tight md:text-[16px] 2xl:text-[21px]",
+          "text-[14px] font-bold leading-tight md:text-[15px] 2xl:text-[19px]",
           short && "truncate",
         )}
       >
         <span
           className={cn(
-            "whitespace-nowrap text-[13px] font-semibold tabular-nums opacity-90 md:text-[14px] 2xl:text-[17px]",
+            "whitespace-nowrap text-[12px] font-semibold tabular-nums opacity-90 md:text-[13px] 2xl:text-[16px]",
             short ? "mr-1.5" : "block",
           )}
         >
@@ -175,6 +184,11 @@ export function PeopleBoard({
     return peopleDay(events, members, now, dayKey, MAX_PEOPLE_COLUMNS, defaultHours, minBlockPx / pxPerHour);
   }, [events, members, now, dayKey, defaultHours, timelinePx, minBlockPx]);
   const choresByMember = new Map(chores.map((p) => [p.member.id, p]));
+  // Every timed event is in "Everyone": the household is not using people on
+  // events, so say how to fill the person columns instead of leaving them blank.
+  const everyoneOnly =
+    day.columns.some((c) => c.member === null && c.events.length > 0) &&
+    day.columns.every((c) => c.member === null || c.events.length === 0);
   // Every other hour on a long day, and none at the very top edge, so the
   // labels never touch.
   const span = day.endHour - day.startHour;
@@ -188,8 +202,13 @@ export function PeopleBoard({
       : text("everyone");
   // Narrow screens scroll sideways with readable columns; the fridge hub
   // fits every column on screen (--people-col-min drops to 0).
+  // When "Everyone" holds every event it gets twice the width, so its titles
+  // are readable rather than cut to a word.
+  const everyoneWidth = everyoneOnly ? "2fr" : "1fr";
   const gridStyle = {
-    gridTemplateColumns: `var(--people-gutter) repeat(${day.columns.length}, minmax(var(--people-col-min), 1fr))`,
+    gridTemplateColumns: `var(--people-gutter) ${day.columns
+      .map((c) => `minmax(var(--people-col-min), ${c.member ? "1fr" : everyoneWidth})`)
+      .join(" ")}`,
   };
   const gridClass =
     "grid min-w-max gap-x-2 [--people-gutter:2.75rem] [--people-col-min:9.5rem] md:gap-x-3 2xl:[--people-gutter:3.75rem] lg:landscape:min-w-0 lg:landscape:[--people-col-min:0px] md:portrait:min-w-0 md:portrait:[--people-col-min:0px]";
@@ -233,6 +252,12 @@ export function PeopleBoard({
             </li>
           ))}
         </ul>
+      )}
+
+      {everyoneOnly && (
+        <p data-testid="people-hint" className={cn(metaTextClass, "px-1")}>
+          {text("peopleHint")}
+        </p>
       )}
 
       {/* Wide households scroll sideways on a narrow screen; the fridge fits five people. */}
@@ -286,6 +311,7 @@ export function PeopleBoard({
                       color={column.member?.color ?? null}
                       ownerName={column.member ? name : null}
                       locale={locale}
+                      pxPerHour={timelinePx > 0 ? timelinePx / span : 0}
                     />
                   ))}
                 </ol>
@@ -310,6 +336,9 @@ export function PeopleBoard({
           className={cn(
             gridClass,
             "mt-3 shrink-0 lg:landscape:max-h-[11.5rem] lg:landscape:overflow-y-auto md:portrait:max-h-[10rem] md:portrait:overflow-y-auto 2xl:landscape:max-h-[15rem]",
+            // Narrow columns: hyphenate long words instead of breaking them
+            // anywhere ("bedroo / m"), and a size smaller on portrait.
+            "[&_[data-testid=board-chore]]:hyphens-auto [&_[data-testid=board-chore]]:[overflow-wrap:normal] md:portrait:[&_[data-testid=board-chore]]:text-[16px]",
           )}
           style={gridStyle}
         >
