@@ -366,10 +366,45 @@ test.describe("new household sign-up journey", () => {
       ).toHaveAttribute("href", "/dashboard/family/invite");
       await expectNoHorizontalOverflow(page, "add everyone onboarding");
       await page
-        .getByRole("link", {
-          name: onboardingEnglish.done,
+        .getByRole("button", { name: onboardingEnglish.next, exact: true })
+        .click();
+
+      // First run: three starting chores, already filled in from ideas.
+      await expect(
+        page.getByRole("heading", {
+          name: onboardingEnglish.choresTitle,
           exact: true,
-        })
+        }),
+      ).toBeVisible();
+      await expect(page).toHaveURL(/\/dashboard\/welcome\?step=chores$/);
+      await expect(page.getByTestId("first-chore-row")).toHaveCount(3);
+      await expect(
+        page.getByRole("textbox", { name: "Chore 1", exact: true }),
+      ).toHaveValue(onboardingEnglish.suggestion_makeBed);
+      await expectNoHorizontalOverflow(page, "first chores onboarding");
+      // Skipped here: the chore is added later from the Chores page below.
+      await page
+        .getByRole("button", { name: onboardingEnglish.skipForNow, exact: true })
+        .click();
+
+      // Then a calendar; skipping it lands on Today.
+      await expect(
+        page.getByRole("heading", {
+          name: onboardingEnglish.calendarTitle,
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expectNoHorizontalOverflow(page, "first calendar onboarding");
+      // A reload resumes the first run where it was, not on Today.
+      await page.reload();
+      await expect(
+        page.getByRole("heading", {
+          name: onboardingEnglish.calendarTitle,
+          exact: true,
+        }),
+      ).toBeVisible();
+      await page
+        .getByRole("link", { name: onboardingEnglish.skipForNow, exact: true })
         .click();
 
       // A parent's home is the Today board (#269).

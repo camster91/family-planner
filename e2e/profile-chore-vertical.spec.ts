@@ -310,7 +310,14 @@ async function createFamilyAndProfiles(
   ).toBeVisible();
   const profileIds = await saveProfiles(page, x.profiles);
   await page
-    .getByRole("link", { name: onboardingEnglish.done, exact: true })
+    .getByRole("button", { name: onboardingEnglish.next, exact: true })
+    .click();
+  // The first run's chore and calendar steps; this test adds its own chores.
+  await page
+    .getByRole("button", { name: onboardingEnglish.skipForNow, exact: true })
+    .click();
+  await page
+    .getByRole("link", { name: onboardingEnglish.skipForNow, exact: true })
     .click();
   await page.waitForURL(/\/dashboard\/today/);
   return profileIds;
