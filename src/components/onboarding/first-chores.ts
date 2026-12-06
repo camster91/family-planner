@@ -152,3 +152,58 @@ export function isCreatedChore(payload: unknown): boolean {
   const chore = (payload as { chore?: unknown }).chore;
   return !!chore && typeof chore === "object" && nonEmpty((chore as { id?: unknown }).id);
 }
+
+/**
+ * What one create reply proves. Only a refusal of the request itself (a 4xx
+ * other than timeout, conflict or rate limit) shows the chore was not made;
+ * a lost reply, a server error or an unreadable 2xx may hide one that was.
+ * `status` null: no reply at all.
+ */
+export function choreOutcome(status: number | null, payload: unknown): "added" | "failed" | "uncertain" {
+  if (status === null) return "uncertain";
+  if (status >= 200 && status < 300) return isCreatedChore(payload) ? "added" : "uncertain";
+  if (status >= 400 && status < 500 && ![408, 409, 425, 429].includes(status)) return "failed";
+  return "uncertain";
+}
+
+export type StoredChoreRow = {
+  title: string;
+  who: string;
+  status: "draft" | "added" | "failed" | "uncertain";
+  key: string;
+};
+
+const KEY_SHAPE = /^[A-Za-z0-9_-]{16,128}$/;
+
+/**
+ * Rows kept for this tab, so a reload of the chores step shows what was
+ * already added and retries an unconfirmed chore with its own key, instead
+ * of offering the ideas again. A row that was mid-save is unconfirmed.
+ */
+export function readStoredChoreRows(raw: string | null): StoredChoreRow[] | null {
+  if (!raw) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_FIRST_CHORES) return null;
+  const rows: StoredChoreRow[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") return null;
+    const { title, who, status, key } = item as Record<string, unknown>;
+    if (typeof title !== "string" || typeof who !== "string" || typeof key !== "string" || !KEY_SHAPE.test(key)) {
+      return null;
+    }
+    const kept =
+      status === "saving" ? "uncertain" : status === "draft" || status === "added" || status === "failed" || status === "uncertain" ? status : null;
+    if (!kept) return null;
+    rows.push({ title: title.slice(0, 200), who, status: kept, key });
+  }
+  return rows;
+}
+
+export function firstChoresStorageKey(scope: string): string {
+  return `fp:first-run-chores:${scope}`;
+}

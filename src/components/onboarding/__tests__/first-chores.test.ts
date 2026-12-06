@@ -1,6 +1,8 @@
 // First run, "three chores": who can take a chore, the turn-taking default,
 // and the exact create body for login members and name-only profiles.
 import {
+  choreOutcome,
+  readStoredChoreRows,
   chorePeople,
   defaultAssignee,
   firstChoreBody,
@@ -121,5 +123,35 @@ describe("helpers", () => {
     expect(readOnboardingStep(["chores"])).toBe(3);
     expect(readOnboardingStep("nonsense")).toBe(2);
     expect(readOnboardingStep(undefined)).toBe(2);
+  });
+});
+
+describe("choreOutcome", () => {
+  it("counts only a refused request as not made", () => {
+    expect(choreOutcome(200, { chore: { id: "c1" } })).toBe("added");
+    expect(choreOutcome(400, { error: "Invalid" })).toBe("failed");
+    expect(choreOutcome(404, null)).toBe("failed");
+    expect(choreOutcome(null, null)).toBe("uncertain");
+    expect(choreOutcome(200, { odd: true })).toBe("uncertain");
+    for (const status of [408, 409, 429, 500, 503]) expect(choreOutcome(status, null)).toBe("uncertain");
+  });
+});
+
+describe("readStoredChoreRows", () => {
+  const key = "123e4567-e89b-42d3-a456-426614174000";
+  it("restores rows, and a row that was mid-save as unconfirmed", () => {
+    const raw = JSON.stringify([
+      { title: "Make your bed", who: "p:kid-1", status: "added", key },
+      { title: "Set the table", who: "p:kid-2", status: "saving", key },
+    ]);
+    expect(readStoredChoreRows(raw)?.map((r) => r.status)).toEqual(["added", "uncertain"]);
+  });
+
+  it("ignores anything malformed", () => {
+    expect(readStoredChoreRows(null)).toBeNull();
+    expect(readStoredChoreRows("not json")).toBeNull();
+    expect(readStoredChoreRows("[]")).toBeNull();
+    expect(readStoredChoreRows(JSON.stringify([{ title: "x", who: "u:a", status: "added", key: "short" }]))).toBeNull();
+    expect(readStoredChoreRows(JSON.stringify([{ title: "x", who: "u:a", status: "weird", key }]))).toBeNull();
   });
 });

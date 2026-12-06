@@ -10,16 +10,23 @@ import {
   FIRST_CHORE_COUNT,
   FIRST_CHORE_SUGGESTIONS,
   MAX_FIRST_CHORES,
+  choreOutcome,
   chorePeople,
   defaultAssignee,
   firstChoreBody,
-  isCreatedChore,
+  firstChoresStorageKey,
   localDay,
+  readStoredChoreRows,
   type ChorePerson,
   type ProfileChoreSupport,
 } from "./first-chores";
 
-type RowStatus = "draft" | "saving" | "added" | "failed";
+/**
+ * failed: refused, so not made; editable. uncertain: the reply was lost or a
+ * server error, so it may exist; frozen and retried with the same key until
+ * the server says.
+ */
+type RowStatus = "draft" | "saving" | "added" | "failed" | "uncertain";
 
 type Row = {
   id: number;
@@ -38,7 +45,25 @@ type PeopleState =
 type Props = {
   onDone: () => void;
   onSkip: () => void;
+  /** Whose first run this is: the rows are kept for this tab under it. */
+  storageScope: string;
 };
+
+function readStorage(key: string): string | null {
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string) {
+  try {
+    window.sessionStorage.setItem(key, value);
+  } catch {
+    // Private mode or full: the rows still work for this visit.
+  }
+}
 
 async function readJson(input: string): Promise<{ ok: boolean; payload: unknown }> {
   const response = await fetch(input, { cache: "no-store" });
@@ -50,7 +75,8 @@ async function readJson(input: string): Promise<{ ok: boolean; payload: unknown 
  * First run, step 3: three daily chores, each given to someone in the
  * household. Starts from three ideas, taking turns across the children.
  */
-export function FirstChoresStep({ onDone, onSkip }: Props) {
+export function FirstChoresStep({ onDone, onSkip, storageScope }: Props) {
+  const storageKey = firstChoresStorageKey(storageScope);
   const text = useOnboardingText();
   const headingId = useId();
   const [people, setPeople] = useState<PeopleState>({ status: "loading" });
@@ -103,26 +129,45 @@ export function FirstChoresStep({ onDone, onSkip }: Props) {
         return;
       }
       setPeople({ status: "ready", people: list, support });
-      setRows((current) =>
-        current.length > 0
-          ? current
-          : FIRST_CHORE_SUGGESTIONS.slice(0, FIRST_CHORE_COUNT).map((key, index) =>
-              newRow(suggestionTitle(key), defaultAssignee(list, index)),
-            ),
-      );
+      setRows((current) => {
+        if (current.length > 0) return current;
+        // A reload of this step: what was added stays added, and an
+        // unconfirmed chore keeps its key, so saving never makes it twice.
+        const stored = readStoredChoreRows(readStorage(storageKey));
+        if (stored) {
+          return stored.map((row) => ({
+            ...row,
+            id: nextId.current++,
+            who: list.some((p) => p.key === row.who) || row.status !== "draft" ? row.who : defaultAssignee(list, 0),
+          }));
+        }
+        return FIRST_CHORE_SUGGESTIONS.slice(0, FIRST_CHORE_COUNT).map((key, index) =>
+          newRow(suggestionTitle(key), defaultAssignee(list, index)),
+        );
+      });
     } catch {
       setPeople({ status: "error" });
     }
-  }, [newRow, suggestionTitle]);
+  }, [newRow, storageKey, suggestionTitle]);
 
   useEffect(() => {
     void loadPeople();
   }, [loadPeople]);
 
+  useEffect(() => {
+    if (rows.length === 0) return;
+    writeStorage(
+      storageKey,
+      JSON.stringify(rows.map(({ title, who, status, key }) => ({ title, who, status, key }))),
+    );
+  }, [rows, storageKey]);
+
+  const editable = (row: Row) => row.status === "draft" || row.status === "failed";
+
   const editRow = (id: number, change: Partial<Pick<Row, "title" | "who">>) => {
     setRows((current) =>
       current.map((row) =>
-        row.id === id && row.status !== "added" && row.status !== "saving"
+        row.id === id && editable(row)
           ? // A changed draft is a different chore: it gets its own key.
             { ...row, ...change, status: "draft", key: newIdempotencyKey() }
           : row,
@@ -166,7 +211,8 @@ export function FirstChoresStep({ onDone, onSkip }: Props) {
       setRows((current) => current.map((r) => (r.id === row.id ? { ...r, status: "saving" } : r)));
       const person = ready.people.find((p) => p.key === row.who);
       const body = firstChoreBody(row.title, person, ready.support, day);
-      let added = false;
+      // An unconfirmed chore is retried as it was sent, whoever is listed now.
+      let outcome: "added" | "failed" | "uncertain" = "failed";
       if (body) {
         try {
           const response = await fetch("/api/chores/create", {
@@ -175,15 +221,13 @@ export function FirstChoresStep({ onDone, onSkip }: Props) {
             body: JSON.stringify(body),
           });
           const payload: unknown = await response.json().catch(() => null);
-          added = response.ok && isCreatedChore(payload);
+          outcome = choreOutcome(response.status, payload);
         } catch {
-          added = false;
+          outcome = "uncertain";
         }
       }
-      if (!added) allAdded = false;
-      setRows((current) =>
-        current.map((r) => (r.id === row.id ? { ...r, status: added ? "added" : "failed" } : r)),
-      );
+      if (outcome !== "added") allAdded = false;
+      setRows((current) => current.map((r) => (r.id === row.id ? { ...r, status: outcome } : r)));
     }
     savingRef.current = false;
     setSaving(false);
@@ -226,7 +270,7 @@ export function FirstChoresStep({ onDone, onSkip }: Props) {
           <ol className="mx-auto max-w-xl space-y-3">
             {rows.map((row, index) => {
               const number = index + 1;
-              const locked = row.status === "added" || row.status === "saving" || saving;
+              const locked = !editable(row) || saving;
               return (
                 <li
                   key={row.id}
@@ -285,6 +329,11 @@ export function FirstChoresStep({ onDone, onSkip }: Props) {
                   {row.status === "failed" && (
                     <p role="alert" className="mt-2 text-sm text-danger-text">
                       {text("choreFailed")}
+                    </p>
+                  )}
+                  {row.status === "uncertain" && (
+                    <p role="alert" className="mt-2 text-sm text-danger-text">
+                      {text("choreUncertain")}
                     </p>
                   )}
                 </li>

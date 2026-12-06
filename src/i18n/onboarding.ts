@@ -71,6 +71,8 @@ export const onboardingEnglish = {
   choreSaving: "Adding chores…",
   choreAdded: "Added",
   choreFailed: "This chore was not added. It is still here; try again.",
+  choreUncertain:
+    "Not confirmed yet. Try again to check; it will not be added twice.",
   choresPeopleLoading: "Loading your household…",
   choresPeopleError: "Could not load your household. Check your connection and try again.",
   choresEmpty: "Type a chore or pick an idea.",
@@ -173,6 +175,8 @@ export const onboardingSpanish = {
   choreSaving: "Añadiendo tareas…",
   choreAdded: "Añadida",
   choreFailed: "Esta tarea no se añadió. Sigue aquí; inténtalo de nuevo.",
+  choreUncertain:
+    "Aún no está confirmada. Inténtalo de nuevo para comprobarlo; no se añadirá dos veces.",
   choresPeopleLoading: "Cargando tu hogar…",
   choresPeopleError: "No se pudo cargar tu hogar. Revisa la conexión e inténtalo de nuevo.",
   choresEmpty: "Escribe una tarea o elige una idea.",

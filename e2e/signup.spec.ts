@@ -384,7 +384,10 @@ test.describe("new household sign-up journey", () => {
       await expectNoHorizontalOverflow(page, "first chores onboarding");
       // Skipped here: the chore is added later from the Chores page below.
       await page
-        .getByRole("button", { name: onboardingEnglish.skipForNow, exact: true })
+        .getByRole("button", {
+          name: onboardingEnglish.skipForNow,
+          exact: true,
+        })
         .click();
 
       // Then a calendar; skipping it lands on Today.

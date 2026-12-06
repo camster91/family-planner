@@ -656,7 +656,11 @@ export default function OnboardingFlow({
       )}
 
       {step === 3 && (
-        <FirstChoresStep onDone={() => setStep(4)} onSkip={() => setStep(4)} />
+        <FirstChoresStep
+          onDone={() => setStep(4)}
+          onSkip={() => setStep(4)}
+          storageScope={_userId}
+        />
       )}
 
       {step === 4 && <FirstCalendarStep />}

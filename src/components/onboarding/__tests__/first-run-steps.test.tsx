@@ -37,7 +37,10 @@ const PROFILES = {
 
 afterEach(() => {
   jest.restoreAllMocks();
+  window.sessionStorage.clear();
 });
+
+const STEP = { onDone: jest.fn(), onSkip: jest.fn(), storageScope: "u1" };
 
 describe("FirstChoresStep", () => {
   it("starts with three ideas taking turns across the children and creates each once", async () => {
@@ -49,7 +52,7 @@ describe("FirstChoresStep", () => {
       return { status: 404, body: null };
     });
     const onDone = jest.fn();
-    render(<FirstChoresStep onDone={onDone} onSkip={jest.fn()} />);
+    render(<FirstChoresStep {...STEP} onDone={onDone} />);
 
     const rows = await screen.findAllByTestId("first-chore-row");
     expect(rows).toHaveLength(3);
@@ -71,7 +74,7 @@ describe("FirstChoresStep", () => {
     expect(new Set(keys).size).toBe(3);
   });
 
-  it("keeps a failed chore with the same key for the retry, and does not move on", async () => {
+  it("freezes a chore whose reply was lost and retries it with the same key", async () => {
     let attempt = 0;
     const calls = mockFetch((url) => {
       if (url === "/api/family/members") return { status: 200, body: MEMBERS };
@@ -83,7 +86,7 @@ describe("FirstChoresStep", () => {
       return { status: 404, body: null };
     });
     const onDone = jest.fn();
-    render(<FirstChoresStep onDone={onDone} onSkip={jest.fn()} />);
+    render(<FirstChoresStep {...STEP} onDone={onDone} />);
     await screen.findAllByTestId("first-chore-row");
     // No profiles: everything goes to the parent with a login.
     expect(screen.getByRole("combobox", { name: "Who does chore 2" })).toHaveValue("u:parent-1");
@@ -91,11 +94,82 @@ describe("FirstChoresStep", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Add 3 chores" }));
     });
-    await screen.findByText(/This chore was not added/);
+    // A 503 does not prove the chore was not made: no edits until confirmed.
+    await screen.findByText(/Not confirmed yet/);
     expect(onDone).not.toHaveBeenCalled();
     const statuses = screen.getAllByTestId("first-chore-row").map((row) => row.getAttribute("data-status"));
-    expect(statuses).toEqual(["added", "failed", "added"]);
+    expect(statuses).toEqual(["added", "uncertain", "added"]);
+    expect(screen.getByRole("textbox", { name: "Chore 2" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Who does chore 2" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove chore 2" })).toBeDisabled();
 
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Add 1 chore" }));
+    });
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    const posts = calls.filter((c) => c.url === "/api/chores/create");
+    const key = (i: number) => (posts[i].init?.headers as Record<string, string>)["Idempotency-Key"];
+    expect(posts).toHaveLength(4);
+    expect(key(3)).toBe(key(1));
+  });
+
+  it("lets a refused chore be edited, which makes it a new chore with a new key", async () => {
+    let attempt = 0;
+    const calls = mockFetch((url) => {
+      if (url === "/api/family/members") return { status: 200, body: MEMBERS };
+      if (url === "/api/family/profiles") return { status: 200, body: PROFILES };
+      if (url === "/api/chores/create") {
+        attempt += 1;
+        return attempt === 1 ? { status: 400, body: { error: "Invalid" } } : { status: 200, body: { chore: { id: `c${attempt}` } } };
+      }
+      return { status: 404, body: null };
+    });
+    render(<FirstChoresStep {...STEP} />);
+    await screen.findAllByTestId("first-chore-row");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Add 3 chores" }));
+    });
+    await screen.findByText(/This chore was not added/);
+    fireEvent.change(screen.getByRole("textbox", { name: "Chore 1" }), { target: { value: "Make the bed" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Add 1 chore" }));
+    });
+    const posts = calls.filter((c) => c.url === "/api/chores/create");
+    const key = (i: number) => (posts[i].init?.headers as Record<string, string>)["Idempotency-Key"];
+    expect(posts).toHaveLength(4);
+    expect(key(3)).not.toBe(key(0));
+    expect(JSON.parse(String(posts[3].init?.body)).title).toBe("Make the bed");
+  });
+
+  it("after a reload, keeps added chores and retries an unconfirmed one with its key, offering no new ideas", async () => {
+    let attempt = 0;
+    const handler: Handler = (url) => {
+      if (url === "/api/family/members") return { status: 200, body: MEMBERS };
+      if (url === "/api/family/profiles") return { status: 200, body: PROFILES };
+      if (url === "/api/chores/create") {
+        attempt += 1;
+        return attempt === 2 ? { status: 502, body: null } : { status: 200, body: { chore: { id: `c${attempt}` } } };
+      }
+      return { status: 404, body: null };
+    };
+    const calls = mockFetch(handler);
+    const first = render(<FirstChoresStep {...STEP} />);
+    await screen.findAllByTestId("first-chore-row");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Add 3 chores" }));
+    });
+    await screen.findByText(/Not confirmed yet/);
+    first.unmount();
+
+    // The same tab reloads the step.
+    const onDone = jest.fn();
+    render(<FirstChoresStep {...STEP} onDone={onDone} />);
+    await screen.findAllByTestId("first-chore-row");
+    expect(screen.getAllByTestId("first-chore-row").map((r) => r.getAttribute("data-status"))).toEqual([
+      "added",
+      "uncertain",
+      "added",
+    ]);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Add 1 chore" }));
     });
@@ -113,7 +187,7 @@ describe("FirstChoresStep", () => {
       return { status: 404, body: null };
     });
     const onSkip = jest.fn();
-    render(<FirstChoresStep onDone={jest.fn()} onSkip={onSkip} />);
+    render(<FirstChoresStep {...STEP} onDone={jest.fn()} onSkip={onSkip} />);
     await screen.findAllByTestId("first-chore-row");
     fireEvent.change(screen.getByRole("textbox", { name: "Chore 2" }), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Feed the pet" }));
@@ -126,7 +200,7 @@ describe("FirstChoresStep", () => {
 
   it("says so and offers a retry when the household cannot be read", async () => {
     mockFetch(() => ({ status: 500, body: null }));
-    render(<FirstChoresStep onDone={jest.fn()} onSkip={jest.fn()} />);
+    render(<FirstChoresStep {...STEP} onDone={jest.fn()} />);
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByRole("button", { name: "Try again" })).toBeTruthy();
   });
