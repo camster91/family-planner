@@ -30,12 +30,12 @@ import {
 } from "./styles";
 
 /**
- * Shortest an event block is drawn: one line of time and title. Kept under an
- * hour's height on the smallest fridge timeline (about 25px), so hourly
+ * Shortest an event block is drawn: one line of time and title (22px). Kept
+ * under an hour's height on the smallest fridge timeline (about 23px), so hourly
  * back-to-back events stay in one lane at full width instead of squeezing
  * into side-by-side slivers.
  */
-const MIN_BLOCK_REM = 1.5;
+const MIN_BLOCK_REM = 1.375;
 /** Below this drawn height a block shows one line; above it, time over title. */
 const TWO_LINE_PX = 44;
 
