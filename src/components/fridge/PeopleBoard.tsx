@@ -30,14 +30,22 @@ import {
 } from "./styles";
 
 /**
- * Shortest an event block is drawn: one line of time and title (22px). Kept
- * under an hour's height on the smallest fridge timeline (about 23px), so hourly
- * back-to-back events stay in one lane at full width instead of squeezing
- * into side-by-side slivers.
+ * Shortest an event block is drawn: one line of time and title, so it follows
+ * the type size (`--people-min-block` on the timeline): 22px, under an hour's
+ * height on the smallest fridge timeline (about 23px), so hourly back-to-back
+ * events stay in one lane; 30px on the 1920 hub, whose 19px text needs it.
+ * The board measures the value it renders and places lanes with the same one.
  */
-const MIN_BLOCK_REM = 1.375;
-/** Below this drawn height a block shows one line; above it, time over title. */
-const TWO_LINE_PX = 44;
+const MIN_BLOCK_CLASS = "[--people-min-block:1.375rem] 2xl:[--people-min-block:1.875rem]";
+
+/** `--people-min-block` as rendered on `el`, in px (0 when unreadable). */
+function readMinBlockPx(el: HTMLElement): number {
+  const raw = getComputedStyle(el).getPropertyValue("--people-min-block").trim();
+  const value = parseFloat(raw);
+  if (!Number.isFinite(value)) return 0;
+  if (!raw.endsWith("rem")) return value;
+  return value * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+}
 
 function hourLabel(hour: number, locale: string): string {
   const d = new Date(2000, 0, 1, hour % 24, 0, 0, 0);
@@ -50,6 +58,7 @@ function EventBlock({
   ownerName,
   locale,
   pxPerHour,
+  minBlockPx,
 }: {
   placed: PlacedEvent;
   color: MemberColorKey | null;
@@ -57,16 +66,20 @@ function EventBlock({
   locale: string;
   /** Measured timeline scale; 0 until the board has measured itself. */
   pxPerHour: number;
+  /** Measured minimum block height (one line); 0 until measured. */
+  minBlockPx: number;
 }) {
   const { event, top, height, lane, lanes } = placed;
   const width = 100 / lanes;
   // A block too short for two lines (or a narrow side-by-side lane) shows
   // time and title on one line, cut with an ellipsis, never a half line.
   const hours = (new Date(event.end).getTime() - new Date(event.start).getTime()) / (60 * 60 * 1000);
-  const drawnPx = pxPerHour > 0 ? hours * pxPerHour : hours * 25;
-  const short = lanes > 1 || drawnPx < TWO_LINE_PX;
+  const lineBox = minBlockPx > 0 ? minBlockPx : 22;
+  const drawnPx = Math.max(pxPerHour > 0 ? hours * pxPerHour : hours * 25, lineBox);
+  // Two lines (time over title) need about two one-line boxes.
+  const short = lanes > 1 || drawnPx < 2 * lineBox;
   // Taller blocks get as many title lines as their height holds.
-  const titleLines = drawnPx < 66 ? "line-clamp-1" : drawnPx < 88 ? "line-clamp-2" : "line-clamp-3";
+  const titleLines = drawnPx < 3 * lineBox ? "line-clamp-1" : drawnPx < 4 * lineBox ? "line-clamp-2" : "line-clamp-3";
   return (
     <li
       data-testid="people-event"
@@ -76,7 +89,7 @@ function EventBlock({
       )}
       style={{
         top: `${top}%`,
-        height: `max(${height}%, ${MIN_BLOCK_REM}rem)`,
+        height: `max(${height}%, var(--people-min-block))`,
         left: `calc(${lane * width}% + 2px)`,
         width: `calc(${width}% - 4px)`,
         ...(color ? { backgroundColor: MEMBER_COLOR_CSS[color] } : {}),
@@ -167,13 +180,14 @@ export function PeopleBoard({
   React.useEffect(() => {
     const el = timelineRef.current;
     if (!el) return;
-    const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    setMinBlockPx(MIN_BLOCK_REM * rootPx);
+    setMinBlockPx(readMinBlockPx(el));
     setTimelinePx(el.getBoundingClientRect().height);
     if (typeof ResizeObserver !== "function") return;
-    const observer = new ResizeObserver(([entry]) =>
-      setTimelinePx(entry.contentRect.height),
-    );
+    // A resize can cross the 2xl breakpoint, which changes the minimum too.
+    const observer = new ResizeObserver(([entry]) => {
+      setTimelinePx(entry.contentRect.height);
+      setMinBlockPx(readMinBlockPx(el));
+    });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
@@ -275,6 +289,7 @@ export function PeopleBoard({
           data-testid="people-timeline"
           className={cn(
             gridClass,
+            MIN_BLOCK_CLASS,
             "relative mt-2 h-[26rem] lg:landscape:h-auto lg:landscape:min-h-[12rem] lg:landscape:flex-1 md:portrait:h-auto md:portrait:min-h-[16rem] md:portrait:flex-1",
           )}
           style={gridStyle}
@@ -315,6 +330,7 @@ export function PeopleBoard({
                       ownerName={column.member ? name : null}
                       locale={locale}
                       pxPerHour={timelinePx > 0 ? timelinePx / span : 0}
+                      minBlockPx={minBlockPx}
                     />
                   ))}
                 </ol>
