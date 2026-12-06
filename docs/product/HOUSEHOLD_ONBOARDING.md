@@ -4,6 +4,13 @@ Related: #132, #446. This is the implementation specification; it does not claim
 
 Creating a family must immediately prompt adding everyone. Dashboard onboarding must not refresh out of the third step. Both creation entry points lead to member setup. Parents can finish later and return through Family → Add Member. Creation failures retain the draft; pending creation must not repeat.
 
+## First run (2026-12-06)
+
+A new parent goes through four steps, then lands on Today: name the household, add people, add three chores, bring in a calendar. From step 2 on, the household exists and the step lives in the address (`/dashboard/welcome?step=people|chores|calendar`, parents only), so a reload resumes it. Chores and calendar can each be skipped; the Today "Get started" card still lists anything left.
+
+- Chores: three ideas filled in, taking turns across the children (name-only profiles when the server takes profile chores, else login members). Each repeats daily from today (a profile chore is one-off when repeating profile chores are off). One request per chore, each with its own idempotency key, kept for a retry of the same draft; a failed chore stays on screen.
+- Calendar: a pasted calendar link (iCloud, Google, Outlook; read-only subscription) on every server. Google and Outlook two-way sync is offered only when `/api/calendar/connections` lists providers; connecting returns to Settings, where the parent picks the calendar.
+
 ## Children without email or a personal device
 
 A parent can add a child by name. No email address, password, fake address, verification email or personal device is required. The child is a canonical household member, assignable on chores and present in the existing shared tablet member picker. The identity decision is now owned by #480 and its compatibility contract PR #483: a canonical household profile distinct from User login identity, with an explicit verified optional account link. User-based consumers must migrate through the reviewed compatibility plan; do not create a second competing roster. Name-only members have no personal authenticated session. Email/account invitations remain an optional separate path for household members with their own login.
