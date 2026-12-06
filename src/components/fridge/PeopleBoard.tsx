@@ -254,12 +254,6 @@ export function PeopleBoard({
         </ul>
       )}
 
-      {everyoneOnly && (
-        <p data-testid="people-hint" className={cn(metaTextClass, "px-1")}>
-          {text("peopleHint")}
-        </p>
-      )}
-
       {/* Wide households scroll sideways on a narrow screen; the fridge fits five people. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-x-auto">
         <div className={gridClass} style={gridStyle}>
@@ -303,6 +297,15 @@ export function PeopleBoard({
                 key={column.member?.id ?? "everyone"}
                 className="relative overflow-hidden rounded-[var(--radius-md)] border border-[var(--surface-separator)] bg-[var(--surface-base)]"
               >
+                {/* Inside the column, so it takes no height from the timeline. */}
+                {everyoneOnly && !column.member && (
+                  <p
+                    data-testid="people-hint"
+                    className="absolute inset-x-2 bottom-2 text-[12px] leading-snug text-label-secondary md:text-[13px] 2xl:text-[16px]"
+                  >
+                    {text("peopleHint")}
+                  </p>
+                )}
                 <ol aria-label={text("personDay", { name })} className="absolute inset-0">
                   {column.events.map((placed) => (
                     <EventBlock
@@ -338,7 +341,7 @@ export function PeopleBoard({
             "mt-3 shrink-0 lg:landscape:max-h-[11.5rem] lg:landscape:overflow-y-auto md:portrait:max-h-[10rem] md:portrait:overflow-y-auto 2xl:landscape:max-h-[15rem]",
             // Narrow columns: hyphenate long words instead of breaking them
             // anywhere ("bedroo / m"), and a size smaller on portrait.
-            "[&_[data-testid=board-chore]]:hyphens-auto [&_[data-testid=board-chore]]:[overflow-wrap:normal] md:portrait:[&_[data-testid=board-chore]]:text-[16px]",
+            "[&_[data-testid=board-chore]]:hyphens-auto [&_[data-testid=board-chore]]:[overflow-wrap:normal] md:portrait:[&_[data-testid=board-chore]]:text-[16px] lg:landscape:[&_[data-testid=board-chore]]:text-[16px] 2xl:landscape:[&_[data-testid=board-chore]]:text-[20px]",
           )}
           style={gridStyle}
         >
