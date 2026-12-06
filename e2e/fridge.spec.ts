@@ -1270,6 +1270,42 @@ test.describe("Today board: Family A parent", () => {
       await withDb(disableWeather);
     }
   });
+
+  test("@visual fridge by-person view baseline", async ({ page }, testInfo) => {
+    test.skip(
+      ![...LANDSCAPE_HUBS, "tablet-portrait-800x1280"].includes(
+        testInfo.project.name,
+      ),
+      "Fridge baselines are kept for the tablet sizes only.",
+    );
+    const updated = await withDb((db) =>
+      db.query(`UPDATE "Family" SET board_view = 'people' WHERE id = $1`, [
+        A.family,
+      ]),
+    );
+    expect(updated.rowCount).toBe(1);
+    try {
+      await page.goto("/dashboard/today?mode=fridge");
+      await expect(page.getByTestId("region-people")).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await page.mouse.move(0, 0);
+      await expect(page).toHaveScreenshot("fridge-people.png", {
+        fullPage: true,
+        // Clock-derived: the time, "updated" line and the moving now line.
+        mask: [
+          page.getByTestId("board-clock"),
+          page.getByTestId("board-updated"),
+          page.getByTestId("people-now"),
+        ],
+      });
+    } finally {
+      await withDb((db) =>
+        db.query(`UPDATE "Family" SET board_view = 'cards' WHERE id = $1`, [
+          A.family,
+        ]),
+      );
+    }
+  });
 });
 
 test.describe("Today board: Family A child", () => {
