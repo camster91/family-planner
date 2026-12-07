@@ -27,7 +27,7 @@ import { RoutineOccurrenceUnavailableError } from '@/lib/routine-occurrence-poli
 export const dynamic = 'force-dynamic'
 
 /** Idempotency action name (#162); part of the stored request hash. */
-export const CHORE_COMPLETE_ACTION = 'chore.complete'
+const CHORE_COMPLETE_ACTION = 'chore.complete'
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
 
