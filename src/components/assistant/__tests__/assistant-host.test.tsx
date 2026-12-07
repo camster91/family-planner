@@ -29,9 +29,15 @@ jest.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(mockMode),
   useRouter: () => ({ push: jest.fn(), refresh: mockRefresh }),
 }));
+// Existing households keep the Assistant feature (legacyDefault); simple
+// mode turns it off (mockAssistantOn = false).
+let mockAssistantOn = true;
 jest.mock("@/components/providers/features-provider", () => ({
   useFeatures: () => ({
-    features: require("@/lib/features").defaultFeatures(),
+    features: {
+      ...require("@/lib/features").defaultFeatures(),
+      assistant: mockAssistantOn,
+    },
   }),
 }));
 const response = (
@@ -46,6 +52,7 @@ const response = (
   json: async () => data,
 });
 beforeEach(() => {
+  mockAssistantOn = true;
   mockMode = "";
   mockPathname = "/dashboard/today";
   mockRefresh.mockClear();
@@ -337,6 +344,20 @@ it("keeps a removal proposal when its choices GET fails, then reloads that GET o
     "/api/events",
     "/api/events",
   ]);
+});
+it("simple mode: with the Assistant feature off, Add or ask keeps quick add but hides Ask and photo import", async () => {
+  mockAssistantOn = false;
+  const user = userEvent.setup();
+  render(<AssistantHost role="parent" />);
+  await user.click(screen.getByRole("button", { name: "Add or ask" }));
+  expect(await screen.findByRole("link", { name: /Add event/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Ask the assistant/ })).toBeNull();
+  expect(screen.queryByRole("link", { name: /Add from a photo/ })).toBeNull();
+  // The assistant-open event cannot open the chat either.
+  await act(async () => {
+    window.dispatchEvent(new Event("herewoven:assistant-open"));
+  });
+  expect(document.querySelector("[data-person-assistant-panel]")).toBeNull();
 });
 it("child gets reports (from Help or the menu) but no paid assistant and no floating pill; shared fridge opens neither", async () => {
   const view = render(<AssistantHost role="child" />);

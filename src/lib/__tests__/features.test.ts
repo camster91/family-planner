@@ -169,7 +169,20 @@ const OLD_EXISTING = {
   analytics: true, wishlist: false, emergency: true, locations: false, pickups: false,
   allowance: false, travel: false, handoff: false, 'sick-days': false, gamification: true,
   inventory: false,
+  // Simple mode (2026-12): households that existed before the Assistant flag
+  // keep the Ask chat and photo import they had.
+  assistant: true,
 }
+
+describe('the Assistant flag (simple mode)', () => {
+  it('is off for a new household and on for an existing blob without the key', () => {
+    expect(defaultFeatures().assistant).toBe(false)
+    expect(normalizeFeatures({}).assistant).toBe(true)
+    expect(normalizeFeatures({ assistant: false }).assistant).toBe(false)
+    const meta = FEATURES.find((f) => f.key === 'assistant')!
+    expect(meta).toMatchObject({ group: 'planning', defaultEnabled: false, legacyDefault: true })
+  })
+})
 
 describe('lean defaults for new households (O-38)', () => {
   it('a brand-new household has only the six core sections on', () => {
