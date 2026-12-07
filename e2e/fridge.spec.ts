@@ -464,10 +464,17 @@ async function expectBoardTypography(page: Page, fridgeMode: boolean) {
     // Calm Today: the personal page folds Dinner and Groceries into single
     // lines, so there is no across-the-room display type to keep here.
     const line = region(page, "dinner").getByTestId("dinner-tonight");
-    await expect(line).toHaveCSS("font-size", width >= 768 ? "17px" : "16px");
+    // Steps up once more on the 1920 hub (2xl, 1400px) to read from across the kitchen.
+    await expect(line).toHaveCSS(
+      "font-size",
+      width >= 1400 ? "20px" : width >= 768 ? "17px" : "16px",
+    );
     await expect(
       region(page, "dinner").getByRole("heading", { name: "Dinner tonight" }),
-    ).toHaveCSS("font-size", width >= 768 ? "18px" : "17px");
+    ).toHaveCSS(
+      "font-size",
+      width >= 1400 ? "22px" : width >= 768 ? "18px" : "17px",
+    );
     await expect(
       region(page, "groceries").getByText(
         "To-dos, wishlists and custom lists",
@@ -495,8 +502,11 @@ async function expectBoardTypography(page: Page, fridgeMode: boolean) {
     "To-dos, wishlists and custom lists",
     { exact: true },
   );
-  await expect(explanation).toHaveCSS("font-size", "13px");
-  await expect(explanation).toHaveCSS("line-height", "18px");
+  // The shared meta step: 14 / 16 (md) / 17 (lg) / 20 (2xl), leading-snug.
+  const metaSize =
+    width >= 1400 ? 20 : width >= 1024 ? 17 : width >= 768 ? 16 : 14;
+  await expect(explanation).toHaveCSS("font-size", `${metaSize}px`);
+  await expect(explanation).toHaveCSS("line-height", `${metaSize * 1.375}px`);
 }
 
 test.describe("Today board: Family A parent", () => {
@@ -1221,8 +1231,10 @@ test.describe("Today board: Family A parent", () => {
         region(page, "chores")
           .getByTestId("chore-person")
           .nth(0)
-          .locator('[data-member-color="orange"]'),
-      ).toHaveCount(1);
+          .locator('[data-member-color="orange"]')
+          // The avatar, and each of the person's tick circles, carry the colour.
+          .first(),
+      ).toBeVisible();
     } finally {
       await withDb(disableWeather);
     }
