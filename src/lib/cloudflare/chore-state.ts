@@ -22,6 +22,17 @@ import { nextDueDate } from "@/lib/chore-recurrence-dates";
 import { normalizeFeatures, isFeatureEnabled } from "@/lib/features";
 import { profileChoreLegacyWriteRefusal } from "@/lib/chore-profile";
 import type { EffectResult } from "@/lib/idempotency";
+import { hashIdempotentRequest } from "@/lib/idempotency-hash";
+import {
+  IDEMPOTENCY_LOCK_TIMEOUT_MS,
+  IDEMPOTENCY_TTL_MS,
+} from "@/lib/idempotency-key";
+import { D1PersonReceiptError } from "./person-effect";
+import {
+  completionPreconditionBody,
+  evaluateCompletionExpectation,
+  type CompletionExpectation,
+} from "@/lib/chore-complete-precondition";
 export type D1ChoreStateActor = {
   userId: string;
   familyId: string;
@@ -29,12 +40,25 @@ export type D1ChoreStateActor = {
   generation: number;
 };
 type Command =
-  | { kind: "complete"; choreId: string; photoUrl?: string | null }
+  | {
+      kind: "complete";
+      choreId: string;
+      photoUrl?: string | null;
+      /** Offline replay preconditions (#162); see chore-complete.ts. */
+      expected?: CompletionExpectation;
+      /** Idempotency-Key: a retry replays the stored receipt (#162). */
+      key?: string | null;
+      /** The validated request body, hashed into the receipt. */
+      input?: unknown;
+    }
   | { kind: "undo"; choreId: string };
 export type D1ChoreStateResult = EffectResult & {
   completed: boolean;
   completedAt?: Date;
+  replayed?: boolean;
 };
+/** Same action name as the PostgreSQL route, so receipts mean the same thing. */
+const COMPLETE_ACTION = "chore.complete";
 const reply = (status: number, body: unknown): D1ChoreStateResult => ({
   status,
   body,
@@ -52,8 +76,45 @@ export async function transitionD1AccountChore(
 ): Promise<D1ChoreStateResult> {
   const store = options.database ?? (await getD1Database()),
     session = store.withSession("first-primary"),
-    now = options.now ?? new Date();
+    now = options.now ?? new Date(),
+    key = command.kind === "complete" ? (command.key ?? null) : null,
+    scope = `user:${actor.userId}`,
+    hash = key
+      ? hashIdempotentRequest(
+          COMPLETE_ACTION,
+          command.kind === "complete" ? command.input : null,
+        )
+      : "";
   if (!Number.isFinite(now.getTime())) throw new Error("Invalid chore state clock");
+  const receiptStatements = (
+    staleId: string | null,
+    result: EffectResult,
+  ): D1Statement[] => [
+    ...(staleId
+      ? [
+          session
+            .prepare("DELETE FROM IdempotencyRecord WHERE id=?1")
+            .bind(staleId),
+        ]
+      : []),
+    session
+      .prepare(
+        "INSERT INTO IdempotencyRecord(id,scope,key,family_id,user_id,action,request_hash,response_status,response_body,created_at,expires_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+      )
+      .bind(
+        randomUUID(),
+        scope,
+        key,
+        actor.familyId,
+        actor.userId,
+        COMPLETE_ACTION,
+        hash,
+        result.status,
+        JSON.stringify(result.body),
+        now.getTime(),
+        now.getTime() + IDEMPOTENCY_TTL_MS,
+      ),
+  ];
   for (let attempt = 0; attempt < 16; attempt++) {
     const capture = await captureD1Reads(
       async (db) => {
@@ -89,6 +150,41 @@ export async function transitionD1AccountChore(
               error: "This feature is turned off for your family",
             }),
           };
+        // Receipt first: a retry of a tick that already committed replays its
+        // answer and never re-checks preconditions against the new state.
+        const prior = key
+          ? await db.idempotencyRecord.findUnique({
+              where: { scope_key: { scope, key } },
+            })
+          : null;
+        const livePrior = prior && prior.expires_at > now ? prior : null;
+        if (livePrior) {
+          if (
+            livePrior.family_id !== actor.familyId ||
+            livePrior.user_id !== actor.userId ||
+            livePrior.action !== COMPLETE_ACTION ||
+            livePrior.request_hash !== hash
+          )
+            throw new D1PersonReceiptError("IDEMPOTENCY_KEY_REUSED");
+          if (livePrior.response_status !== null)
+            return {
+              response: {
+                ...reply(
+                  livePrior.response_status,
+                  typeof livePrior.response_body === "string"
+                    ? JSON.parse(livePrior.response_body)
+                    : livePrior.response_body,
+                ),
+                replayed: true,
+              },
+            };
+          if (
+            now.getTime() - livePrior.created_at.getTime() <
+            IDEMPOTENCY_LOCK_TIMEOUT_MS
+          )
+            throw new D1PersonReceiptError("IDEMPOTENCY_IN_PROGRESS");
+        }
+        const staleReceiptId = prior?.id ?? null;
         const chore = await db.chore.findUnique({
           where: { id: command.choreId },
         });
@@ -142,9 +238,23 @@ export async function transitionD1AccountChore(
             )
           )
             throw new RoutineOccurrenceUnavailableError();
+          if (command.expected) {
+            const decision = evaluateCompletionExpectation(
+              chore,
+              command.expected,
+            );
+            if (decision === "already")
+              return {
+                response: reply(200, { success: true, alreadyCompleted: true }),
+                staleReceiptId,
+              };
+            if (decision)
+              return { response: reply(409, completionPreconditionBody(decision)) };
+          }
           if (!["pending", "in_progress", "overdue"].includes(chore.status))
             return {
               response: reply(200, { success: true, alreadyCompleted: true }),
+              staleReceiptId,
             };
         } else {
           if (chore.status === "verified")
@@ -189,20 +299,38 @@ export async function transitionD1AccountChore(
           );
           if (!assignee) throw new HouseholdMemberIdentityConflict();
         }
-        return { chore, person, photo, assignee };
+        return { chore, person, photo, assignee, staleReceiptId };
       },
       store as unknown as NativeD1,
     );
     if ("response" in capture.value) {
+      const response = capture.value.response!;
+      // A successful no-op ("already completed") is stored too, so a later
+      // retry with the same key gets the same answer. Refusals are not stored.
+      const store2xx =
+        !response.replayed &&
+        response.status >= 200 &&
+        response.status < 300 &&
+        !!key;
       try {
-        await session.batch(capture.checks(session));
-        return capture.value.response!;
+        await session.batch([
+          ...capture.checks(session),
+          ...(store2xx
+            ? receiptStatements(
+                "staleReceiptId" in capture.value
+                  ? (capture.value.staleReceiptId ?? null)
+                  : null,
+                response,
+              )
+            : []),
+        ]);
+        return response;
       } catch (cause) {
         if (isD1WriteConflict(cause)) continue;
         throw cause;
       }
     }
-    const { chore, person, photo, assignee } = capture.value;
+    const { chore, person, photo, assignee, staleReceiptId } = capture.value;
     const checks = capture.checks(session),
       effects: D1Statement[] = [];
     if (command.kind === "complete") {
@@ -310,21 +438,26 @@ export async function transitionD1AccountChore(
             .bind(chore.successor_id, actor.familyId),
         );
     }
+    const result: D1ChoreStateResult = {
+      status: 200,
+      body:
+        command.kind === "complete"
+          ? { success: true, choreId: chore.id }
+          : { success: true, choreId: chore.id, status: "pending" },
+      completed: command.kind === "complete",
+      ...(command.kind === "complete" ? { completedAt: now } : {}),
+    };
+    // The receipt commits in the same batch as the completion: a lost
+    // response is replayed, never completed twice.
+    if (key) effects.push(...receiptStatements(staleReceiptId, result));
     try {
       await session.batch([...checks, ...effects]);
-      return {
-        status: 200,
-        body:
-          command.kind === "complete"
-            ? { success: true, choreId: chore.id }
-            : { success: true, choreId: chore.id, status: "pending" },
-        completed: command.kind === "complete",
-        ...(command.kind === "complete" ? { completedAt: now } : {}),
-      };
+      return result;
     } catch (cause) {
       if (!isD1WriteConflict(cause)) throw cause;
     }
   }
+  if (key) throw new D1PersonReceiptError("IDEMPOTENCY_IN_PROGRESS");
   return reply(409, {
     error: "The chore changed. Refresh and retry.",
     code: "CHORE_CHANGED",

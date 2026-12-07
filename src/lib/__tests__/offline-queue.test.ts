@@ -1581,3 +1581,85 @@ describe('minimal personal grocery creates', () => {
     expect((auth.store as ReturnType<typeof memoryStore>).value).toBeNull()
   })
 })
+
+describe('chore.complete (kid home offline tick)', () => {
+  const done = (choreId = 'chore-1', completionEpoch = 3) => ({ choreId, assignedTo: 'kid-1', completionEpoch })
+
+  it('keeps only the chore id and what the child saw, and sends them as preconditions with the key', async () => {
+    const t = setup({ online: false })
+    const op = await t.queue.enqueue('chore.complete', { ...done(), title: 'Secret chore', photoUrl: 'x.png' })
+    expect(op.payload).toEqual(done())
+    expect((t.store as ReturnType<typeof memoryStore>).value).not.toMatch(/Secret|photo/)
+    t.setOnline(true)
+    await t.queue.handleOnline()
+    expect(t.sent).toEqual([
+      {
+        method: 'POST',
+        path: '/api/chores/complete',
+        body: { choreId: 'chore-1', expected: { assignedTo: 'kid-1', completionEpoch: 3 } },
+        idempotencyKey: op.id,
+      },
+    ])
+    expect(t.events.some((e) => e.type === 'synced' && e.op.id === op.id)).toBe(true)
+    expect(t.queue.list()).toHaveLength(0)
+  })
+
+  it('validates the payload', async () => {
+    const { queue } = setup({ online: false })
+    for (const bad of [
+      { choreId: 'c' },
+      { choreId: 'c', assignedTo: 'k' },
+      { choreId: 'a b', assignedTo: 'k', completionEpoch: 0 },
+      { choreId: 'c', assignedTo: '', completionEpoch: 0 },
+      { choreId: 'c', assignedTo: 'k', completionEpoch: -1 },
+      { choreId: 'c', assignedTo: 'k', completionEpoch: 1.5 },
+      { choreId: 'c', assignedTo: 'k', completionEpoch: '2' },
+      null,
+    ]) {
+      await expect(queue.enqueue('chore.complete', bad)).rejects.toMatchObject({ code: 'INVALID_PAYLOAD' })
+    }
+  })
+
+  it('a second tap on the same chore replaces the first (one intent per chore)', async () => {
+    const t = setup({ online: false })
+    await t.queue.enqueue('chore.complete', done('chore-1', 3))
+    const second = await t.queue.enqueue('chore.complete', done('chore-1', 3))
+    await t.queue.enqueue('chore.complete', done('chore-2', 0))
+    expect(t.queue.list().map((o) => o.id)).toEqual([second.id, expect.any(String)])
+  })
+
+  it('a lost response retries with the same key; a server refusal is final, never retried', async () => {
+    const t = setup({
+      replies: [
+        'network',
+        { status: 200, body: { success: true, choreId: 'chore-1' } },
+        { status: 409, body: { error: { code: 'CHORE_CHANGED_SINCE_QUEUED', retryable: false } } },
+        { status: 409, body: { error: { code: 'CHORE_REASSIGNED', retryable: false } } },
+        { status: 404, body: { error: 'Chore not found' } },
+      ],
+    })
+    const first = await t.queue.enqueue('chore.complete', done('chore-1'))
+    await flush()
+    await t.advance(RETRY_MAX_DELAY_MS)
+    expect(t.sent.map((s) => s.idempotencyKey)).toEqual([first.id, first.id])
+    expect(t.queue.list()).toHaveLength(0)
+
+    await t.queue.enqueue('chore.complete', done('chore-2'))
+    await t.queue.enqueue('chore.complete', done('chore-3'))
+    await t.queue.enqueue('chore.complete', done('chore-4'))
+    await flush()
+    expect(t.queue.list().map((o) => [o.payload, o.state, o.lastError])).toEqual([
+      [done('chore-2'), 'conflict', 'CHORE_CHANGED_SINCE_QUEUED'],
+      [done('chore-3'), 'conflict', 'CHORE_REASSIGNED'],
+      [done('chore-4'), 'conflict', 'NOT_FOUND'],
+    ])
+    const sends = t.sent.length
+    await t.advance(RETRY_MAX_DELAY_MS * 4)
+    expect(t.sent).toHaveLength(sends)
+  })
+
+  it('is a person action only: the shared tablet queue refuses it', async () => {
+    const { queue } = setup({ online: false, namespace: 'device' })
+    await expect(queue.enqueue('chore.complete', done())).rejects.toMatchObject({ code: 'NOT_QUEUEABLE' })
+  })
+})

@@ -189,7 +189,9 @@ export function LegacyQueueRecovery({ queue }: { queue: OfflineQueue }) {
                       <p className="font-medium">
                         {"itemId" in op.payload
                           ? target.itemName
-                          : op.payload.content}
+                          : "content" in op.payload
+                            ? op.payload.content
+                            : null}
                       </p>
                       <p>
                         {target.listName}

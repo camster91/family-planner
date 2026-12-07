@@ -42,7 +42,12 @@ import type { OwnPreparationContext } from "@/lib/event-preparation/discovery";
 import { useLocalNow } from "@/components/ui/use-hydrated";
 import { useDisplayLocale } from "@/components/ui/use-display-locale";
 import { useRewardsText } from "@/i18n/rewards";
-import { kidMarkDoneMessage, useKidHomeText } from "@/i18n/kid-home";
+import {
+  kidMarkDoneMessage,
+  kidSyncRefusedMessage,
+  useKidHomeText,
+} from "@/i18n/kid-home";
+import { useChoreCompletionSync } from "./use-chore-completion-sync";
 import { IDEMPOTENCY_HEADER, newIdempotencyKey } from "@/lib/idempotency-key";
 import Link from "next/link";
 import ExplorePanel from "@/components/layout/ExplorePanel";
@@ -67,6 +72,9 @@ interface Chore {
   icon?: string | null;
   routine?: string | null;
   routine_order?: number | null;
+  /** Offline tick preconditions (#162): who it is for, and its completion epoch. */
+  assigned_to?: string | null;
+  preparation_epoch?: number | null;
 }
 
 interface Event {
@@ -261,6 +269,39 @@ export default function KidHome({
         ]
       : serverChores;
   const pendingCompletions = useRef(new Set<string>());
+  const router = useRouter();
+  const { addToast, removeToast } = useToast();
+  // Offline "mark done" (#162): ticks saved on this device until they sync.
+  const choreSync = useChoreCompletionSync(user.id, {
+    onSynced: (choreId) => {
+      setCompletedChores((prev) => new Set([...prev, choreId]));
+      router.refresh();
+    },
+    onRefused: (choreId, code) => {
+      setCompletedChores((prev) => {
+        const next = new Set(prev);
+        next.delete(choreId);
+        return next;
+      });
+      const title = latestServerChores.current?.find(
+        (c) => c.id === choreId,
+      )?.title;
+      addToast({
+        type: "error",
+        title: title
+          ? kidHomeText("syncRefusedTitle", { title })
+          : kidHomeText("markDoneError"),
+        message: kidHomeText(kidSyncRefusedMessage(code)),
+      });
+      router.refresh();
+    },
+  });
+  const savedIds = choreSync.savedIds;
+  // Ticked here: settled on this page, or saved offline and waiting to sync.
+  const tickedChores =
+    savedIds.size > 0
+      ? new Set([...completedChores, ...savedIds])
+      : completedChores;
   // Fresh server rows replace settled ticks (including a parent's send-back),
   // but a refresh cannot cancel the optimistic state of an in-flight write.
   useEffect(() => {
@@ -287,8 +328,6 @@ export default function KidHome({
   );
   const celebrateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const celebrationRef = useRef<HTMLDivElement>(null);
-  const router = useRouter();
-  const { addToast, removeToast } = useToast();
   const showUndo = useUndoToast();
   // A short page can end (the Rewards card) right where the Undo card sits:
   // while one shows, reserve its height below the content and lift the end
@@ -339,7 +378,7 @@ export default function KidHome({
   );
   const todayChores = showToday
     ? allTodayChores
-    : visibleMissions(allTodayChores, completedChores);
+    : visibleMissions(allTodayChores, tickedChores);
   const hiddenToday = allTodayChores.length - todayChores.length;
   const allEarlierChores = openChores
     .filter((c) => toDateOnlyUTC(c.due_date) < (todayKey ?? ""))
@@ -349,7 +388,7 @@ export default function KidHome({
     );
   const earlierChores = showEarlier
     ? allEarlierChores
-    : visibleMissions(allEarlierChores, completedChores);
+    : visibleMissions(allEarlierChores, tickedChores);
   const hiddenEarlier = allEarlierChores.length - earlierChores.length;
   const allCatchupChores = todayKey
     ? (chores ?? [])
@@ -368,7 +407,7 @@ export default function KidHome({
     : [];
   const catchupChores = showCatchup
     ? allCatchupChores
-    : visibleMissions(allCatchupChores, completedChores);
+    : visibleMissions(allCatchupChores, tickedChores);
   const hiddenCatchup = allCatchupChores.length - catchupChores.length;
   const tomorrowChores = openChores
     .filter((c) => toDateOnlyUTC(c.due_date) === tomorrowKey)
@@ -403,7 +442,7 @@ export default function KidHome({
       .map((c) => c.id),
   ];
   const remainingTodos = todoIds.filter(
-    (id) => !completedChores.has(id),
+    (id) => !tickedChores.has(id),
   ).length;
   const finishedHere =
     !!now &&
@@ -590,7 +629,7 @@ export default function KidHome({
   async function handleChoreToggle(choreId: string, alreadyDone: boolean) {
     if (
       alreadyDone ||
-      completedChores.has(choreId) ||
+      tickedChores.has(choreId) ||
       pendingCompletions.current.has(choreId)
     )
       return;
@@ -604,31 +643,53 @@ export default function KidHome({
         next.delete(choreId);
         return next;
       });
-    try {
-      const res = await fetch("/api/chores/complete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ choreId }),
-      });
-      // fetch only rejects on network failure; a 4xx/5xx must also undo the
-      // optimistic tick, or the chore looks done while the server disagrees.
-      if (!res.ok) {
-        rollback();
-        addToast({
-          type: "error",
-          title: kidHomeText("markDoneError"),
-          message: kidHomeText(kidMarkDoneMessage(res.status)),
-        });
-        return;
-      }
-    } catch {
+    const connectionFailed = () => {
       rollback();
       addToast({
         type: "error",
         title: kidHomeText("markDoneError"),
         message: kidHomeText("connectionError"),
       });
-      return;
+    };
+    // Offline (or the connection dropped mid-tap): save it on this device and
+    // let the queue sync it (#162). The row then says "Saved, will sync".
+    let savedOffline = false;
+    try {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        savedOffline =
+          (await choreSync.queueCompletion(snapshot)) === "queued";
+        if (!savedOffline) {
+          connectionFailed();
+          return;
+        }
+      } else {
+        let res: Response | null = null;
+        try {
+          res = await fetch("/api/chores/complete", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ choreId }),
+          });
+        } catch {
+          savedOffline =
+            (await choreSync.queueCompletion(snapshot)) === "queued";
+          if (!savedOffline) {
+            connectionFailed();
+            return;
+          }
+        }
+        // fetch only rejects on network failure; a 4xx/5xx must also undo the
+        // optimistic tick, or the chore looks done while the server disagrees.
+        if (res && !res.ok) {
+          rollback();
+          addToast({
+            type: "error",
+            title: kidHomeText("markDoneError"),
+            message: kidHomeText(kidMarkDoneMessage(res.status)),
+          });
+          return;
+        }
+      }
     } finally {
       pendingCompletions.current.delete(choreId);
     }
@@ -645,8 +706,15 @@ export default function KidHome({
     const title = (chores ?? []).find((c) => c.id === choreId)?.title;
     showUndo({
       title: title ? kidHomeText("doneToast", { title }) : kidHomeText("done"),
-      message: kidHomeText("parentWillCheck"),
+      message: savedOffline
+        ? kidHomeText("savedOffline")
+        : kidHomeText("parentWillCheck"),
       onUndo: async () => {
+        // Not sent yet: Undo just drops the saved tick.
+        if (savedOffline && (await choreSync.cancel(choreId))) {
+          rollback();
+          return;
+        }
         const result = await setChoreDone(choreId, false);
         if (result.ok) {
           rollback();
@@ -672,13 +740,19 @@ export default function KidHome({
   function renderMission(chore: Chore, note?: string) {
     const baseDone =
       chore.status === "completed" || chore.status === "verified";
-    const isDone = baseDone || completedChores.has(chore.id);
+    const savedHere = !baseDone && savedIds.has(chore.id);
+    const isDone = baseDone || tickedChores.has(chore.id);
     const description = chore.description?.trim() || null;
     // Display only: a chore with no picture gets one guessed from its title.
     const picture = chore.icon ?? suggestRoutineIconForTitle(chore.title);
     const titleId = `mission-title-${chore.id}`;
     return (
-      <div className="flex w-full items-center">
+      <div
+        className="flex w-full items-center"
+        data-testid="kid-mission"
+        data-chore-id={chore.id}
+        data-sync-state={savedHere ? "pending" : undefined}
+      >
         <button
           type="button"
           onClick={() => handleChoreToggle(chore.id, isDone)}
@@ -786,6 +860,14 @@ export default function KidHome({
               {tone("didIt", "teenDone")}
             </span>
           )}
+          {savedHere && (
+            <span
+              role="status"
+              className="basis-full text-footnote text-label-secondary"
+            >
+              {kidHomeText("savedWillSync")}
+            </span>
+          )}
         </button>
         <ReadAloudButton
           text={[chore.title, description].filter(Boolean).join(". ")}
@@ -854,7 +936,8 @@ export default function KidHome({
           <KidRoutines
             preparationContext={preparationContext}
             routines={routines}
-            tickedIds={completedChores}
+            tickedIds={tickedChores}
+            savedIds={savedIds}
             onComplete={(id) => {
               const chore = routineChores.find((c) => c.id === id);
               if (chore)
