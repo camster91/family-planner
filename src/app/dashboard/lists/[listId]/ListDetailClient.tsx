@@ -201,6 +201,7 @@ export default function ListDetailClient({
     generatedAt,
     versionQuery: paging?.versionQuery,
     refresh: () => router.refresh(),
+    announcementMessage: text("listUpdated"),
   });
   const now = useNow(60_000);
   const [editTarget, setEditTarget] = React.useState<EditableGrocery | null>(

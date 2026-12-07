@@ -179,8 +179,22 @@ export async function testCalendarConnections(db: D1Store) {
         updated: new Date("2026-10-28T11:00:00Z"),
         marker: null,
       },
+      {
+        id: "remote-allday",
+        deleted: false,
+        title: "Grandma's birthday",
+        description: null,
+        location: null,
+        start: new Date("2026-10-30T04:00:00Z"),
+        end: new Date("2026-10-31T04:00:00Z"),
+        allDay: true,
+        etag: "etag-allday",
+        updated: new Date("2026-10-28T11:00:00Z"),
+        marker: null,
+      },
     ],
   };
+  const createdInputs: Array<{ title: string; start: Date; end: Date; allDay: boolean }> = [];
   let rejectFirstPull = true;
   let refreshCalls = 0;
   const provider: CalendarProviderAdapter = {
@@ -196,6 +210,7 @@ export async function testCalendarConnections(db: D1Store) {
       return remote;
     },
     async create(_token, _calendar, input) {
+      createdInputs.push({ title: input.title, start: input.start, end: input.end, allDay: input.allDay });
       return {
         id: `created-${input.marker.eventId}`,
         etag: "created-etag",
@@ -255,7 +270,7 @@ export async function testCalendarConnections(db: D1Store) {
   );
   check(
     first?.status === "ok" &&
-      first.pulled.created === 1 &&
+      first.pulled.created === 2 &&
       first.pushed.created === 0 &&
       refreshCalls === 1,
     "native provider pull imports event",
@@ -266,6 +281,11 @@ export async function testCalendarConnections(db: D1Store) {
     )
     .first<{ id: string; title: string; source_connection_id: string }>();
   check(imported?.title === "Swimming", "remote event is household scoped");
+  const allDayImported = await db
+    .prepare(`SELECT all_day FROM "Event" WHERE family_id='conn-family' AND title=?1`)
+    .bind("Grandma's birthday")
+    .first<{ all_day: number }>();
+  check(allDayImported?.all_day === 1, "provider all-day event is stored as all-day");
   const firstLink = await db
     .prepare(`SELECT synced_hash FROM "CalendarEventLink" WHERE event_id=?1`)
     .bind(imported?.id)
@@ -290,6 +310,16 @@ export async function testCalendarConnections(db: D1Store) {
       new Date("2026-10-29T19:00:00Z").getTime(),
     )
     .run();
+  // An app all-day event: 00:00 to 23:59 on Oct 30 in America/Toronto.
+  await db
+    .prepare(
+      `INSERT INTO "Event" (id,family_id,title,start_time,end_time,created_by,all_day) VALUES ('local-allday','conn-family','Camping',?1,?2,'conn-parent',1)`,
+    )
+    .bind(
+      new Date("2026-10-30T04:00:00Z").getTime(),
+      new Date("2026-10-31T03:59:00Z").getTime(),
+    )
+    .run();
   await db
     .prepare(
       `UPDATE "CalendarConnection" SET push_mode='all' WHERE family_id='conn-family'`,
@@ -299,7 +329,18 @@ export async function testCalendarConnections(db: D1Store) {
     ...nativeDeps,
     now: new Date("2026-10-28T12:01:00Z"),
   });
-  check(pushed?.pushed.created === 1, "push-all creates local event remotely");
+  check(pushed?.pushed.created === 2, "push-all creates local events remotely");
+  const camping = createdInputs.find((input) => input.title === "Camping");
+  check(
+    camping?.allDay === true &&
+      camping.start.toISOString() === "2026-10-30T04:00:00.000Z" &&
+      camping.end.toISOString() === "2026-10-31T04:00:00.000Z",
+    `app all-day event is pushed as dates with an exclusive end: ${JSON.stringify(camping)}`,
+  );
+  check(
+    createdInputs.find((input) => input.title === "Family dinner")?.allDay === false,
+    "timed event is pushed as timed",
+  );
 
   const feed = await buildD1CalendarFeed(
     "feed-fixture",
@@ -320,7 +361,8 @@ export async function testCalendarConnections(db: D1Store) {
   const secret = await readD1CalendarConnectionSecret(actor, listed![0].id, db);
   check(
     secret?.refresh_token_enc &&
-      (await clearD1CalendarConnection(actor, listed![0].id, db)) === 1,
+      // Both imported events (Swimming and the all-day birthday).
+      (await clearD1CalendarConnection(actor, listed![0].id, db)) === 2,
     "connection cleanup removes imported events only",
   );
   check(

@@ -16,8 +16,8 @@ import { ProviderHttpError } from "@/lib/calendar-sync/http";
 import { DEFAULT_FAMILY_TIMEZONE } from "@/lib/calendar-import/timezone";
 import { importWindow } from "@/lib/calendar-import/sync-values";
 import {
+  allDaySpan,
   fieldsHash,
-  isLocalMidnightSpan,
   type SyncedFields,
 } from "@/lib/calendar-sync/mapping";
 import {
@@ -81,6 +81,7 @@ type EventRow = {
   source_connection_id: string | null;
   source_subscription_id: string | null;
   is_task: number;
+  all_day: number;
 };
 type NativeSyncDeps = {
   database?: D1Store;
@@ -107,6 +108,7 @@ function remoteFields(remote: RemoteEvent): SyncedFields {
     location: remote.location,
     start_time: remote.start,
     end_time: remote.end,
+    all_day: remote.allDay,
   };
 }
 function localFields(event: EventRow): SyncedFields {
@@ -116,6 +118,7 @@ function localFields(event: EventRow): SyncedFields {
     location: event.location,
     start_time: new Date(event.start_time),
     end_time: new Date(event.end_time),
+    all_day: Boolean(event.all_day),
   };
 }
 function errorCode(error: unknown): string {
@@ -369,7 +372,7 @@ async function eventsFor(
     await db
       .withSession("first-primary")
       .prepare(
-        `SELECT id,title,description,location,start_time,end_time,updated_at,source_connection_id,source_subscription_id,is_task FROM "Event" WHERE family_id=?1 AND id IN (${marks})`,
+        `SELECT id,title,description,location,start_time,end_time,updated_at,source_connection_id,source_subscription_id,is_task,all_day FROM "Event" WHERE family_id=?1 AND id IN (${marks})`,
       )
       .bind(familyId, ...ids)
       .all<EventRow>()
@@ -385,13 +388,15 @@ function inputFor(
 ) {
   const start = new Date(event.start_time),
     end = new Date(event.end_time);
+  // Same rule as the PostgreSQL sync: Event.all_day decides.
+  const span = event.all_day ? allDaySpan(start, end, timeZone) : null;
   return {
     title: event.title,
     description: event.description,
     location: event.location,
-    start,
-    end,
-    allDay: Boolean(link?.all_day) && isLocalMidnightSpan(start, end, timeZone),
+    start: span?.start ?? start,
+    end: span?.end ?? end,
+    allDay: span !== null,
     timeZone,
     marker: { connectionId: conn.id, eventId: event.id },
   };
@@ -504,7 +509,7 @@ async function applyRemote(
             .bind(...actorArgs(actor), conn.id, conn.generation),
           db
             .prepare(
-              `UPDATE "Event" SET title=?6,description=?7,location=?8,start_time=?9,end_time=?10,updated_at=?11 WHERE id=?5 AND family_id=?2
+              `UPDATE "Event" SET title=?6,description=?7,location=?8,start_time=?9,end_time=?10,updated_at=?11,all_day=?13 WHERE id=?5 AND family_id=?2
                AND ${AUTH} AND EXISTS (SELECT 1 FROM "CalendarConnection" c WHERE c.id=(SELECT e.source_connection_id FROM "Event" e WHERE e.id=?5 AND e.family_id=?2) AND c.family_id=?2 AND c.generation=?12)`,
             )
             .bind(
@@ -517,6 +522,7 @@ async function applyRemote(
               incoming.end_time.getTime(),
               now.getTime(),
               conn.generation,
+              Number(item.allDay),
             ),
           db
             .prepare(
@@ -590,8 +596,8 @@ async function applyRemote(
           .bind(...actorArgs(actor), conn.id, conn.generation),
         db
           .prepare(
-            `INSERT INTO "Event" (id,family_id,title,description,location,start_time,end_time,event_type,created_by,source_connection_id,created_at,updated_at)
-             SELECT ?5,?2,?6,?7,?8,?9,?10,'other',?1,?11,?12,?12 WHERE ${AUTH}
+            `INSERT INTO "Event" (id,family_id,title,description,location,start_time,end_time,event_type,created_by,source_connection_id,created_at,updated_at,all_day)
+             SELECT ?5,?2,?6,?7,?8,?9,?10,'other',?1,?11,?12,?12,?14 WHERE ${AUTH}
              AND EXISTS (SELECT 1 FROM "CalendarConnection" WHERE id=?11 AND family_id=?2 AND generation=?13)`,
           )
           .bind(
@@ -605,6 +611,7 @@ async function applyRemote(
             conn.id,
             now.getTime(),
             conn.generation,
+            Number(item.allDay),
           ),
         db
           .prepare(
@@ -694,6 +701,36 @@ async function pushLocal(
   }
   for (const link of currentLinks.filter((link) => link.event_id)) {
     const event = eventMap.get(link.event_id!);
+    // A provider all-day event pulled before Event.all_day was written
+    // (#664), unedited since: take the flag onto the event and re-stamp the
+    // link, as the PostgreSQL sync does. Then Event.all_day alone decides.
+    if (
+      event &&
+      link.all_day &&
+      !event.all_day &&
+      fieldsHash(localFields(event)) === link.synced_hash
+    ) {
+      event.all_day = 1;
+      const adoptedHash = fieldsHash(localFields(event));
+      await db
+        .withSession("first-primary")
+        .batch([
+          db
+            .prepare(
+              `UPDATE "Event" SET all_day=1 WHERE id=?5 AND family_id=?2
+               AND ${AUTH} AND EXISTS (SELECT 1 FROM "CalendarConnection" WHERE id=?6 AND family_id=?2 AND generation=?7)`,
+            )
+            .bind(...actorArgs(actor), event.id, conn.id, conn.generation),
+          db
+            .prepare(
+              `UPDATE "CalendarEventLink" SET synced_hash=?7 WHERE id=?5 AND connection_id=?6 AND family_id=?2
+               AND ${AUTH} AND EXISTS (SELECT 1 FROM "CalendarConnection" WHERE id=?6 AND family_id=?2 AND generation=?8)`,
+            )
+            .bind(...actorArgs(actor), link.id, conn.id, adoptedHash, conn.generation),
+        ]);
+      link.synced_hash = adoptedHash;
+      continue;
+    }
     if (
       !event ||
       fieldsHash(localFields(event)) === link.synced_hash ||
@@ -742,7 +779,7 @@ async function pushLocal(
     await db
       .withSession("first-primary")
       .prepare(
-        `SELECT e.id,e.title,e.description,e.location,e.start_time,e.end_time,e.updated_at,e.source_connection_id,e.source_subscription_id,e.is_task FROM "Event" e
+        `SELECT e.id,e.title,e.description,e.location,e.start_time,e.end_time,e.updated_at,e.source_connection_id,e.source_subscription_id,e.is_task,e.all_day FROM "Event" e
     WHERE e.family_id=?2 AND e.source_subscription_id IS NULL AND e.source_connection_id IS NULL AND e.is_task=0 AND e.start_time>=?5 AND e.start_time<?6
     AND NOT EXISTS (SELECT 1 FROM "CalendarEventLink" l WHERE l.connection_id=?7 AND l.event_id=e.id) ORDER BY e.start_time,e.id LIMIT ?8`,
       )

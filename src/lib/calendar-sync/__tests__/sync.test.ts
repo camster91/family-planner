@@ -38,6 +38,7 @@ import {
 } from "../sync";
 import { decryptToken, encryptToken, tokenAad } from "../token-crypto";
 import { ProviderHttpError } from "../http";
+import { fieldsHash, instantToLocalDate, localDateToInstant } from "../mapping";
 import {
   clearSyncEnv,
   FakeOAuth,
@@ -342,6 +343,124 @@ describe("push", () => {
     await syncConnection("conn-a", FAMILY_A, deps);
     expect(db.find("event", "native-2")).toBeUndefined();
     expect(provider.live().filter((e) => e.title?.startsWith("Swim"))).toHaveLength(0);
+  });
+});
+
+describe("all-day events (Event.all_day)", () => {
+  // deps.timeZone is unset, so the engine uses the default household zone.
+  const ZONE = "America/Toronto";
+  const day = (d: number) => instantToLocalDate(inDays(d), ZONE);
+  const midnight = (date: string) => localDateToInstant(date, ZONE)!;
+  const nextDay = (date: string) =>
+    new Date(Date.parse(`${date}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
+
+  it("imports a provider all-day event as an all-day event, and follows a later change to a timed one", async () => {
+    const first = day(4);
+    provider.remoteUpsert("r-bday", {
+      title: "Mom's birthday",
+      start: midnight(first),
+      end: midnight(nextDay(first)),
+      allDay: true,
+    });
+    provider.remoteUpsert("r-swim", { title: "Swim", start: inDays(2) });
+    await syncConnection("conn-a", FAMILY_A, deps);
+    const byTitle = (t: string) => imported().find((e) => e.title === t)!;
+    expect(byTitle("Mom's birthday").all_day).toBe(true);
+    expect(byTitle("Swim").all_day).toBe(false);
+
+    // Same instants, no longer all-day on the provider: the flag still changes.
+    provider.remoteUpsert("r-bday", { allDay: false });
+    const res = await syncConnection("conn-a", FAMILY_A, deps);
+    expect(res).toMatchObject({ pulled: { updated: 1 } });
+    expect(byTitle("Mom's birthday").all_day).toBe(false);
+  });
+
+  it("pushes an app all-day event (00:00-23:59) as dates on the first push, with an exclusive end day", async () => {
+    conn().push_mode = "all";
+    const first = day(5), last = day(6);
+    const start = midnight(first);
+    const end = new Date(midnight(nextDay(last)).getTime() - 60000); // 23:59 on the last day
+    db.rows("event").push({
+      id: "native-allday", family_id: FAMILY_A, title: "Camping", description: null, location: null,
+      start_time: start, end_time: end, all_day: true, event_type: "other",
+      created_by: "parent-a", source_subscription_id: null, source_connection_id: null, is_task: false,
+      created_at: NOW, updated_at: NOW,
+    });
+    await syncConnection("conn-a", FAMILY_A, deps);
+    const pushed = provider.live().find((e) => e.title === "Camping")!;
+    expect(pushed.allDay).toBe(true);
+    expect(pushed.start.getTime()).toBe(midnight(first).getTime());
+    expect(pushed.end.getTime()).toBe(midnight(nextDay(last)).getTime());
+    expect(links().find((l) => l.event_id === "native-allday")!.all_day).toBe(true);
+
+    // The echo comes back all-day and stays one, two-day all-day event.
+    await syncConnection("conn-a", FAMILY_A, deps);
+    const local = db.find("event", "native-allday")!;
+    expect(local.all_day).toBe(true);
+    expect(provider.live().filter((e) => e.title === "Camping")).toHaveLength(1);
+  });
+
+  it("pushes a local all-day switch on a linked event even when its times are unchanged", async () => {
+    const first = day(4);
+    provider.remoteUpsert("r-bday", {
+      title: "Mom's birthday",
+      start: midnight(first),
+      end: midnight(nextDay(first)),
+      allDay: true,
+    });
+    await syncConnection("conn-a", FAMILY_A, deps);
+    const ev = imported().find((e) => e.title === "Mom's birthday")!;
+    expect(ev.all_day).toBe(true);
+
+    // The parent turns all-day off; the instants stay midnight to midnight.
+    ev.all_day = false;
+    ev.updated_at = new Date(NOW.getTime() + 1000);
+    const res = await syncConnection("conn-a", FAMILY_A, deps);
+    expect(res).toMatchObject({ pushed: { updated: 1 } });
+    expect(provider.items.get("r-bday")!.ev.allDay).toBe(false);
+    // The echo does not turn it back on.
+    await syncConnection("conn-a", FAMILY_A, deps);
+    expect(imported().find((e) => e.title === "Mom's birthday")!.all_day).toBe(false);
+  });
+
+  it("adopts the provider flag for a row pulled before Event.all_day, without pushing it", async () => {
+    const first = day(4);
+    provider.remoteUpsert("r-old", {
+      title: "Holiday",
+      start: midnight(first),
+      end: midnight(nextDay(first)),
+      allDay: true,
+    });
+    await syncConnection("conn-a", FAMILY_A, deps);
+    // Simulate the state an older release left: flag on the link only, and a
+    // hash computed without the flag.
+    const ev = imported().find((e) => e.title === "Holiday")!;
+    ev.all_day = false;
+    const link = links().find((l) => l.event_id === ev.id)!;
+    link.synced_hash = fieldsHash({
+      title: ev.title as string,
+      description: (ev.description as string | null) ?? null,
+      location: (ev.location as string | null) ?? null,
+      start_time: ev.start_time as Date,
+      end_time: ev.end_time as Date,
+      all_day: false,
+    });
+    provider.calls = [];
+    await syncConnection("conn-a", FAMILY_A, deps);
+    expect(ev.all_day).toBe(true);
+    expect(provider.calls.filter((c) => c.startsWith("update"))).toEqual([]);
+  });
+
+  it("still pushes a timed event as timed", async () => {
+    conn().push_mode = "all";
+    db.rows("event").push({
+      id: "native-timed", family_id: FAMILY_A, title: "Dentist 2", description: null, location: null,
+      start_time: inDays(5), end_time: new Date(inDays(5).getTime() + HOUR), all_day: false, event_type: "appointment",
+      created_by: "parent-a", source_subscription_id: null, source_connection_id: null, is_task: false,
+      created_at: NOW, updated_at: NOW,
+    });
+    await syncConnection("conn-a", FAMILY_A, deps);
+    expect(provider.live().find((e) => e.title === "Dentist 2")!.allDay).toBe(false);
   });
 });
 

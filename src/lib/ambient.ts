@@ -26,11 +26,30 @@ export interface NightHours {
   end: string
 }
 
+/**
+ * What the fridge board shows: the tile grid, or one column per person with
+ * today's events on a timeline and their chores below.
+ */
+export const BOARD_VIEWS = ['cards', 'people'] as const
+export type BoardView = (typeof BOARD_VIEWS)[number]
+export const DEFAULT_BOARD_VIEW: BoardView = 'cards'
+
+export function isBoardView(value: unknown): value is BoardView {
+  return typeof value === 'string' && (BOARD_VIEWS as readonly string[]).includes(value)
+}
+
+/** Board view from the stored column, falling back to the tile grid. */
+export function boardViewFrom(value: string | null | undefined): BoardView {
+  return isBoardView(value) ? value : DEFAULT_BOARD_VIEW
+}
+
 export interface BoardDisplay {
   /** Minutes without interaction before the calm frame (0 = never). */
   idleMinutes: number
   /** Night dimming window, or null when off. */
   night: NightHours | null
+  /** Fridge layout. Optional: servers and cached snapshots from before it mean "cards". */
+  view?: BoardView
 }
 
 export const DEFAULT_BOARD_DISPLAY: BoardDisplay = { idleMinutes: DEFAULT_AMBIENT_IDLE_MINUTES, night: null }

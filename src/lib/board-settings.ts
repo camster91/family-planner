@@ -32,7 +32,9 @@ import {
 } from "@/lib/weather/open-meteo";
 import {
   AMBIENT_IDLE_CHOICES,
+  BOARD_VIEWS,
   MAX_AMBIENT_PHOTOS,
+  boardViewFrom,
   idleMinutesFrom,
   isAmbientIdleChoice,
   isClockTime,
@@ -108,6 +110,7 @@ const personPatchSchema = z
       .object({
         idleMinutes: idleMinutesSchema.optional(),
         night: nightSchema.optional(),
+        view: z.enum(BOARD_VIEWS).optional(),
         photoIds: z
           .array(z.string().min(1).max(64))
           .max(
@@ -131,6 +134,7 @@ const devicePatchSchema = z
       .object({
         idleMinutes: idleMinutesSchema.optional(),
         night: nightSchema.optional(),
+        view: z.enum(BOARD_VIEWS).optional(),
       })
       .strict()
       .optional(),
@@ -213,6 +217,7 @@ export async function readBoardSettings(
         ambient_idle_minutes: true,
         night_start: true,
         night_end: true,
+        board_view: true,
         device_writes_enabled: true,
         // Photos are for signed-in members only (O-15): never read for a device.
         ...(isDevice ? {} : { ambient_photo_ids: true }),
@@ -240,6 +245,8 @@ export type BoardSettingsFamily = {
   ambient_idle_minutes: number;
   night_start: string | null;
   night_end: string | null;
+  /** Optional for snapshots read before the column existed. */
+  board_view?: string | null;
   device_writes_enabled: boolean;
   ambient_photo_ids?: string[];
 };
@@ -272,6 +279,7 @@ export function projectBoardSettings(
     idleMinutes: idleMinutesFrom(family?.ambient_idle_minutes),
     idleChoices: [...AMBIENT_IDLE_CHOICES],
     night: nightHoursFrom(family?.night_start, family?.night_end),
+    view: boardViewFrom(family?.board_view),
   };
   return {
     weather: {
@@ -421,6 +429,7 @@ export async function applyBoardSettingsPatch(
       familyData.night_start = display.night?.start ?? null;
       familyData.night_end = display.night?.end ?? null;
     }
+    if (display.view !== undefined) familyData.board_view = display.view;
     if (photoIds !== undefined) familyData.ambient_photo_ids = photoIds;
   }
   if (deviceWrites) familyData.device_writes_enabled = deviceWrites.enabled;
@@ -458,6 +467,7 @@ const SECTION_COLUMNS = {
     "ambient_idle_minutes",
     "night_start",
     "night_end",
+    "board_view",
     "ambient_photo_ids",
   ],
   deviceWrites: ["device_writes_enabled"],

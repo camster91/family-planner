@@ -266,7 +266,7 @@ export async function testChoreCreate(db: D1Store) {
       (await count("Chore")) === before.chores &&
       (await count("Activity")) === before.facts &&
       (await count("IdempotencyRecord")) === before.receipts,
-    "receipt failure rolls back root all copies and activity",
+    `receipt failure rolls back root all copies and activity: ${JSON.stringify({ failed, before, after: { chores: await count("Chore"), facts: await count("Activity"), receipts: await count("IdempotencyRecord") } })}`,
   );
   const racing = (sql: string, delay = 0): D1Store => ({
     prepare: db.prepare.bind(db),

@@ -30,7 +30,10 @@ jest.mock("next/navigation", () => ({
 import OnboardingFlow from "../OnboardingFlow";
 
 describe("OnboardingFlow", () => {
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => {
+    jest.restoreAllMocks();
+    window.history.replaceState(null, "", "/");
+  });
   it("opens straight on naming the family, with the welcome line folded in", () => {
     render(<OnboardingFlow userId="u1" />);
     // No button-only welcome screen before the first real step.
@@ -43,10 +46,10 @@ describe("OnboardingFlow", () => {
       screen.getByText(/create a shared place for your household/i),
     ).toBeTruthy();
     expect(screen.getByRole("textbox", { name: /family name/i })).toBeTruthy();
-    // Two steps now: name the family, then add everyone.
+    // Four steps: name the family, add everyone, three chores, a calendar.
     expect(
       screen.getByLabelText("Onboarding progress").children,
-    ).toHaveLength(2);
+    ).toHaveLength(4);
   });
 
   it("offers joining an existing family next to creating one", async () => {
@@ -81,7 +84,10 @@ describe("OnboardingFlow", () => {
 });
 
 describe("family creation next step", () => {
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => {
+    jest.restoreAllMocks();
+    window.history.replaceState(null, "", "/");
+  });
 
   async function enterFamily() {
     const view = render(<OnboardingFlow userId="u1" />);
@@ -216,11 +222,14 @@ describe("family creation next step", () => {
     expect(
       screen.getByText(/shared-screen profiles are unavailable/i),
     ).toBeTruthy();
-    // One way to finish, not "Finish later" and "Continue to Today" side by side.
-    expect(
-      screen.getByRole("link", { name: "Done" }).getAttribute("href"),
-    ).toBe("/dashboard");
+    // One way on, to the chores step; not "Finish later" and "Continue to Today" side by side.
+    expect(screen.getByRole("button", { name: "Next" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Done" })).toBeNull();
     expect(screen.queryByRole("link", { name: /finish later/i })).toBeNull();
+    // The household exists now: a reload resumes here, not on Today.
+    expect(window.location.pathname + window.location.search).toBe(
+      "/dashboard/welcome?step=people",
+    );
     expect(
       screen.queryByRole("link", { name: /continue to today/i }),
     ).toBeNull();
@@ -640,5 +649,47 @@ describe("family creation next step", () => {
     expect(
       screen.getByText(/sin correo electrónico o dispositivo personal/i),
     ).toBeTruthy();
+  });
+});
+
+describe("first run after the household exists", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("goes from adding people to the chores step, keeping the step in the address", async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: async () => null,
+    });
+    render(<OnboardingFlow userId="u1" initialStep={2} />);
+    expect(screen.getByRole("heading", { name: /add everyone/i })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(
+      await screen.findByRole("heading", { name: "Add three chores" }),
+    ).toBeTruthy();
+    expect(window.location.search).toBe("?step=chores");
+    // The third progress dot is the current step.
+    const dots = screen.getByLabelText("Onboarding progress").children;
+    expect(dots[2].getAttribute("aria-current")).toBe("step");
+  });
+
+  it("skips the chores to the calendar, whose last way out is Today", async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: async () => null,
+    });
+    render(<OnboardingFlow userId="u1" initialStep={3} />);
+    await userEvent.click(screen.getByRole("button", { name: "Skip for now" }));
+    expect(
+      await screen.findByRole("heading", { name: "Bring in your calendar" }),
+    ).toBeTruthy();
+    expect(window.location.search).toBe("?step=calendar");
+    expect(
+      screen.getByRole("link", { name: "Skip for now" }).getAttribute("href"),
+    ).toBe("/dashboard/today");
   });
 });

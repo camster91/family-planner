@@ -27,7 +27,7 @@ export const dynamic = 'force-dynamic'
  * GET   -> the device audience of the settings: weather (place label only, no
  *          coordinates), member names and colours, idle minutes and night
  *          hours, the tablet-writes switch. Never photos (O-15).
- * PATCH { weather?, memberColors?, display?: { idleMinutes?, night? }, deviceWrites? }
+ * PATCH { weather?, memberColors?, display?: { idleMinutes?, night?, view? }, deviceWrites? }
  *          -> the same body as GET. `display.photoIds` is refused (400).
  *
  * Both need `X-Device-Elevation` (403 `ELEVATION_REQUIRED` / `ELEVATION_EXPIRED`

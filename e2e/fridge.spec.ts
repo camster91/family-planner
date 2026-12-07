@@ -464,10 +464,17 @@ async function expectBoardTypography(page: Page, fridgeMode: boolean) {
     // Calm Today: the personal page folds Dinner and Groceries into single
     // lines, so there is no across-the-room display type to keep here.
     const line = region(page, "dinner").getByTestId("dinner-tonight");
-    await expect(line).toHaveCSS("font-size", width >= 768 ? "17px" : "16px");
+    // Steps up once more on the 1920 hub (2xl, 1400px) to read from across the kitchen.
+    await expect(line).toHaveCSS(
+      "font-size",
+      width >= 1400 ? "20px" : width >= 768 ? "17px" : "16px",
+    );
     await expect(
       region(page, "dinner").getByRole("heading", { name: "Dinner tonight" }),
-    ).toHaveCSS("font-size", width >= 768 ? "18px" : "17px");
+    ).toHaveCSS(
+      "font-size",
+      width >= 1400 ? "22px" : width >= 768 ? "18px" : "17px",
+    );
     await expect(
       region(page, "groceries").getByText(
         "To-dos, wishlists and custom lists",
@@ -495,8 +502,11 @@ async function expectBoardTypography(page: Page, fridgeMode: boolean) {
     "To-dos, wishlists and custom lists",
     { exact: true },
   );
-  await expect(explanation).toHaveCSS("font-size", "13px");
-  await expect(explanation).toHaveCSS("line-height", "18px");
+  // The shared meta step: 14 / 16 (md) / 17 (lg) / 20 (2xl), leading-snug.
+  const metaSize =
+    width >= 1400 ? 20 : width >= 1024 ? 17 : width >= 768 ? 16 : 14;
+  await expect(explanation).toHaveCSS("font-size", `${metaSize}px`);
+  await expect(explanation).toHaveCSS("line-height", `${metaSize * 1.375}px`);
 }
 
 test.describe("Today board: Family A parent", () => {
@@ -909,6 +919,71 @@ test.describe("Today board: Family A parent", () => {
     }
   });
 
+  test("by-person layout fits one tablet screen with every column, dinner and groceries", async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      ![...LANDSCAPE_HUBS, "tablet-portrait-800x1280"].includes(
+        testInfo.project.name,
+      ),
+      "The by-person fridge layout is for tablet sizes.",
+    );
+    const updated = await withDb((db) =>
+      db.query(`UPDATE "Family" SET board_view = 'people' WHERE id = $1`, [
+        A.family,
+      ]),
+    );
+    // A silent no-op update would leave the cards and hide a real failure.
+    expect(updated.rowCount).toBe(1);
+    try {
+      // Not openBoard: it waits for the card grid's Today region, which this
+      // layout replaces.
+      await page.goto("/dashboard/today?mode=fridge");
+      const people = page.getByTestId("region-people");
+      await expect(people).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await expect(page.getByTestId("board-grid")).toHaveAttribute(
+        "data-board-view",
+        "people",
+      );
+      const viewport = page.viewportSize();
+      if (!viewport) throw new Error("No viewport");
+      expect(
+        await page.evaluate(() => document.documentElement.scrollHeight),
+      ).toBeLessThanOrEqual(viewport.height);
+      for (const testId of [
+        "region-people",
+        "people-timeline",
+        "region-dinner",
+        "region-groceries",
+      ]) {
+        const box = await page.getByTestId(testId).boundingBox();
+        expect(box, testId).not.toBeNull();
+        expect(box!.y + box!.height, testId).toBeLessThanOrEqual(
+          viewport.height,
+        );
+      }
+      // Every person column fits on screen side by side (no sideways scroll).
+      const headings = people.getByRole("heading", { level: 3 });
+      expect(await headings.count()).toBeGreaterThan(1);
+      for (const heading of await headings.all()) {
+        const box = await heading.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+      }
+      // The timeline gets real height on every tablet size.
+      const timeline = await page.getByTestId("people-timeline").boundingBox();
+      expect(timeline!.height).toBeGreaterThanOrEqual(250);
+      await expectNoHorizontalOverflow(page);
+    } finally {
+      await withDb((db) =>
+        db.query(`UPDATE "Family" SET board_view = 'cards' WHERE id = $1`, [
+          A.family,
+        ]),
+      );
+    }
+  });
+
   test("portrait tablet fits one screen with Use soon and Coming up visible", async ({
     page,
   }, testInfo) => {
@@ -1156,8 +1231,10 @@ test.describe("Today board: Family A parent", () => {
         region(page, "chores")
           .getByTestId("chore-person")
           .nth(0)
-          .locator('[data-member-color="orange"]'),
-      ).toHaveCount(1);
+          .locator('[data-member-color="orange"]')
+          // The avatar, and each of the person's tick circles, carry the colour.
+          .first(),
+      ).toBeVisible();
     } finally {
       await withDb(disableWeather);
     }
@@ -1203,6 +1280,42 @@ test.describe("Today board: Family A parent", () => {
       });
     } finally {
       await withDb(disableWeather);
+    }
+  });
+
+  test("@visual fridge by-person view baseline", async ({ page }, testInfo) => {
+    test.skip(
+      ![...LANDSCAPE_HUBS, "tablet-portrait-800x1280"].includes(
+        testInfo.project.name,
+      ),
+      "Fridge baselines are kept for the tablet sizes only.",
+    );
+    const updated = await withDb((db) =>
+      db.query(`UPDATE "Family" SET board_view = 'people' WHERE id = $1`, [
+        A.family,
+      ]),
+    );
+    expect(updated.rowCount).toBe(1);
+    try {
+      await page.goto("/dashboard/today?mode=fridge");
+      await expect(page.getByTestId("region-people")).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await page.mouse.move(0, 0);
+      await expect(page).toHaveScreenshot("fridge-people.png", {
+        fullPage: true,
+        // Clock-derived: the time, "updated" line and the moving now line.
+        mask: [
+          page.getByTestId("board-clock"),
+          page.getByTestId("board-updated"),
+          page.getByTestId("people-now"),
+        ],
+      });
+    } finally {
+      await withDb((db) =>
+        db.query(`UPDATE "Family" SET board_view = 'cards' WHERE id = $1`, [
+          A.family,
+        ]),
+      );
     }
   });
 });

@@ -47,7 +47,17 @@ const boardSchema: z.ZodType<TodayBoardData> = z.object({
           .object({ name: text, color: z.string().max(128).nullable() })
           .nullable(),
         addedById: id.nullable().optional(),
-        forPeople: z.array(z.object({ name: text, color: z.enum(MEMBER_COLOR_KEYS) })).max(12).optional(),
+        forPeople: z
+          .array(
+            z.object({
+              name: text,
+              color: z.enum(MEMBER_COLOR_KEYS),
+              // Board member id (account id or `profile:<id>`); absent before it was sent.
+              id: z.string().regex(/^(profile:)?[A-Za-z0-9_-]{1,64}$/).optional(),
+            }),
+          )
+          .max(12)
+          .optional(),
       }),
     )
     .max(60),
@@ -158,6 +168,7 @@ const boardSchema: z.ZodType<TodayBoardData> = z.object({
         z.literal(30),
       ]),
       night: z.object({ start: clock, end: clock }).nullable(),
+      view: z.enum(["cards", "people"]).optional(),
     })
     .optional(),
   version: z.string().max(128).optional(),

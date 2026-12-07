@@ -249,14 +249,14 @@ export function RegionLine({
         <Icon className="h-4 w-4" aria-hidden="true" />
       </Glyph>
       <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-        <h2 id={`${id}-title`} className="text-[17px] font-semibold leading-tight text-label-primary md:text-[18px]">
+        <h2 id={`${id}-title`} className="text-[17px] font-semibold leading-tight text-label-primary md:text-[18px] 2xl:text-[22px]">
           {title}
         </h2>
-        <span data-testid={valueTestId ?? `region-line-${area}`} className="min-w-0 break-words text-[16px] leading-snug text-label-primary line-clamp-2 md:text-[17px]">
+        <span data-testid={valueTestId ?? `region-line-${area}`} className="min-w-0 break-words text-[16px] leading-snug text-label-primary line-clamp-2 md:text-[17px] 2xl:text-[20px]">
           {value}
         </span>
         {more && (
-          <span data-testid={`region-line-more-${area}`} className="shrink-0 text-[14px] leading-snug text-label-secondary md:text-[15px]">
+          <span data-testid={`region-line-more-${area}`} className="shrink-0 text-[14px] leading-snug text-label-secondary md:text-[15px] 2xl:text-[18px]">
             {more}
           </span>
         )}
@@ -297,10 +297,10 @@ export const emptyLineActionClass = cn(actionLinkClass, 'min-h-[44px] px-4 md:te
 function SourceLabel({ source }: { source: NonNullable<BoardEvent['source']> }) {
   const text = useTodayBoardText()
   return (
-    <span className="inline-flex max-w-full items-center gap-2 rounded-[var(--radius-lg)] bg-[var(--surface-fill)] px-3 py-1 text-[15px] text-label-secondary md:text-[16px]">
+    <span className="inline-flex max-w-full items-center gap-2 rounded-[var(--radius-lg)] bg-[var(--surface-fill)] px-3 py-1 text-[15px] text-label-secondary md:text-[16px] lg:text-[17px] 2xl:text-[20px]">
       <span
         aria-hidden="true"
-        className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+        className="inline-block h-2.5 w-2.5 shrink-0 rounded-full 2xl:h-3 2xl:w-3"
         style={{ backgroundColor: source.color ?? 'var(--label-secondary)' }}
       />
       <span className="min-w-0 break-words">{text('from', { name: source.name })}</span>
@@ -310,7 +310,7 @@ function SourceLabel({ source }: { source: NonNullable<BoardEvent['source']> }) 
 
 function Tag({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex items-center rounded-full bg-accent-tint px-3 py-1 text-[15px] font-semibold text-accent md:text-[16px]">
+    <span className="inline-flex items-center rounded-full bg-accent-tint px-3 py-1 text-[15px] font-semibold text-accent md:text-[16px] lg:text-[17px] 2xl:text-[20px]">
       {children}
     </span>
   )
@@ -354,7 +354,35 @@ function ForPersonLabel({ person }: { person: BoardPerson }) {
       name={person.name}
       color={person.color}
       label={text('eventFor', { name: firstName(person.name) })}
+      className="lg:text-[18px] 2xl:text-[20px]"
     />
+  )
+}
+
+/**
+ * The colour of whoever an event is for, as a bar down its left edge, so a
+ * family can find their own events across the kitchen. Split evenly when it
+ * is for several people (up to four). Decoration only: the "For Casey" chip
+ * carries the meaning. Nothing for an event for nobody.
+ */
+export function PersonStripe({ people }: { people?: ReadonlyArray<{ color: MemberColorKey }> }) {
+  const colors = (people ?? []).slice(0, 4).map((p) => p.color).filter((color) => !!MEMBER_COLOR_CSS[color])
+  if (colors.length === 0) return null
+  return (
+    <span
+      aria-hidden="true"
+      data-testid="person-stripe"
+      className="absolute inset-y-1 left-0 flex w-1.5 flex-col overflow-hidden rounded-full 2xl:w-2"
+    >
+      {colors.map((color, index) => (
+        <span
+          key={index}
+          data-member-color={color}
+          className="min-h-0 flex-1"
+          style={{ backgroundColor: MEMBER_COLOR_CSS[color] }}
+        />
+      ))}
+    </span>
   )
 }
 
@@ -384,8 +412,9 @@ export function ScheduleEventRows({
           <li
             key={e.id}
             data-testid="today-event"
-            className="flex gap-3 py-3 first:pt-0 2xl:gap-4 2xl:py-4"
+            className="relative flex gap-3 py-3 pl-4 first:pt-0 2xl:gap-4 2xl:py-4 2xl:pl-5"
           >
+            <PersonStripe people={e.forPeople} />
             <p className="w-[78px] min-w-[4.875em] shrink-0 pt-0.5 text-[16px] font-semibold tabular-nums text-label-primary md:w-[96px] md:min-w-[5em] md:text-[19px] 2xl:w-[120px] 2xl:text-[24px]">
               {eventTimeLabel(e, locale, text)}
             </p>
@@ -653,7 +682,7 @@ export function GroceriesRegion({
         ) : (
           <p data-testid="grocery-more" className={cn(metaTextClass, 'mt-3')}>{moreText}</p>
         ))}
-      {listsHref && <div className="mt-3 border-t border-[var(--surface-separator)] pt-2"><Link href="/dashboard/lists" className="inline-flex min-h-[44px] items-center text-subhead text-[var(--accent-text)] 2xl:min-h-[56px]">{text('allSharedLists')} <ChevronRight className="ml-1 h-4 w-4" aria-hidden="true" /></Link><p className={`text-footnote text-label-secondary${compactLandscape ? ' lg:landscape:sr-only 2xl:landscape:not-sr-only' : ''}`} >{text('sharedListsDescription')}</p></div>}
+      {listsHref && <div className="mt-3 border-t border-[var(--surface-separator)] pt-2"><Link href="/dashboard/lists" className="inline-flex min-h-[44px] items-center text-[16px] text-[var(--accent-text)] md:text-[17px] 2xl:min-h-[56px] 2xl:text-[20px]">{text('allSharedLists')} <ChevronRight className="ml-1 h-4 w-4 2xl:h-5 2xl:w-5" aria-hidden="true" /></Link><p className={`${metaTextClass}${compactLandscape ? ' lg:landscape:sr-only 2xl:landscape:not-sr-only' : ''}`} >{text('sharedListsDescription')}</p></div>}
     </Region>
   )
 }
@@ -668,7 +697,7 @@ function displayNames(people: PersonChores[]): Map<string, string> {
  * every palette fill is AA for it (src/lib/member-colors.ts). Decoration: the
  * name is always printed next to it.
  */
-function Monogram({ name, color }: { name: string; color?: MemberColorKey }) {
+export function Monogram({ name, color }: { name: string; color?: MemberColorKey }) {
   return (
     <span
       aria-hidden="true"
@@ -698,6 +727,7 @@ export function ChoreRow({
   onTick,
   canTick,
   showOwner = false,
+  color,
   inlineMeta = false,
   preparation,
   action,
@@ -709,6 +739,8 @@ export function ChoreRow({
   onTick?: ((chore: BoardChore) => void) | null
   canTick?: (chore: BoardChore) => boolean
   showOwner?: boolean
+  /** The person's colour for the tick circle (fridge and tablet boards). */
+  color?: MemberColorKey
   /**
    * Personal Today (Calm Today): the person and status follow the title on
    * the same line ("Tidy bedroom · Casey · In progress") and wrap only when
@@ -760,6 +792,9 @@ export function ChoreRow({
         >
           <Circle
             className="h-6 w-6 shrink-0 text-label-secondary 2xl:h-7 2xl:w-7"
+            strokeWidth={color ? 2.5 : 2}
+            style={color ? { color: MEMBER_COLOR_CSS[color] } : undefined}
+            data-member-color={color}
             aria-hidden="true"
           />
           {/* Named by its content so the visible title stays in the spoken name (WCAG 2.5.3). */}
@@ -828,12 +863,13 @@ export function ChoresRegion({
                     {name}
                   </h3>
                 </div>
-                <div className="pl-[56px] 2xl:pl-[68px]">
+                {/* Tick circles sit under the initial, so titles get the width. */}
+                <div className="pl-2.5 2xl:pl-3.5">
                   {p.open.length === 0 ? (
                     <p className={cn(metaTextClass, 'mt-1')}>{text('allDoneToday')}</p>
                   ) : (
                     <ul className="mt-1 space-y-1">
-                      {shown.map((c) => <ChoreRow key={c.id} chore={c} name={name} onTick={onTick} canTick={canTick} preparation={preparationContext[c.id]} />)}
+                      {shown.map((c) => <ChoreRow key={c.id} chore={c} name={name} color={p.member.color} onTick={onTick} canTick={canTick} preparation={preparationContext[c.id]} />)}
                       {more > 0 && (
                         <li data-testid="chore-more" className={metaTextClass}>
                           {text(rowBudget === undefined ? 'more' : 'plusMore', { count: more })}
@@ -890,7 +926,8 @@ export function ComingUpRegion({
               ) : (
                 <ul className="mt-2 space-y-2">
                   {shown.map((e) => (
-                    <li key={e.id} className="min-w-0">
+                    <li key={e.id} className="relative min-w-0 pl-4 2xl:pl-5">
+                      <PersonStripe people={e.forPeople} />
                       <p className={cn(itemTextClass, 'break-words')}>
                         {/* An all-day event has no time to show. */}
                         {!e.allDay && <><span className="font-semibold tabular-nums">{formatTime(e.start, locale)}</span>{' '}</>}{e.title}

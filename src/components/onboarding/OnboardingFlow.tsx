@@ -10,6 +10,9 @@ import { readHouseholdProfiles } from "@/lib/household-profile-types";
 import { useOnboardingText } from "@/i18n/onboarding";
 import { useHydrated } from "@/components/ui/use-hydrated";
 import { InviteRoleChoice } from "@/components/family/InviteRoleChoice";
+import { FirstChoresStep } from "./FirstChoresStep";
+import { FirstCalendarStep } from "./FirstCalendarStep";
+import { ONBOARDING_STEPS, onboardingStepPath, type OnboardingStep } from "./onboarding-steps";
 
 const ProfileSetupPanel = dynamic(
   () =>
@@ -24,6 +27,11 @@ type ProfileAvailability = "checking" | "available" | "unavailable";
 
 interface OnboardingFlowProps {
   userId: string;
+  /**
+   * Where to start. A household that already exists resumes at a later step
+   * through /dashboard/welcome?step=… (a reload, or the Get started card).
+   */
+  initialStep?: OnboardingStep;
 }
 
 type Member = { id: string };
@@ -123,13 +131,23 @@ function readError(payload: unknown, fallback: string): string {
 
 export default function OnboardingFlow({
   userId: _userId,
+  initialStep = 1,
 }: OnboardingFlowProps) {
   const text = useOnboardingText();
   // The server-rendered button has no React handler yet. Keep it inert until
   // hydration owns the flow so a fast click cannot fall through to a native
   // browser action or disappear before step two is mounted.
   const hydrated = useHydrated();
-  const [step, setStep] = useState(1);
+  const [step, setStepState] = useState<OnboardingStep>(initialStep);
+  // Once the household exists, keep the step in the address so a reload
+  // (or a slow phone dropping the tab) resumes here rather than on Today.
+  const setStep = useCallback((next: OnboardingStep) => {
+    setStepState(next);
+    if (next > 1 && typeof window !== "undefined") {
+      window.history.replaceState(null, "", onboardingStepPath(next));
+    }
+    if (typeof window !== "undefined") window.scrollTo?.({ top: 0 });
+  }, []);
   const [familyName, setFamilyName] = useState("");
   const [loading, setLoading] = useState(false);
   const creatingFamilyRef = useRef(false);
@@ -402,7 +420,7 @@ export default function OnboardingFlow({
         className="mb-8 flex items-center justify-center gap-4"
         aria-label={text("progressLabel")}
       >
-        {[1, 2].map((item) => (
+        {ONBOARDING_STEPS.map((item) => (
           <div
             key={item}
             aria-current={item === step ? "step" : undefined}
@@ -625,15 +643,27 @@ export default function OnboardingFlow({
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-            <Link
-              href="/dashboard"
+            <button
+              type="button"
+              onClick={() => setStep(3)}
+              disabled={sendingInvite}
               className="btn-filled inline-flex min-h-[44px] items-center justify-center sm:min-w-[160px]"
             >
-              {text("done")}
-            </Link>
+              {text("next")}
+            </button>
           </div>
         </div>
       )}
+
+      {step === 3 && (
+        <FirstChoresStep
+          onDone={() => setStep(4)}
+          onSkip={() => setStep(4)}
+          storageScope={_userId}
+        />
+      )}
+
+      {step === 4 && <FirstCalendarStep />}
 
       <Dialog
         open={inviteOpen}
