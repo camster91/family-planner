@@ -53,6 +53,10 @@ describe('privacy page facts', () => {
     for (const fact of ['Anthropic', 'Open-Meteo', 'Mailgun', '90 days', '12 months', '13 months', 'under 13', 'Limited Use']) {
       expect(text).toContain(fact)
     }
+    // AI: household-connected providers and app-provided Claude, both off by default.
+    for (const fact of ['DeepSeek', 'Quick capture', 'The Assistant', 'Smart helpers', 'turned off for everyone for now']) {
+      expect(text).toContain(fact)
+    }
     // Settings links in the app point at this anchor.
     expect(document.getElementById('beta-usage-counts')).not.toBeNull()
   })

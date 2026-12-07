@@ -67,8 +67,38 @@ const sections: LegalSection[] = [
     body: (
       <>
         <p>
+          Every AI feature is off unless it has been set up, and you can always add things by hand instead. Children
+          cannot use them, and neither can a shared family tablet. AI only makes suggestions: nothing is added until a
+          person checks it and chooses to save it.
+        </p>
+        <p>
+          <strong>Your household&apos;s own AI provider.</strong> A parent can connect an AI provider in Settings,
+          Family AI, with the household&apos;s own key. The app is set up for DeepSeek unless the parent chooses
+          another provider. We keep the key encrypted and never show it again. Nothing is sent until a key is
+          connected. Once it is, what is given to each of these features is sent to that provider, whose own privacy
+          terms apply. Parents and teens can use quick capture, the Assistant and meal suggestions:
+        </p>
+        <ul className="list-disc space-y-2 pl-6">
+          <li>
+            <strong>Quick capture:</strong> the text you type or paste, or the photo or screenshot you choose, to
+            turn it into suggested events and other drafts.
+          </li>
+          <li>
+            <strong>The Assistant:</strong> your chat messages. If you turn on &quot;Include Today&quot;, also a short
+            summary of today&apos;s events, chores, dinner, groceries and food marked to use soon.
+          </li>
+          <li>
+            <strong>Meal suggestions:</strong> recipe names and ingredients, recorded food amounts, cooking time
+            estimates and the preference you type.
+          </li>
+          <li>
+            <strong>Fridge photo scan:</strong> the photo (see below).
+          </li>
+        </ul>
+        <p>
           <strong>Fridge photo scan.</strong> If it is turned on, a parent can photograph the fridge, freezer or
-          pantry to get suggested food items. The photo is sent to our AI provider, Anthropic, only to read it, and
+          pantry to get suggested food items. The photo goes to your household&apos;s own AI provider if a parent
+          has connected one, and otherwise to our AI provider, Anthropic. It is sent only to read it, and
           {` ${NAME}`} does not save it. You review the suggestions and choose what to add.
         </p>
         <p>
@@ -79,7 +109,18 @@ const sections: LegalSection[] = [
           afterwards.
         </p>
         <p>
-          Both features are off unless they have been set up, and you can always add things by hand instead.
+          <strong>Smart helpers (AI we provide).</strong> We may also offer AI from Anthropic (Claude) that we pay
+          for, so no key is needed. It is turned off for everyone for now. When it is available, it stays off for
+          your household until a parent turns on &quot;Smart helpers&quot; in Settings. Then parents and teens can
+          type a line into the Add box to get suggested events, chores, groceries and meals. Before anything leaves
+          our server, the names of the people in your household are replaced with placeholders such as &quot;Person
+          A&quot;. Only the typed text, your local date, time and time zone, and the names of your shopping lists are
+          sent: never photos, health, money or private messages.
+        </p>
+        <p>
+          For AI requests we may keep a usage record: which feature, who asked, when, its size and its estimated
+          cost, but never the text, photos or answers. Records older than 90 days are deleted the next time your
+          household uses AI, and all of them are deleted with the household.
         </p>
       </>
     ),
@@ -248,7 +289,7 @@ export default function PrivacyPage() {
     <LegalPage
       current="privacy"
       title="Privacy Policy"
-      updated="November 2026"
+      updated="December 2026"
       summary={[
         <>We keep what your household puts into {NAME} so the app can work. We do not show ads or sell your information.</>,
         <>
@@ -256,8 +297,8 @@ export default function PrivacyPage() {
           kept in private storage that only your household can open through the app.
         </>,
         <>
-          Some optional features share limited information with other services (Anthropic, Open-Meteo, Google or
-          Microsoft). Each one is off unless it has been turned on.
+          Some optional features share limited information with other services (Anthropic or an AI provider a
+          parent connects, Open-Meteo, Google or Microsoft). Each one is off unless it has been turned on.
         </>,
         <>Emails go through Mailgun, and we never send marketing email.</>,
         <>You can download your data or delete your account at any time in Settings, Privacy &amp; data.</>,
