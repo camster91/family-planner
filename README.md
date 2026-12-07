@@ -119,7 +119,7 @@ docs/                Product, architecture and engineering docs
 
 Production runs on Cloudflare Workers with D1 and private R2 at `https://herewoven.com`. Installed Android clients keep `family.ashbi.ca`, which a stateless alias Worker serves. Releases use an immutable Cloudflare CI artifact; current versions and acceptance evidence are tracked in [#604](https://github.com/camster91/family-planner/issues/604). A passing build or a merge is not deployment approval, and changes to deployment policy or infrastructure require owner approval.
 
-See [Cloudflare runtime](docs/architecture/CLOUDFLARE_RUNTIME.md) and [DEPLOYMENT.md](DEPLOYMENT.md). The earlier Coolify/VPS route is retired; its container checks and scripts remain only for compatibility and an approved rollback. `docker-compose.yml` is for local, self-contained runs.
+See [Cloudflare runtime](docs/architecture/CLOUDFLARE_RUNTIME.md). The earlier Coolify/VPS route and its Docker image were removed on 2026-12-07. `docker-compose.yml` only runs the local development PostgreSQL.
 
 ## License
 

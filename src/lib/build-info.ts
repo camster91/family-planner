@@ -4,10 +4,9 @@
  * the exact server build.
  *
  * - `version`: `package.json` `version`, bundled at build time.
- * - `commit`: the `RELEASE_SHA` runtime variable. The release workflow passes it
- *   to `docker build` (`--build-arg RELEASE_SHA=${GITHUB_SHA}`), the Dockerfile
- *   bakes it into the image and the VPS deploy script sets it again on
- *   `docker run`. Anything that is not 7-40 hex characters reads as "unknown".
+ * - `commit`: the `RELEASE_SHA` runtime variable, set by the Cloudflare build
+ *   and the CI workflows. Anything that is not 7-40 hex characters reads as
+ *   "unknown".
  * - `builtAt`: `FP_BUILT_AT`, which `next.config.js` inlines at `next build`
  *   time (the moment the bundle was compiled, not a runtime variable). Anything
  *   that is not an ISO timestamp reads as "unknown".
