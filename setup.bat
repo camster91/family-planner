@@ -32,8 +32,8 @@ if not exist .env.local (
     copy .env.example .env.local
     echo ✅ Created .env.local
     echo.
-    echo ⚠️  Edit .env.local: set DATABASE_URL ^(use host localhost when running npm run dev^) and JWT_SECRET.
-    echo    The local development PostgreSQL ^(docker-compose.yml^) also needs .env; see SETUP.md, Step 2.
+    echo    npm run dev ^(local D1^) needs no edits. Only the Postgres appendix in SETUP.md
+    echo    ^(npm run dev:pg, Jest DB integration tests^) needs DATABASE_URL and JWT_SECRET here.
     echo.
 ) else (
     echo ✅ Environment file exists
@@ -49,10 +49,8 @@ echo.
 echo 🎉 Setup complete!
 echo.
 echo Next steps:
-echo 1. Set DATABASE_URL and JWT_SECRET in .env.local
-echo 2. Apply the schema and generate the Prisma client: node scripts/migrate.js, then npx prisma generate (SETUP.md, Step 4)
-echo 3. Start development server: npm run dev
-echo 4. Open http://localhost:3000
+echo 1. Start the development server on local D1 + R2: npm run dev ^(migrates and seeds on first run^)
+echo 2. Open http://localhost:3000 and sign in as parent.a@example.test ^(fake fixture password: docs/testing/TEST_DATA.md^)
 echo.
 echo For detailed instructions, see SETUP.md
 pause

@@ -26,7 +26,7 @@ PERF_BASE_URL=http://localhost:3161 npm run perf:baseline
 It refuses any target that is not http(s) on a loopback host (`localhost`, `127.x.x.x`, `::1`), URLs with credentials, and `NODE_ENV=production` (`src/lib/perf-target.ts`, unit-tested). It adds no polling, no background job and no server code path; it is a one-shot command.
 
 For query-shape diagnosis, use a **separate development/test server** with
-`PRISMA_QUERY_TIMING=1 PRISMA_SLOW_QUERY_MS=0 npm run dev` against the guarded loopback fixture database
+`PRISMA_QUERY_TIMING=1 PRISMA_SLOW_QUERY_MS=0 npm run dev:pg` against the guarded loopback fixture database
 (see `architecture/OBSERVABILITY.md`). The hook is ignored with `NODE_ENV=production`; those flags alone
 cannot trace a production-build server. Query lines omit parameters, mask literals and truncate SQL.
 Instrumented development numbers are diagnostic and are not comparable to production-build timings.

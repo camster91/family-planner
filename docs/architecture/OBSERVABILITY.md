@@ -149,7 +149,7 @@ Findings, not fixed here:
 - `board-version` recomputes the whole board to hash it on every poll (rate limit 1200/hour per member). It is the hottest path; watch its p95 in `docs/testing/PERFORMANCE_BASELINE.md` before adding tiles.
 
 Plan: audit query shapes on a separate development/test server against the guarded loopback fixture database
-(for example `PRISMA_QUERY_TIMING=1 PRISMA_SLOW_QUERY_MS=0 npm run dev`). Production mode ignores this
+(for example `PRISMA_QUERY_TIMING=1 PRISMA_SLOW_QUERY_MS=0 npm run dev:pg`). Production mode ignores this
 hook; setting those variables on a production-build server does not produce query traces. Use the existing
 performance script to exercise the core paths, but treat instrumented development timings as diagnostic,
 not comparable to the uninstrumented production-build baseline. Shape lines mask literals, omit parameters

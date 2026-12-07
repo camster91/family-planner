@@ -49,7 +49,7 @@ Emergency contacts and their printable fridge card are on for new households. Ex
 |---|---|
 | Framework | Next.js 16 (App Router), React 18 |
 | Language | TypeScript (strict) |
-| Database | Cloudflare D1 in production; PostgreSQL via Prisma 7 for local development and CI (being retired) |
+| Database | Cloudflare D1 in production, local development and E2E; PostgreSQL via Prisma 7 only for the Jest DB integration tests (being retired) |
 | Auth | Self-hosted JWT session cookies (bcryptjs, jsonwebtoken) |
 | UI | Tailwind CSS with design tokens, lucide icons |
 | Validation | Zod |
@@ -60,25 +60,25 @@ Emergency contacts and their printable fridge card are on for new households. Ex
 
 ## Getting started
 
-Requires Node.js 22 (see `.nvmrc`) and Docker for the local database. Local development still runs on PostgreSQL; production runs on Cloudflare D1, whose native tests are `npm run cloudflare:test:schema`, `cloudflare:test:identity` and `cloudflare:test:reads` (no Docker needed).
+Requires Node.js 22 (see `.nvmrc`). Local development runs on local Cloudflare D1 + R2 (Miniflare), the same storage as production; no Docker or database server is needed.
 
 ```bash
 git clone https://github.com/camster91/family-planner.git
 cd family-planner
 nvm use                      # or install a supported Node version
 npm ci
-cp .env.example .env         # set POSTGRES_PASSWORD, DATABASE_URL and JWT_SECRET
-docker compose up -d postgres
+npm run dev                  # migrates + seeds local D1 on first run, then http://localhost:3000
 ```
 
-The full walkthrough, including schema setup and fixture households, is in [SETUP.md](SETUP.md). Complete that walkthrough before running `npm run dev`. Mailgun is the current email implementation; provider/sender approval and real verification/reset delivery remain gates (#103). Calendar OAuth, AI capture, analytics and weather have separate configuration and consent requirements. See [transactional email](docs/runbooks/TRANSACTIONAL_EMAIL.md) and [calendar sync](docs/runbooks/CALENDAR_SYNC.md); configuration alone is not production acceptance.
+Sign in as `parent.a@example.test` with the fake fixture password in [docs/testing/TEST_DATA.md](docs/testing/TEST_DATA.md). The full walkthrough, the Windows path note and the remaining PostgreSQL path (`npm run dev:pg`, needed only for the Jest DB integration tests) are in [SETUP.md](SETUP.md). Mailgun is the current email implementation; provider/sender approval and real verification/reset delivery remain gates (#103). Calendar OAuth, AI capture, analytics and weather have separate configuration and consent requirements. See [transactional email](docs/runbooks/TRANSACTIONAL_EMAIL.md) and [calendar sync](docs/runbooks/CALENDAR_SYNC.md); configuration alone is not production acceptance.
 
 All seven Hermes cron jobs remain paused. Do not enable notification schedules or replacement jobs without explicit owner approval.
 
 ## Scripts
 
 ```bash
-npm run dev            # dev server
+npm run dev            # dev server on local D1 + R2 (same as dev:d1)
+npm run dev:pg         # old dev server on PostgreSQL (being retired)
 npm run build          # production build
 npm run start          # serve the production build
 npm run lint           # ESLint
@@ -119,7 +119,7 @@ docs/                Product, architecture and engineering docs
 
 Production runs on Cloudflare Workers with D1 and private R2 at `https://herewoven.com`. Installed Android clients keep `family.ashbi.ca`, which a stateless alias Worker serves. Releases use an immutable Cloudflare CI artifact; current versions and acceptance evidence are tracked in [#604](https://github.com/camster91/family-planner/issues/604). A passing build or a merge is not deployment approval, and changes to deployment policy or infrastructure require owner approval.
 
-See [Cloudflare runtime](docs/architecture/CLOUDFLARE_RUNTIME.md). The earlier Coolify/VPS route and its Docker image were removed on 2026-12-07. `docker-compose.yml` only runs the local development PostgreSQL.
+See [Cloudflare runtime](docs/architecture/CLOUDFLARE_RUNTIME.md). The earlier Coolify/VPS route and its Docker image were removed on 2026-12-07. `docker-compose.yml` only runs the PostgreSQL used by the Jest DB integration tests and `npm run dev:pg`.
 
 ## License
 
