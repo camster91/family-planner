@@ -9,6 +9,10 @@ each step below lands in its own PR.
 Step 0 is done in the same PR as this plan: `npm run dev:d1` runs the app
 locally on D1 + R2 with the fixture households (`SETUP.md`, "Local D1").
 
+Status (2026-12-07): step 1 is done. `npm run dev` is the D1 path and
+`SETUP.md` leads with it; the Postgres dev server is `npm run dev:pg` and its
+setup is the SETUP.md appendix. Both stay until step 5.
+
 ## Inventory (counted on `main` at f5e6157a)
 
 Counts come from `grep`/`find` over the tree; re-run them before each step.
@@ -35,9 +39,10 @@ Each step is one PR, keeps Postgres jobs green until the replacement is proven,
 and deletes the Postgres piece only after the D1 piece has passed on `main` for
 a few days.
 
-1. **Local dev default (this PR, then a docs flip).** `dev:d1` exists. Once a
-   few people have used it, make `SETUP.md` lead with it and move the Postgres
-   path to an appendix. No code removal.
+1. **Local dev default. Done.** `npm run dev` runs `dev:d1`; `npm run dev:pg`
+   keeps the Postgres `next dev` until step 5. `SETUP.md`, `README.md`,
+   `CONTRIBUTING.md`, `docs/START_HERE.md` and `setup.sh`/`setup.bat` lead with
+   D1; the Postgres path is the SETUP.md appendix. No code removal.
 2. **E2E on D1.** Add one E2E shard that runs against `dev:d1`-style local
    state (or the built Worker via `scripts/cloudflare/local-runtime.mjs`).
    Replace `withDb` helpers with a small shared D1 helper (`wrangler d1 execute

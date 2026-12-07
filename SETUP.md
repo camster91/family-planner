@@ -5,8 +5,8 @@ This guide covers a local development checkout. Production runs on Cloudflare Wo
 ## Prerequisites
 
 - **Node.js 22** (pinned in `.nvmrc`; `package.json` engines require node >= 22 and npm >= 10). The fixture commands need Node 22.18 or newer.
-- **Docker** with Compose, for the local PostgreSQL 17 database (or any PostgreSQL 17 you control).
 - **Git**.
+- Only for the PostgreSQL appendix (Jest DB integration tests, `npm run dev:pg`): **Docker** with Compose for a local PostgreSQL 17.
 
 ## 1. Clone and install
 
@@ -19,78 +19,19 @@ npm ci         # installs exactly what package-lock.json records (same as CI)
 
 `setup.sh` / `setup.bat` perform the install and create `.env.local` for you.
 
-## 2. Start PostgreSQL
+## 2. Run the app (local D1 + R2)
 
-`docker-compose.yml` runs only the development database and reads `POSTGRES_PASSWORD` from `.env`.
-
-```bash
-cp .env.example .env
-# Edit .env:
-#   POSTGRES_PASSWORD=<openssl rand -hex 16>
-docker compose up -d postgres
-```
-
-The database is published on `127.0.0.1:5432` only.
-
-If you have an old `postgres_data` volume from the previous `postgres:16` image, PostgreSQL 17 cannot open it; dump/restore it or remove the throwaway volume first (see the note in `docker-compose.yml`).
-
-## 3. Point the host-side app at the database
-
-Next.js on your machine reaches the database via `localhost`. Next.js loads `.env.local` over `.env`:
-
-```env
-# .env.local
-DATABASE_URL=postgresql://family_planner:<POSTGRES_PASSWORD>@localhost:5432/family_planner_dev
-JWT_SECRET=<at least 32 characters>
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-```
-
-A database name containing `dev` keeps it clearly separate and is accepted by the fixture guard. See `.env.example` and the README environment table for optional variables.
-
-## 4. Create the schema
-
-The schema is applied by `scripts/migrate.js`, an idempotent script that CI also runs. It creates the database if missing, creates/alters tables, then applies every `database/migration-*.sql` file in order.
-
-`scripts/migrate.js`, the Prisma CLI and the fixture commands do **not** read `.env` files, so export `DATABASE_URL` in your shell:
+Production runs on Cloudflare D1 + private R2, and so does local development.
+No database server, Docker or `.env` file is needed.
 
 ```bash
-export DATABASE_URL=postgresql://family_planner:<POSTGRES_PASSWORD>@localhost:5432/family_planner_dev
-node scripts/migrate.js
-npx prisma generate
-```
-
-Do not use `prisma db push` as a migration path. Schema changes must update `prisma/schema.prisma` and `scripts/migrate.js` (or a new idempotent `database/migration-*.sql`) together; see the header of `scripts/migrate.js`.
-
-## 5. Optional: load fixture households
-
-```bash
-FIXTURES_ALLOW=1 npm run fixtures:seed    # idempotent
-FIXTURES_ALLOW=1 npm run fixtures:reset   # removes fixture-owned rows only
-```
-
-The command refuses production-like targets. Accounts, the shared fake password and the guard rules are in [docs/testing/TEST_DATA.md](docs/testing/TEST_DATA.md).
-
-## 6. Run the app
-
-```bash
-npm run dev    # http://localhost:3000
-```
-
-Register at `/register` (or sign in with a fixture account) and create or join a family.
-
-### Local D1 (production-like, no Postgres)
-
-Production runs on Cloudflare D1 + private R2. To run the app on the same
-storage locally, skip steps 2–5 and use:
-
-```bash
-npm run dev:d1         # migrate + seed on first run, then start on http://localhost:3000
+npm run dev            # same as dev:d1: migrate + seed on first run, then start on http://localhost:3000
 npm run dev:d1:reset   # wipe local D1/R2 state, migrate and reseed (no server)
 npm run dev:d1:setup   # apply new migrations / seed if never seeded (no server)
 npm run dev:d1:smoke   # fresh state, start, sign in, load /dashboard, stop (CI uses this)
 ```
 
-Options (after `--`): `--port 3001`, `--reseed` (refresh the demo rows),
+Options (after `--`, for example `npm run dev -- --port 3001`): `--port 3001`, `--reseed` (refresh the demo rows),
 `--anchor 2026-01-05T12:00:00Z` (pin dates instead of using today).
 
 What it does (`scripts/cloudflare/local-dev.mjs`, plain Node, works on Windows and Linux):
@@ -102,7 +43,7 @@ What it does (`scripts/cloudflare/local-dev.mjs`, plain Node, works on Windows a
 
 How it differs from the Postgres path:
 
-| | Postgres (`npm run dev`) | Local D1 (`npm run dev:d1`) |
+| | Postgres (`npm run dev:pg`, appendix) | Local D1 (`npm run dev`) |
 | --- | --- | --- |
 | Database | Docker Postgres, `DATABASE_URL` | Miniflare D1 file under `.wrangler/local-dev/state` |
 | Schema | `scripts/migrate.js` | `database/cloudflare/*.sql` (production migrations) |
@@ -120,16 +61,10 @@ If it is long, map it to a drive letter (`subst W: <checkout>` and run from
 Limits: it is `next dev`, not the built Worker, so Worker-only code
 (`src/cloudflare/app-worker.mjs`, the compute-pool Durable Objects) is not
 exercised; use `scripts/cloudflare/local-runtime.mjs` with a built runtime for
-that. Jest integration tests and E2E still need Postgres; see
+that. E2E runs on local D1 too (`docs/testing/E2E.md`). Jest DB integration
+tests still need Postgres (appendix below); see
 [docs/plans/retire-postgres-dev-ci.md](docs/plans/retire-postgres-dev-ci.md).
 
-### Running the full stack in Docker instead
-
-```bash
-docker compose up --build
-```
-
-This builds the production image and runs it with `NODE_ENV=production` against the compose database; the container runs `scripts/migrate.js` before starting the server. Production mode enforces a `JWT_SECRET` of at least 32 characters.
 
 ## Everyday commands
 
@@ -150,8 +85,76 @@ Self-hosted JWT sessions: `/api/auth/register` and `/api/auth/login` set a `sess
 
 ## Common issues
 
-- **`docker compose` fails with "set DATABASE_URL" / "set JWT_SECRET"**: fill in those values in `.env`; Compose checks them even when you start only `postgres`.
-- **Database connection errors from the host**: the host-side `DATABASE_URL` must use `localhost`, not `postgres`.
-- **`fixtures:seed` refuses**: set `FIXTURES_ALLOW=1`, make sure `NODE_ENV` is not `production`, and use a loopback host; see the guard rules in `docs/testing/TEST_DATA.md`.
+- **`npm run dev` fails to start workerd on Windows**: the checkout path is too long; see the Windows note in step 2 (`subst` + `HEREWOVEN_LOCAL_D1_STATE`).
+- **Local data looks wrong or stale**: `npm run dev:d1:reset` rebuilds the local D1/R2 state from the migrations and fixtures.
+- (Postgres appendix) **`docker compose` fails with "set DATABASE_URL" / "set JWT_SECRET"**: fill in those values in `.env`; Compose checks them even when you start only `postgres`.
+- (Postgres appendix) **Database connection errors from the host**: the host-side `DATABASE_URL` must use `localhost`, not `postgres`.
+- (Postgres appendix) **`fixtures:seed` refuses**: set `FIXTURES_ALLOW=1`, make sure `NODE_ENV` is not `production`, and use a loopback host; see the guard rules in `docs/testing/TEST_DATA.md`.
 - **Stale Prisma client**: run `npx prisma generate` and remove `.next/`.
 - **Persistent 401s**: check `JWT_SECRET` and clear cookies; changing the secret signs out every session.
+
+## Appendix: PostgreSQL development path (being retired)
+
+PostgreSQL is no longer the default. It is still needed for the Jest DB
+integration tests (`RUN_DB_INTEGRATION=1`) and the release.yml Postgres jobs
+until steps 3–5 of [docs/plans/retire-postgres-dev-ci.md](docs/plans/retire-postgres-dev-ci.md)
+land. `npm run dev:pg` runs the old `next dev` against `DATABASE_URL` until then.
+
+### A1. Start PostgreSQL
+
+`docker-compose.yml` runs only the development database and reads `POSTGRES_PASSWORD` from `.env`.
+
+```bash
+cp .env.example .env
+# Edit .env:
+#   POSTGRES_PASSWORD=<openssl rand -hex 16>
+docker compose up -d postgres
+```
+
+The database is published on `127.0.0.1:5432` only.
+
+If you have an old `postgres_data` volume from the previous `postgres:16` image, PostgreSQL 17 cannot open it; dump/restore it or remove the throwaway volume first (see the note in `docker-compose.yml`).
+
+### A2. Point the host-side app at the database
+
+Next.js on your machine reaches the database via `localhost`. Next.js loads `.env.local` over `.env`:
+
+```env
+# .env.local
+DATABASE_URL=postgresql://family_planner:<POSTGRES_PASSWORD>@localhost:5432/family_planner_dev
+JWT_SECRET=<at least 32 characters>
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+```
+
+A database name containing `dev` keeps it clearly separate and is accepted by the fixture guard. See `.env.example` and the README environment table for optional variables.
+
+### A3. Create the schema
+
+The schema is applied by `scripts/migrate.js`, an idempotent script that CI also runs. It creates the database if missing, creates/alters tables, then applies every `database/migration-*.sql` file in order.
+
+`scripts/migrate.js`, the Prisma CLI and the fixture commands do **not** read `.env` files, so export `DATABASE_URL` in your shell:
+
+```bash
+export DATABASE_URL=postgresql://family_planner:<POSTGRES_PASSWORD>@localhost:5432/family_planner_dev
+node scripts/migrate.js
+npx prisma generate
+```
+
+Do not use `prisma db push` as a migration path. Schema changes must update `prisma/schema.prisma` and `scripts/migrate.js` (or a new idempotent `database/migration-*.sql`) together; see the header of `scripts/migrate.js`.
+
+### A4. Optional: load fixture households
+
+```bash
+FIXTURES_ALLOW=1 npm run fixtures:seed    # idempotent
+FIXTURES_ALLOW=1 npm run fixtures:reset   # removes fixture-owned rows only
+```
+
+The command refuses production-like targets. Accounts, the shared fake password and the guard rules are in [docs/testing/TEST_DATA.md](docs/testing/TEST_DATA.md).
+
+### A5. Run the app on Postgres
+
+```bash
+npm run dev:pg    # next dev against DATABASE_URL on http://localhost:3000
+```
+
+Register at `/register` (or sign in with a fixture account) and create or join a family.

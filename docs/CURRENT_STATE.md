@@ -18,13 +18,14 @@ One page. Update it when something here stops being true; put history in
 
 ## Local development and CI
 
-- `npm run dev:d1` runs the app on local D1 + R2 with seeded fixture
-  households (#678; see `SETUP.md`, "Local D1"). Nothing touches remote
-  Cloudflare.
+- `npm run dev` (same as `npm run dev:d1`) runs the app on local D1 + R2
+  with seeded fixture households (#678; see `SETUP.md`). Nothing touches
+  remote Cloudflare. The old Postgres dev server is `npm run dev:pg` until
+  step 5 of the retirement plan.
 - PostgreSQL (`docker compose up`) still backs the Jest integration tests and
   about a third of the E2E specs. The retirement plan is
-  [plans/retire-postgres-dev-ci.md](plans/retire-postgres-dev-ci.md); nothing
-  has been removed yet and step 1 needs an owner go-ahead.
+  [plans/retire-postgres-dev-ci.md](plans/retire-postgres-dev-ci.md); step 1
+  (D1 is the local default) is done, nothing has been removed yet.
 - CI on every PR: Build & Test, D1 read smoke, Cloudflare build and bundle
   measurement, E2E viewport shards with screenshot baselines, Android tests,
   GitGuardian. None of these are required checks yet (launch checklist row 8).
