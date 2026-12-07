@@ -61,6 +61,11 @@ export async function sendMail(options: {
         subject: options.subject,
         html: options.html,
         text: options.text,
+        // The privacy page promises no open or click tracking. Force it off per
+        // message so a Mailgun domain setting can never turn it back on.
+        'o:tracking': 'no',
+        'o:tracking-clicks': 'no',
+        'o:tracking-opens': 'no',
       }),
     })
 

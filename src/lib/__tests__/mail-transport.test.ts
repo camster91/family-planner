@@ -85,6 +85,18 @@ describe('Cloudflare-compatible mail transport state', () => {
     expect(jest.getTimerCount()).toBe(0)
   })
 
+  it('turns off Mailgun open and click tracking on every message', async () => {
+    configureProvider()
+    await expect(sendMail(message)).resolves.toBeUndefined()
+    const [url, init] = jest.mocked(fetch).mock.calls[0]
+    expect(String(url)).toMatch(/^https:\/\/api\.mailgun\.net\/v3\/.+\/messages$/)
+    const body = new URLSearchParams(String(init?.body))
+    expect(body.get('o:tracking')).toBe('no')
+    expect(body.get('o:tracking-clicks')).toBe('no')
+    expect(body.get('o:tracking-opens')).toBe('no')
+    expect(body.get('to')).toBe(message.to)
+  })
+
   it('discards private failure details and reports only the provider status', async () => {
     configureProvider()
     const response = new Response('private recipient and message data', { status: 403 })
