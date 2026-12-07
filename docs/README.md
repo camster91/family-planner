@@ -7,6 +7,7 @@ Start with [`START_HERE.md`](START_HERE.md).
 - `FRIDGE_TABLET_PROGRAM.md`
 - `product/COMPETITIVE_SUCCESS_CRITERIA.md`
 - `product/PLAY_STORE_READINESS.md`
+- `product/PLAY_STORE_LISTING.md`
 - `product/DATA_INVENTORY.md`
 - `product/AGENT_HANDOFF.md`
 
