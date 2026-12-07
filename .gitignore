@@ -47,9 +47,6 @@ next-env.d.ts
 /blob-report/
 /e2e/.auth/
 
-# Recovery rehearsal output (#288, scripts/recovery-rehearsal.sh)
-/recovery-rehearsal-report/
-
 # Cloudflare local build/runtime and secrets (#604)
 /.open-next/
 /.wrangler/

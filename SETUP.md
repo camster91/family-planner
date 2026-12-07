@@ -1,6 +1,6 @@
 # Family Planner - Local Setup
 
-This guide covers a local development checkout. Production deployment is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Exact versions and scripts are defined in `package.json`; if this guide disagrees with executable source, the source wins.
+This guide covers a local development checkout. Production runs on Cloudflare Workers; see [docs/architecture/CLOUDFLARE_RUNTIME.md](docs/architecture/CLOUDFLARE_RUNTIME.md). Exact versions and scripts are defined in `package.json`; if this guide disagrees with executable source, the source wins.
 
 ## Prerequisites
 
@@ -21,24 +21,22 @@ npm ci         # installs exactly what package-lock.json records (same as CI)
 
 ## 2. Start PostgreSQL
 
-`docker-compose.yml` reads `.env`. It refuses to start unless `POSTGRES_PASSWORD`, `DATABASE_URL` and `JWT_SECRET` are set.
+`docker-compose.yml` runs only the development database and reads `POSTGRES_PASSWORD` from `.env`.
 
 ```bash
 cp .env.example .env
 # Edit .env:
 #   POSTGRES_PASSWORD=<openssl rand -hex 16>
-#   DATABASE_URL=postgresql://family_planner:<POSTGRES_PASSWORD>@postgres:5432/family_planner
-#   JWT_SECRET=<openssl rand -hex 32>
 docker compose up -d postgres
 ```
 
-The database is published on `127.0.0.1:5432` only. The `DATABASE_URL` in `.env` uses the `postgres` service host, which is what the `app` container needs.
+The database is published on `127.0.0.1:5432` only.
 
 If you have an old `postgres_data` volume from the previous `postgres:16` image, PostgreSQL 17 cannot open it; dump/restore it or remove the throwaway volume first (see the note in `docker-compose.yml`).
 
 ## 3. Point the host-side app at the database
 
-When you run Next.js on your machine (not in the `app` container), it must reach the database via `localhost`. Next.js loads `.env.local` over `.env`:
+Next.js on your machine reaches the database via `localhost`. Next.js loads `.env.local` over `.env`:
 
 ```env
 # .env.local
@@ -51,7 +49,7 @@ A database name containing `dev` keeps it clearly separate and is accepted by th
 
 ## 4. Create the schema
 
-The schema is applied by `scripts/migrate.js`, the same idempotent script the production container runs at start (via `docker-entrypoint.sh`). It creates the database if missing, creates/alters tables, then applies every `database/migration-*.sql` file in order.
+The schema is applied by `scripts/migrate.js`, an idempotent script that CI also runs. It creates the database if missing, creates/alters tables, then applies every `database/migration-*.sql` file in order.
 
 `scripts/migrate.js`, the Prisma CLI and the fixture commands do **not** read `.env` files, so export `DATABASE_URL` in your shell:
 
@@ -79,6 +77,51 @@ npm run dev    # http://localhost:3000
 ```
 
 Register at `/register` (or sign in with a fixture account) and create or join a family.
+
+### Local D1 (production-like, no Postgres)
+
+Production runs on Cloudflare D1 + private R2. To run the app on the same
+storage locally, skip steps 2–5 and use:
+
+```bash
+npm run dev:d1         # migrate + seed on first run, then start on http://localhost:3000
+npm run dev:d1:reset   # wipe local D1/R2 state, migrate and reseed (no server)
+npm run dev:d1:setup   # apply new migrations / seed if never seeded (no server)
+npm run dev:d1:smoke   # fresh state, start, sign in, load /dashboard, stop (CI uses this)
+```
+
+Options (after `--`): `--port 3001`, `--reseed` (refresh the demo rows),
+`--anchor 2026-01-05T12:00:00Z` (pin dates instead of using today).
+
+What it does (`scripts/cloudflare/local-dev.mjs`, plain Node, works on Windows and Linux):
+
+- Writes a local-only Wrangler config to `.wrangler/local-dev/` (gitignored): no account id, a fabricated database id, the production `vars` with `NEXT_PUBLIC_APP_URL` set to localhost.
+- Applies every migration in `database/cloudflare/` with `wrangler d1 migrations apply --local`. Nothing ever runs with `--remote`.
+- Seeds the #154 fixture households (`src/lib/fixtures/dataset.ts`, the same data as `fixtures:seed` and E2E) anchored to today. Sign in as `parent.a@example.test` with the shared fake fixture password from [docs/testing/TEST_DATA.md](docs/testing/TEST_DATA.md).
+- Starts the private password-compute Worker with `wrangler dev --local`, then `next dev` with `HEREWOVEN_STORAGE=d1`. `next.config.js` binds the local D1 (`DB`), R2 (`UPLOADS`) and password service only when this script sets `HEREWOVEN_LOCAL_D1_CONFIG`.
+
+How it differs from the Postgres path:
+
+| | Postgres (`npm run dev`) | Local D1 (`npm run dev:d1`) |
+| --- | --- | --- |
+| Database | Docker Postgres, `DATABASE_URL` | Miniflare D1 file under `.wrangler/local-dev/state` |
+| Schema | `scripts/migrate.js` | `database/cloudflare/*.sql` (production migrations) |
+| Uploads | Local disk paths | Local R2 bucket |
+| Passwords | In-process bcrypt | Private password-compute Worker (as in production) |
+| Seed | `FIXTURES_ALLOW=1 npm run fixtures:seed` | Automatic on first run; `dev:d1:reset` to start over |
+| Secrets | `.env.local` | None needed; a fabricated local `JWT_SECRET` is used unless you set one |
+
+Windows: `workerd` cannot start or open its SQLite files past the 260-character
+path limit. Keep the checkout path short (for example `C:\src\family-planner`).
+If it is long, map it to a drive letter (`subst W: <checkout>` and run from
+`W:\`) and set `HEREWOVEN_LOCAL_D1_STATE` to a short folder such as
+`%TEMP%\herewoven-d1`.
+
+Limits: it is `next dev`, not the built Worker, so Worker-only code
+(`src/cloudflare/app-worker.mjs`, the compute-pool Durable Objects) is not
+exercised; use `scripts/cloudflare/local-runtime.mjs` with a built runtime for
+that. Jest integration tests and E2E still need Postgres; see
+[docs/plans/retire-postgres-dev-ci.md](docs/plans/retire-postgres-dev-ci.md).
 
 ### Running the full stack in Docker instead
 

@@ -13,7 +13,7 @@
 // their required INSERT/UPDATE triggers by the sorted per-feature file
 // database/migration-zzzzzzzzz-food-source-versions.sql. Keep that file and
 // prisma/schema.prisma aligned; do not install columns without their triggers.
-// Called from docker-entrypoint.sh before starting the server
+// Applies the PostgreSQL schema for local development and CI.
 //
 // IMPORTANT: This file MUST stay in sync with prisma/schema.prisma.
 // Whenever a model or column is added there, add it here as well.

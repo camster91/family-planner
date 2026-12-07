@@ -450,8 +450,37 @@ describe("fridge mode and the shared tablet keep their boards", () => {
       "Added by Avery",
     );
     expect(screen.getAllByTestId("coming-up-day").length).toBeGreaterThan(0);
+    // Photos are set up from a phone or by a signed-in parent, never here.
+    expect(screen.queryByTestId("fridge-photos-link")).toBeNull();
+  });
+
+  it("fridge mode gives a parent a shortcut to the family photos setup", async () => {
+    await renderBoard({ fridgeMode: true });
+    expect(screen.getByRole("link", { name: "Family photos" })).toHaveAttribute(
+      "href",
+      "/dashboard/family/settings#household-board",
+    );
+  });
+
+  it("fridge mode shows no photos shortcut to a child, or on the ordinary Today", async () => {
+    const { unmount } = await renderBoard({
+      fridgeMode: true,
+      viewer: { id: "c", role: "child" },
+    });
+    expect(screen.queryByTestId("fridge-photos-link")).toBeNull();
+    unmount();
+    await renderBoard({ fridgeMode: false });
+    expect(screen.queryByTestId("fridge-photos-link")).toBeNull();
+  });
+
+  it("names the shortcut in Spanish", async () => {
+    await renderBoard({ fridgeMode: true }, "es");
+    expect(
+      screen.getByRole("link", { name: "Fotos de la familia" }),
+    ).toBeInTheDocument();
   });
 });
+
 
 describe("NextUpRegion calm flag", () => {
   const event: TodayEvent = {

@@ -43,7 +43,7 @@ export function checkProductionEnv(env: Env): EnvCheckResult {
   }
 
   // NEXT_PUBLIC_APP_URL is not checked here: Next.js inlines it at build time
-  // (the Dockerfile defaults it), so the runtime environment says nothing
+  // so the runtime environment says nothing
   // about the value the server actually uses.
 
   const hops = env.TRUSTED_PROXY_HOPS

@@ -57,9 +57,9 @@ PDF; check the current price for the configured model before enabling. Worst cas
 
 ## 3. Enable (production, approval required)
 
-Production containers inherit their environment from the running container on every release
-(`.github/scripts/deploy-vps.sh`), so the variable is added once to the running container's configuration on the VPS,
-in the same place as `JWT_SECRET` and the other runtime secrets:
+Production runs on Cloudflare Workers. Add the key once as a Worker secret
+(`npx wrangler secret put <NAME>`), in the same place as `JWT_SECRET` and the other runtime secrets; other
+values go in `wrangler.jsonc` `vars`:
 
 1. With Cameron's approval, add `EVENT_IMPORT_ANTHROPIC_API_KEY=<key>` (and optionally `EVENT_IMPORT_DAILY_LIMIT`,
    `EVENT_IMPORT_MODEL`) to the production app container's environment and recreate it. Do not print the value in

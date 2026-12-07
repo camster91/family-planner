@@ -15,7 +15,7 @@
 //
 // All of this assumes the app is reachable ONLY through the declared proxy
 // chain: a client that can connect to the origin directly can forge both
-// headers (docs/runbooks/COOLIFY_DEPLOY.md section 8).
+// headers.
 
 type HeaderSource = { headers: Headers }
 

@@ -79,11 +79,10 @@ be base64 of exactly 32 bytes; anything else (hex, a password) keeps sync off. N
 
 Save it in the password manager. If it is lost, every connected calendar must be reconnected.
 
-### D. Add the settings in Coolify
+### D. Add the settings to the Worker
 
-Coolify → the Family Planner app → **Environment Variables**. Add these as **runtime** variables. Do **not** tick
-"Build variable" for any of them, and never prefix them with `NEXT_PUBLIC_`. (Still on the old VPS path? Put the same
-lines in the `.env` file that `docker-compose.yml` reads.)
+Add the secrets with `npx wrangler secret put <NAME>` and the non-secret values in `wrangler.jsonc` `vars`.
+Never prefix them with `NEXT_PUBLIC_`.
 
 | Variable | Value |
 | --- | --- |
@@ -159,7 +158,7 @@ built and needs Cameron's approval first.
 
 ## Rotate `CALENDAR_TOKEN_KEY`
 
-1. In Coolify set `CALENDAR_TOKEN_KEY_PREVIOUS` to the current key and `CALENDAR_TOKEN_KEY` to a new
+1. With `wrangler secret put`, set `CALENDAR_TOKEN_KEY_PREVIOUS` to the current key and `CALENDAR_TOKEN_KEY` to a new
    `openssl rand -base64 32`. Restart.
 2. Old tokens still open with the previous key. Each connection is re-saved with the new key the next time it
    syncs and its hour-long access token is renewed. A calendar nobody syncs stays on the old key.

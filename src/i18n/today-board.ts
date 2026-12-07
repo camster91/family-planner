@@ -122,6 +122,7 @@ export const todayBoardEnglish = {
   time: "Time: ",
   exitFridgeMode: "Exit fridge mode",
   fridgeMode: "Fridge mode",
+  familyPhotos: "Family photos",
 } as const;
 
 export type TodayBoardMessage = keyof typeof todayBoardEnglish;
@@ -249,6 +250,7 @@ export const todayBoardSpanish: TodayBoardMessages = {
   time: "Hora: ",
   exitFridgeMode: "Salir del modo frigorífico",
   fridgeMode: "Modo frigorífico",
+  familyPhotos: "Fotos de la familia",
 };
 
 export const todayBoardMessages = {
