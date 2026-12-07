@@ -58,3 +58,6 @@ next-env.d.ts
 
 # Local agent working notes (not source)
 /work/
+
+# Generated Google Play screenshots (scripts/play-store/screenshots.ts); never committed
+/play-store-screenshots/
