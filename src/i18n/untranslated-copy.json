@@ -231,6 +231,11 @@
   },
   {
     "file": "src/app/privacy/page.tsx",
+    "text": "In the Android app, voice input uses only your device&apos;s own speech recognition, so the sound does not leave the device. The app asks for microphone permission the first time you use it. In a web browser, the microphone button uses the browser&apos;s own speech service instead, and some browsers (for example Google Chrome) send the sound to their maker to turn it into text. If you would rather they did not, type instead.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
     "text": "is in a small beta, a parent can choose to share usage counts so we can check the app is working for families. They are off unless a parent turns them on under Settings, Privacy &amp; data, &quot;Share beta usage counts&quot;. When they are on, we keep one number per day for your household for each of these: events added, meals planned, chores assigned, chores completed, chores checked by a parent, rewards claimed, members who joined, and whether the household&apos;s first chore was assigned within 10 minutes of signing up. That is all: no names, no user accounts, no roles, no chore, event, meal or reward titles, no messages or photos, and nothing about which member did what.",
     "count": 1
   },
@@ -261,12 +266,22 @@
   },
   {
     "file": "src/app/privacy/page.tsx",
+    "text": "never receives or keeps the sound itself.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
     "text": "of household members, and other dates you save, such as anniversaries.",
     "count": 1
   },
   {
     "file": "src/app/privacy/page.tsx",
     "text": "of places you save, with their map location, and pickup places and times.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "Once the words are in the box, they are treated like anything you type: for example, an Assistant message goes to your household&apos;s AI provider when you send it.",
     "count": 1
   },
   {
@@ -362,6 +377,11 @@
   {
     "file": "src/app/privacy/page.tsx",
     "text": "Some optional features share limited information with other services (Anthropic or an AI provider a parent connects, Open-Meteo, Open Food Facts, Google, Microsoft or Apple). Each one is off unless it has been turned on.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "Some text boxes, such as the Assistant chat, have a microphone button that turns what you say into text. The text appears in the box for you to check, and nothing is sent or saved until you choose to.",
     "count": 1
   },
   {

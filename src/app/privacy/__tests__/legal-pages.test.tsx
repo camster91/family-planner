@@ -70,6 +70,10 @@ describe('privacy page facts', () => {
     // Rate-limit counters hold IP addresses; windows are 15 minutes to 1 hour.
     expect(text).toContain('internet (IP) address')
     expect(text).toContain('between 15 minutes and one hour')
+    // Android RECORD_AUDIO: on-device recognition only (LocalVoicePlugin.java);
+    // the browser path uses the browser's own speech service.
+    expect(text).toContain('the sound does not leave the device')
+    expect(text).toContain('own speech service instead')
     // Settings links in the app point at this anchor.
     expect(document.getElementById('beta-usage-counts')).not.toBeNull()
   })
