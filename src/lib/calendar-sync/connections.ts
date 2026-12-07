@@ -59,7 +59,13 @@ export async function commitConnection(
       // still running on the old grant cannot write its cursor back.
       await tx.calendarConnection.updateMany({
         where: { id: existing.id, family_id: familyId },
-        data: { ...data, generation: { increment: 1 } },
+        // Fresh grant: the failure streak ends (last_success_at is kept).
+        data: {
+          ...data,
+          failure_count: 0,
+          last_error_code: null,
+          generation: { increment: 1 },
+        },
       });
       return "updated";
     }

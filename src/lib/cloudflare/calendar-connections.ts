@@ -1,6 +1,7 @@
 import type { Provider } from "@/lib/calendar-sync/config";
 import { PROVIDER_LABELS, isProvider } from "@/lib/calendar-sync/config";
 import type { ConnectionDto, PushMode } from "@/lib/calendar-sync/sync";
+import { connectionHealth } from "@/lib/calendar-sync/health";
 import { getD1Database, type D1Store, type SqlValue } from "./database";
 
 export type CalendarConnectionActor = {
@@ -25,6 +26,9 @@ type ConnectionRow = {
   status: string;
   last_synced_at: number | null;
   last_error: string | null;
+  last_success_at: number | null;
+  failure_count: number;
+  last_error_code: string | null;
   conflicts_count: number;
   last_conflict_at: number | null;
   created_at: number;
@@ -37,7 +41,7 @@ const AUTH = `EXISTS (SELECT 1 FROM "User" u JOIN "Family" f ON f.id=u.family_id
 const PARENT_AUTH = `EXISTS (SELECT 1 FROM "User" u JOIN "Family" f ON f.id=u.family_id
   WHERE u.id=?1 AND u.family_id=?2 AND u.role='parent' AND u.token_version=?4)`;
 const COLUMNS = `c.id,c.provider,c.calendar_id,c.calendar_name,c.push_mode,c.status,c.last_synced_at,c.last_error,
-  c.conflicts_count,c.last_conflict_at,c.user_id,u.name AS owner_name`;
+  c.last_success_at,c.failure_count,c.created_at,c.conflicts_count,c.last_conflict_at,c.user_id,u.name AS owner_name`;
 const actorArgs = (actor: CalendarConnectionActor): SqlValue[] => [
   actor.userId,
   actor.familyId,
@@ -50,7 +54,11 @@ const validActor = (actor: CalendarConnectionActor, parent = false) =>
   actor.generation >= 0 &&
   (parent ? actor.role === "parent" : actor.role === "parent");
 
-function dto(row: ConnectionRow, viewerId: string): ConnectionDto {
+function dto(
+  row: ConnectionRow,
+  viewerId: string,
+  now: Date = new Date(),
+): ConnectionDto {
   return {
     id: row.id,
     provider: row.provider,
@@ -66,6 +74,11 @@ function dto(row: ConnectionRow, viewerId: string): ConnectionDto {
         ? null
         : new Date(row.last_synced_at).toISOString(),
     last_error: row.last_error,
+    last_success_at:
+      row.last_success_at === null || row.last_success_at === undefined
+        ? null
+        : new Date(row.last_success_at).toISOString(),
+    health: connectionHealth(row, now),
     conflicts_count: row.conflicts_count ?? 0,
     last_conflict_at:
       row.last_conflict_at === null
@@ -174,6 +187,9 @@ export async function commitD1CalendarConnection(
     "status=?9",
     "last_error=?10",
     "updated_at=?11",
+    // A fresh grant ends the failure streak; last_success_at is kept.
+    "failure_count=0",
+    "last_error_code=NULL",
   ];
   const tokenValues: SqlValue[] = [
     data.access_token_enc,
@@ -242,7 +258,7 @@ export async function changeD1CalendarConnection(
       .bind(...actorArgs(actor)),
     db
       .prepare(
-        `UPDATE "CalendarConnection" SET generation=generation+1,calendar_id=?6,calendar_name=?7,sync_cursor=NULL,status='pending',last_error=NULL,updated_at=?8
+        `UPDATE "CalendarConnection" SET generation=generation+1,calendar_id=?6,calendar_name=?7,sync_cursor=NULL,status='pending',last_error=NULL,last_error_code=NULL,failure_count=0,updated_at=?8
       WHERE id=?5 AND family_id=?2 AND ${PARENT_AUTH}`,
       )
       .bind(...actorArgs(actor), id, calendar.id, calendar.name, Date.now()),
