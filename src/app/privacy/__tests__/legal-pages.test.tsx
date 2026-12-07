@@ -64,6 +64,9 @@ describe('privacy page facts', () => {
     // iCloud calendar sync is gated off (FAMILY_ICLOUD_CALENDAR_SYNC_READY).
     expect(text).toContain('Syncing with an iCloud calendar is turned off for now')
     expect(text).toContain('app-specific password')
+    // Open Food Facts barcode lookup is gated off and sends the barcode only.
+    expect(text).toContain('Looking up food by barcode is turned off for now')
+    expect(text).toContain('sends only that barcode number to Open Food Facts')
     // Settings links in the app point at this anchor.
     expect(document.getElementById('beta-usage-counts')).not.toBeNull()
   })
