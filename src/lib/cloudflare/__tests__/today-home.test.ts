@@ -155,4 +155,15 @@ describe("readD1HomeSummary", () => {
     );
     expect(quiet.protocolError).toBeUndefined();
   });
+
+  it("lists up to 120 window chores like the PostgreSQL summary, not the board's 80", async () => {
+    const day = (i: number) => (i % 2 ? "2026-01-05" : "2026-01-06");
+    const many = Array.from({ length: 130 }, (_, i) => row(`w${i}`, day(i), "pending"));
+    const { store: database } = store({
+      window: [many.slice(0, 120), many.slice(120)],
+      overdue: [[]],
+    });
+    const summary = await readD1HomeSummary("fam_a", "parent", NOW, 2, database);
+    expect(summary.chores).toHaveLength(120);
+  });
 });

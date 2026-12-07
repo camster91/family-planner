@@ -462,6 +462,15 @@
       "screenFamily": "dashboard/family"
     },
     {
+      "source": "src/app/dashboard/welcome/page.tsx",
+      "route": "/dashboard/welcome",
+      "presentation": "page",
+      "featureKeys": [
+        "family"
+      ],
+      "screenFamily": "dashboard/family"
+    },
+    {
       "source": "src/app/dashboard/family/invite/page.tsx",
       "route": "/dashboard/family/invite",
       "presentation": "page",

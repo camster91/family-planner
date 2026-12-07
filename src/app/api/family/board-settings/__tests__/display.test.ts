@@ -49,6 +49,7 @@ describe('board settings: calm display (#271)', () => {
       idleMinutes: 5,
       idleChoices: [0, 1, 2, 5, 10, 15, 30],
       night: null,
+      view: 'cards',
       photoIds: [],
       uploads: [
         { id: 'up-a2', url: '/api/files/chores/aaaaaaaaaaaaaaa2.png', createdAt: T0.toISOString() },
@@ -101,6 +102,17 @@ describe('board settings: calm display (#271)', () => {
     expect([a.night_start, a.night_end, a.ambient_idle_minutes]).toEqual([null, null, 0])
   })
 
+  it('a parent switches the fridge to the by-person layout for their own household only', async () => {
+    const res = await patch('parentA', { view: 'people' })
+    expect(res.status).toBe(200)
+    expect(db.find('family', FAMILY_A)!.board_view).toBe('people')
+    expect(db.find('family', FAMILY_B)!.board_view).toBeUndefined()
+    expect((await bodyOf(res)).display.view).toBe('people')
+
+    await patch('parentA', { view: 'cards' })
+    expect(db.find('family', FAMILY_A)!.board_view).toBe('cards')
+  })
+
   it("refuses another household's upload exactly like a missing one, writing nothing", async () => {
     const foreign = await patch('parentA', { photoIds: ['up-a1', 'up-b'] })
     const missing = await patch('parentA', { photoIds: ['up-a1', 'nope'] })
@@ -120,6 +132,7 @@ describe('board settings: calm display (#271)', () => {
     ['a malformed night time', { night: { start: '9pm', end: '06:30' } }],
     ['equal night times', { night: { start: '22:00', end: '22:00' } }],
     ['an unknown key', { brightness: 20 }],
+    ['an unknown board view', { view: 'grid' }],
     ['too many photos', { photoIds: Array.from({ length: 21 }, (_, i) => `p${i}`) }],
   ])('rejects %s', async (_label, display) => {
     const res = await patch('parentA', display)

@@ -656,9 +656,12 @@ jobs:
           REVIEW_DOCUMENTS_RESULT: ${{ needs.review_documents.result }}
         run: test "$SHARD_RESULT" = success && test "$RECOVERY_RESULT" = success && test "$INVENTORY_RESULT" = success && test "$SETTINGS_RESULT" = success && test "$PROFILE_ROUTINE_RESULT" = success && test "$REVIEW_DOCUMENTS_RESULT" = success
 
+  # Production runs this Worker, so every pull request and main push builds it
+  # (no deployment, no secrets) and a change that breaks the Worker build fails
+  # before merge. A manual run with cloudflare_only builds it alone.
   cloudflare_build:
     name: Cloudflare build and bundle measurement
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.cloudflare_only == true }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.cloudflare_only == true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -744,7 +747,7 @@ jobs:
             --assets-dir .open-next/assets \
             --summary-out cloudflare-readiness/bundle-summary.json \
             --startup-out cloudflare-readiness/startup-summary.json \
-            --runtime-artifact-retained "${{ inputs.retain_cloudflare_runtime }}"
+            --runtime-artifact-retained "${{ inputs.retain_cloudflare_runtime == true }}"
       - name: Package ephemeral local Cloudflare runtime (opt-in)
         if: ${{ inputs.retain_cloudflare_runtime == true }}
         shell: bash

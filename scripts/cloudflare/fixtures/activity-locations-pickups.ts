@@ -152,8 +152,27 @@ export async function testActivityLocationsPickups(db: D1Store) {
     "parent deletes location",
   );
 
+  // Owner decision 2026-11-19: children read pickups only.
+  const pickupInput = {
+    title: "School pickup",
+    location: "School",
+    pickup_time: "2026-10-29T15:00:00.000Z",
+    assigned_to: parent.userId,
+    notes: "Bring the backpack",
+  };
+  const refusedPickup = await createD1Pickup(child, pickupInput, db);
+  check(
+    refusedPickup.status === 403,
+    `child cannot create pickup: ${JSON.stringify(refusedPickup)}`,
+  );
+  check(
+    (await readD1Pickups(teen, db)).status === 200 &&
+      ((await readD1Pickups(teen, db)).body as { pickups: unknown[] }).pickups
+        .length === 0,
+    "refused child pickup writes nothing",
+  );
   const createdPickup = await createD1Pickup(
-    child,
+    parent,
     {
       title: "School pickup",
       location: "School",
@@ -163,7 +182,7 @@ export async function testActivityLocationsPickups(db: D1Store) {
     },
     db,
   );
-  check(createdPickup.status === 201, "child creates pickup");
+  check(createdPickup.status === 201, `parent creates pickup: ${JSON.stringify(createdPickup)}`);
   const pickupId = (createdPickup.body as { pickup: { id: string } }).pickup.id;
   const pickups = await readD1Pickups(teen, db);
   check(
@@ -172,8 +191,12 @@ export async function testActivityLocationsPickups(db: D1Store) {
     "family sees pickup",
   );
   check(
-    (await updateD1Pickup(child, pickupId, true, db)).status === 200,
-    "child completes pickup",
+    (await updateD1Pickup(child, pickupId, true, db)).status === 403,
+    "child cannot complete pickup",
+  );
+  check(
+    (await updateD1Pickup(teen, pickupId, true, db)).status === 200,
+    "teen completes pickup",
   );
   check(
     (await deleteD1Pickup(child, pickupId, db)).status === 403,

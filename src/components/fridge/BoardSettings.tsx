@@ -33,6 +33,8 @@ interface DisplaySettings {
   idleMinutes: number
   idleChoices: number[]
   night: { start: string; end: string } | null
+  /** Fridge layout. Optional for older servers (the choice is then hidden). */
+  view?: 'cards' | 'people'
   /** Person audience only: a paired tablet never lists or picks photos. */
   photoIds?: string[]
   uploads?: Array<{ id: string; url: string; createdAt: string }>
@@ -95,19 +97,19 @@ async function personRequest<T>(input: string, init: RequestInit | undefined, of
 /** The signed-in parent's routes (person session). */
 export const personBoardSettingsTransport: BoardSettingsTransport = {
   load: () =>
-    personRequest<BoardSettingsData>('/api/family/board-settings', undefined, 'Could not load board settings.'),
+    personRequest<BoardSettingsData>('/api/family/board-settings', undefined, boardSettingsEnglish.loadError),
   save: (patch) =>
     personRequest<BoardSettingsData>(
       '/api/family/board-settings',
       { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) },
-      'Could not save. Check your connection and try again.'
+      boardSettingsEnglish.saveError
     ),
   searchPlaces: async (q) =>
     (
       await personRequest<{ places: Place[] }>(
         `/api/family/board-settings/places?q=${encodeURIComponent(q)}`,
         undefined,
-        'Place search is not reachable right now.'
+        boardSettingsEnglish.searchError
       )
     ).places,
   uploadPhoto: (file) => {
@@ -116,7 +118,7 @@ export const personBoardSettingsTransport: BoardSettingsTransport = {
     return personRequest<{ filename?: string }>(
       '/api/upload',
       { method: 'POST', body: fd },
-      'Could not upload the photo. Check your connection and try again.'
+      boardSettingsEnglish.uploadError
     )
   },
 }
@@ -471,6 +473,28 @@ export default function BoardSettings({
 
             {data.display && (
               <>
+                {data.display.view !== undefined && (
+                  <fieldset className="space-y-3" data-testid="board-view-settings">
+                    <legend className="text-headline font-semibold text-label-primary">{text("boardLayout")}</legend>
+                    <p className="text-subhead text-label-secondary">{text("boardLayoutHint")}</p>
+                    <div className="flex flex-wrap gap-4">
+                      {(['cards', 'people'] as const).map((v) => (
+                        <label key={v} className="flex min-h-[44px] items-center gap-2 text-body text-label-primary">
+                          <input
+                            type="radio"
+                            name="board-view"
+                            className="h-5 w-5"
+                            checked={data.display!.view === v}
+                            disabled={busy}
+                            onChange={() => void save({ display: { view: v } }, notice('viewSaved'))}
+                          />
+                          {text(v === 'cards' ? 'viewCards' : 'viewPeople')}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
+
                 <fieldset className="space-y-3" data-testid="calm-display-settings">
                   <legend className="text-headline font-semibold text-label-primary">{text("calmScreen")}</legend>
                   <p className="text-subhead text-label-secondary">{text("calmHint")}</p>

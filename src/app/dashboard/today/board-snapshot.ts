@@ -27,7 +27,7 @@ import type { PrismaClient } from '@prisma/client'
 import { normalizeFeatures } from '@/lib/features'
 import { getBoardWeather, isWeatherEnabled } from '@/lib/weather/board-weather'
 import { CHORE_PHOTO_FILENAME_RE, chorePhotoPath } from '@/lib/chore-photos'
-import { MAX_AMBIENT_PHOTOS, idleMinutesFrom, nightHoursFrom } from '@/lib/ambient'
+import { MAX_AMBIENT_PHOTOS, boardViewFrom, idleMinutesFrom, nightHoursFrom } from '@/lib/ambient'
 import type { MemberProtocol } from '@/lib/member-subject-contract'
 import { buildTodayBoard, type BoardDisplayData, type BoardPhoto, type TodayBoardData } from './today-board-data'
 import { storageBackend } from '@/lib/storage-backend'
@@ -127,6 +127,7 @@ export async function loadTodayBoard(db: Db, options: LoadTodayBoardOptions): Pr
       ambient_idle_minutes: true,
       night_start: true,
       night_end: true,
+      board_view: true,
       // Photos are for signed-in members only (§9.1): never read for a device.
       ...(isDevice ? {} : { ambient_photo_ids: true }),
     },
@@ -158,6 +159,7 @@ export async function loadTodayBoard(db: Db, options: LoadTodayBoardOptions): Pr
   const display: BoardDisplayData = {
     idleMinutes: idleMinutesFrom(family?.ambient_idle_minutes),
     night: nightHoursFrom(family?.night_start, family?.night_end),
+    view: boardViewFrom(family?.board_view),
     ...(photos ? { photos } : {}),
   }
   // Weather settings, not the forecast: turning weather on or moving the

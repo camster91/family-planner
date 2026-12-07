@@ -25,11 +25,11 @@ export const dynamic = 'force-dynamic'
  * (#274); both doors share src/lib/board-settings.ts.
  *
  * GET  -> { weather: { available, enabled, place, unit }, members: [{ id, name, color, custom }],
- *           display: { idleMinutes, idleChoices, night: { start, end } | null, photoIds,
+ *           display: { idleMinutes, idleChoices, night: { start, end } | null, view, photoIds,
  *                      uploads: [{ id, url, createdAt }] },
  *           deviceWrites: { available, enabled } }
  * PATCH { weather?: { enabled?, place?, unit? }, memberColors?: { [memberId]: key | null },
- *         display?: { idleMinutes?, night?: { start, end } | null, photoIds? },
+ *         display?: { idleMinutes?, night?: { start, end } | null, view?: "cards" | "people", photoIds? },
  *         deviceWrites?: { enabled } }
  *
  * Calm display (#271): `display.uploads` lists the household's own

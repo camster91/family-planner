@@ -19,7 +19,11 @@ import {
   type ProviderConfig,
 } from "./config";
 import { ProviderHttpError } from "./http";
-import { fieldsHash, isLocalMidnightSpan, type SyncedFields } from "./mapping";
+import {
+  allDaySpan,
+  fieldsHash,
+  type SyncedFields,
+} from "./mapping";
 import { adapterFor, oauthFor } from "./providers";
 import {
   decryptToken,
@@ -141,12 +145,14 @@ const EVENT_SELECT = {
   end_time: true,
   updated_at: true,
   source_connection_id: true,
+  all_day: true,
 } as const;
 
 type LocalEvent = SyncedFields & {
   id: string;
   updated_at: Date | null;
   source_connection_id: string | null;
+  all_day: boolean;
 };
 
 type Link = {
@@ -194,6 +200,7 @@ function remoteFields(r: RemoteEvent): SyncedFields {
     location: r.location,
     start_time: r.start,
     end_time: r.end,
+    all_day: r.allDay,
   };
 }
 
@@ -343,14 +350,16 @@ async function withAuth<T>(
 function inputFor(ctx: Ctx, ev: LocalEvent, link: Link | null): EventInput {
   const start = new Date(ev.start_time);
   const end = new Date(ev.end_time);
+  // Event.all_day decides: an all-day event goes out as dates (rows pulled
+  // before it was written are adopted first, see adoptLegacyAllDay).
+  const span = ev.all_day ? allDaySpan(start, end, ctx.timeZone) : null;
   return {
     title: ev.title,
     description: ev.description ?? null,
     location: ev.location ?? null,
-    start,
-    end,
-    allDay:
-      Boolean(link?.all_day) && isLocalMidnightSpan(start, end, ctx.timeZone),
+    start: span?.start ?? start,
+    end: span?.end ?? end,
+    allDay: span !== null,
     timeZone: ctx.timeZone,
     marker: { connectionId: ctx.conn.id, eventId: ev.id },
   };
@@ -494,11 +503,12 @@ async function applyRemote(
         }
       }
       const hash = fieldsHash(incoming);
+      const allDayChanged = Boolean(ev.all_day) !== r.allDay;
       await db.$transaction(async (tx: any) => {
-        if (!sameFields(ev, incoming)) {
+        if (!sameFields(ev, incoming) || allDayChanged) {
           await tx.event.updateMany({
             where: { id: ev.id, family_id: conn.family_id },
-            data: incoming,
+            data: { ...incoming, all_day: r.allDay },
           });
         }
         await tx.calendarEventLink.updateMany({
@@ -512,8 +522,8 @@ async function applyRemote(
           },
         });
       });
-      if (!sameFields(ev, incoming)) summary.pulled.updated++;
-      Object.assign(ev, incoming);
+      if (!sameFields(ev, incoming) || allDayChanged) summary.pulled.updated++;
+      Object.assign(ev, incoming, { all_day: r.allDay });
       Object.assign(link, {
         external_etag: r.etag,
         synced_hash: hash,
@@ -565,6 +575,9 @@ async function applyRemote(
         const created = await tx.event.create({
           data: {
             ...incoming,
+            // The provider's all-day flag, so the board, feed and reminders
+            // treat it as a day, not 00:00-00:00 (src/lib/all-day.ts).
+            all_day: r.allDay,
             family_id: conn.family_id,
             event_type: "other",
             created_by: conn.user_id,
@@ -617,6 +630,35 @@ async function applyRemote(
 }
 
 /** Push local deletes, edits and (push_mode 'all') new family events. */
+/**
+ * A provider all-day event pulled before Event.all_day was written (#664)
+ * has only the link flag. While nobody has edited it locally since that sync
+ * (its hash, computed without the flag, still matches), take the provider's
+ * flag onto the event and re-stamp the link. Afterwards Event.all_day alone
+ * decides, so a parent turning all-day off is pushed, not undone.
+ */
+async function adoptLegacyAllDay(
+  ctx: Ctx,
+  ev: LocalEvent,
+  link: Link,
+): Promise<boolean> {
+  if (!link.all_day || ev.all_day || fieldsHash(ev) !== link.synced_hash)
+    return false;
+  const { db, conn } = ctx;
+  await db.event.updateMany({
+    where: { id: ev.id, family_id: conn.family_id },
+    data: { all_day: true },
+  });
+  ev.all_day = true;
+  const hash = fieldsHash(ev);
+  await db.calendarEventLink.updateMany({
+    where: { id: link.id, connection_id: conn.id },
+    data: { synced_hash: hash },
+  });
+  link.synced_hash = hash;
+  return true;
+}
+
 async function pushLocal(
   ctx: Ctx,
   window: { start: Date; end: Date },
@@ -646,6 +688,7 @@ async function pushLocal(
   );
   for (const link of live) {
     const ev = events.get(link.event_id as string);
+    if (ev && (await adoptLegacyAllDay(ctx, ev, link))) continue;
     if (!ev || fieldsHash(ev) === link.synced_hash) continue;
     if (budget <= 0) break;
     budget--;
@@ -710,7 +753,7 @@ async function pushLocal(
             external_etag: res.etag,
             external_updated_at: res.updated,
             synced_hash: fieldsHash(ev),
-            all_day: false,
+            all_day: input.allDay,
             synced_at: now,
           },
         }),
