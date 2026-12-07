@@ -1,4 +1,4 @@
-# Calendar sync (two-way Google and Outlook)
+# Calendar sync (two-way Google, Outlook and iCloud)
 
 Status: implemented for #264, **dormant until configured**. Nothing runs, no route answers and no UI appears unless
 the operator sets the environment described in [`docs/runbooks/CALENDAR_SYNC.md`](../runbooks/CALENDAR_SYNC.md).
@@ -254,6 +254,69 @@ the old calendar's imported events and links and resets the cursor.
   calendar's name to the household's parents.
 - The shared tablet never sees connection data; imported events follow the existing event rules (device reads title
   and times only).
+
+## iCloud (CalDAV)
+
+Off unless the Worker var `FAMILY_ICLOUD_CALENDAR_SYNC_READY` is exactly `"1"` (`wrangler.jsonc` ships `"0"`).
+It needs no OAuth app and no new secret. With the flag on, `iCloud Calendar` joins the provider list and uses the
+same connection table, link table, engines (PostgreSQL `sync.ts`, D1 `calendar-two-way-sync.ts`), roles, household
+limit, push modes, triggers and disconnect as Google and Outlook.
+
+| Piece | Location |
+| --- | --- |
+| Flag | `isICloudSyncEnabled` in `src/lib/calendar-sync/config.ts` (`getProviderConfig("icloud")`) |
+| Credentials at rest | `src/lib/calendar-sync/icloud-credentials.ts` (secret-box, AAD `icloud:<familyId>:<userId>`) |
+| CalDAV adapter | `src/lib/calendar-sync/icloud.ts`; XML reader `caldav-xml.ts` (no dependency, Workers-safe) |
+| Connect route | `POST /api/calendar/connections/icloud/credentials` |
+| UI | `src/app/dashboard/settings/ICloudConnectForm.tsx` (opened from Connected calendars) |
+| Tests | `src/lib/calendar-sync/__tests__/icloud.test.ts` (recorded-shape XML, `fake-caldav.ts`), `src/app/api/calendar/connections/__tests__/icloud-routes.test.ts`, D1 slice `icloud-sync` in `npm run cloudflare:test:reads` |
+
+**Connect.** iCloud has no OAuth for calendars. The parent types their Apple ID email and an **app-specific
+password** (appleid.apple.com → Sign-In and Security → App-Specific Passwords); the form links there. Only the
+`xxxx-xxxx-xxxx-xxxx` shape is accepted, so a normal Apple ID password is never sent or stored. The route
+(parent-only, POST so the CSRF check applies, 5 tries per 10 minutes per member) first verifies the pair with
+CalDAV discovery; a rejected pair is `400 icloud_rejected` and nothing is stored. Then the pair is sealed and
+committed (`commitConnection` / `commitD1CalendarConnection`, which skip the refresh-token rule for iCloud). The
+browser then opens the usual calendar picker.
+
+**Storage.** `access_token_enc` holds `encryptSecret(JSON {a, p}, "icloud:<familyId>:<userId>")` — AES-256-GCM
+with the JWT_SECRET-derived key that already protects ICS subscription URLs and the AI key (`secret-box.ts`).
+`refresh_token_enc` and `token_expires_at` stay null. A copy into another row, member or household does not
+decrypt. Nothing is logged, returned or sent to the browser. Rotating `JWT_SECRET` makes stored iCloud passwords
+unreadable: the next sync marks those connections "Reconnect". No schema change was needed.
+
+**Engines.** `accessToken` for `icloud` opens the sealed pair and returns an HTTP Basic value; there is nothing to
+refresh. A `401` makes the existing forced-refresh path fail, so the run ends `reauth_required` and the existing
+reauth write clears `access_token_enc` — a rejected password is deleted. `revoke` is a no-op (the member removes the
+app-specific password at appleid.apple.com); disconnect deletes the row and its sealed password.
+
+**Discovery.** `PROPFIND https://caldav.icloud.com/` (current-user-principal) → `PROPFIND` principal
+(calendar-home-set, a `pNN-caldav.icloud.com` URL) → `PROPFIND` home `Depth: 1`. Calendars whose supported
+component set includes `VEVENT` are offered; write privilege decides `canWrite`. The calendar id is the absolute
+collection URL. `http.ts` allows `caldav.icloud.com` and `^p\d{1,3}-caldav\.icloud\.com$` only; object paths must
+stay inside the chosen collection.
+
+**Pull.** `PROPFIND Depth: 0` reads `sync-token` (or `getctag`). Equal to the stored cursor → no listing. Otherwise
+one `calendar-query` REPORT for the sync window returns every object's etag and data; ical.js (via
+`calendar-import/parse.ts`) expands RRULE/RDATE/EXDATE/overrides into occurrences. It is a full listing, so the
+engine's mark-and-sweep handles remote deletes, including one removed occurrence. External ids: object path for a
+single event, `<path>#<occurrence start ms>` for an occurrence. One unreadable object stops the run
+(`bad_response`) rather than letting the sweep delete its events.
+
+**Push.** Create: `PUT` `hw-<createKey>.ics` with `If-None-Match: *` and an `X-HEREWOVEN-MARKER` property (a 412 on
+retry resolves to the existing object). Update: `GET` → edit the VEVENT (or add/replace a `RECURRENCE-ID` override
+for one occurrence, in the series' own DTSTART form) keeping alarms and other properties → `PUT If-Match: <etag>`;
+a 412 retries the read-modify-write once. Delete: `DELETE` the object (local delete wins, as for the other
+providers); for one occurrence, `EXDATE` on the series written with `If-Match`. All-day events go out as `DATE`
+values with an exclusive end.
+
+**Errors and back-off.** 15 s timeout and 5 MB cap per request (`providerFetch`). 429/503 are retried honouring
+`Retry-After`; other 5xx become `rate_limited` ("busy, will try again later"); the next run is the next
+opportunistic or manual sync (5-minute lease). 401 → reconnect.
+
+**Not verified against real iCloud** (no real Apple ID is used by agents): partition-host redirects, whether
+iCloud returns `sync-token` or only `getctag`, ETag headers on PUT, `RECURRENCE-ID` with `TZID` acceptance and
+rate-limit behaviour. See the runbook checklist.
 
 ## Known limits / follow-ups
 

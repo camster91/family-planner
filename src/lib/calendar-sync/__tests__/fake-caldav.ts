@@ -158,7 +158,7 @@ export class FakeCalDav {
       if (url.pathname === FAKE_HOME) return ms(HOME_LISTING_XML);
       if (url.pathname === FAKE_CALENDAR_PATH)
         return ms(`<?xml version="1.0" encoding="UTF-8"?><multistatus xmlns="DAV:" xmlns:CS="http://calendarserver.org/ns/"><response><href>${FAKE_CALENDAR_PATH}</href><propstat><prop><CS:getctag>"ctag-${this.ctag}"</CS:getctag></prop><status>HTTP/1.1 200 OK</status></propstat><propstat><prop><sync-token/></prop><status>HTTP/1.1 404 Not Found</status></propstat></response></multistatus>`);
-      return new Response("", { status: 404 });
+      return new Response(null, { status: 404 });
     }
     if (method === "REPORT" && url.pathname === FAKE_CALENDAR_PATH) {
       let i = 0;
@@ -171,25 +171,25 @@ export class FakeCalDav {
     }
     const current = this.objects.get(url.pathname);
     if (method === "GET") {
-      if (!current) return new Response("", { status: 404 });
+      if (!current) return new Response(null, { status: 404 });
       return new Response(current.ics, { status: 200, headers: { etag: current.etag } });
     }
     if (method === "PUT") {
-      if (headers["if-none-match"] === "*" && current) return new Response("", { status: 412 });
+      if (headers["if-none-match"] === "*" && current) return new Response(null, { status: 412 });
       if (headers["if-match"] && (!current || headers["if-match"] !== current.etag))
-        return new Response("", { status: 412 });
+        return new Response(null, { status: 412 });
       const etag = `"e${this.seq++}"`;
       this.objects.set(url.pathname, { etag, ics: body ?? "" });
       this.ctag++;
-      return new Response("", { status: current ? 204 : 201, headers: { etag } });
+      return new Response(null, { status: current ? 204 : 201, headers: { etag } });
     }
     if (method === "DELETE") {
-      if (!current) return new Response("", { status: 404 });
+      if (!current) return new Response(null, { status: 404 });
       this.objects.delete(url.pathname);
       this.ctag++;
-      return new Response("", { status: 204 });
+      return new Response(null, { status: 204 });
     }
-    return new Response("", { status: 405 });
+    return new Response(null, { status: 405 });
   };
 }
 

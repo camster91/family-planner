@@ -42,6 +42,7 @@ import {
   // occurrence ids are household-local midnights in the product's household
   // zone, the same default the engine passes everywhere else.
   DEFAULT_FAMILY_TIMEZONE as DEFAULT_TZ_FOR_DATES,
+  timeZoneOffsetMs,
   zonedWallTimeToUtc,
 } from "@/lib/calendar-import/timezone";
 import {
@@ -223,12 +224,46 @@ function applyInput(event: IcalComponent, input: EventInput, now: Date) {
   event.updatePropertyWithValue("sequence", Number.isFinite(sequence) ? sequence + 1 : 1);
 }
 
-/** The occurrence identity as a RECURRENCE-ID / EXDATE value of the master's type. */
-function occurrenceValue(master: IcalComponent, occurrence: number, timeZone: string) {
-  const start = master.getFirstPropertyValue("dtstart") as InstanceType<typeof ICAL.Time> | null;
-  return start?.isDate
-    ? dateValue(instantToLocalDate(new Date(occurrence), timeZone))
-    : ICAL.Time.fromJSDate(new Date(occurrence), true);
+/**
+ * A RECURRENCE-ID / EXDATE property for one occurrence, written in the same
+ * form as the series' DTSTART (date, UTC, or wall time with the same TZID),
+ * so every client (and our own expansion) matches it to the right instance.
+ */
+function occurrenceProperty(
+  name: "recurrence-id" | "exdate",
+  master: IcalComponent,
+  occurrence: number,
+  timeZone: string,
+): IcalProperty {
+  const prop = new ICAL.Property(name);
+  const dtstart = master.getFirstProperty("dtstart");
+  const start = dtstart?.getFirstValue() as InstanceType<typeof ICAL.Time> | null;
+  if (start?.isDate) {
+    prop.setValue(dateValue(instantToLocalDate(new Date(occurrence), timeZone)));
+    return prop;
+  }
+  const zone = start?.zone as { tzid?: string } | undefined;
+  if (!start || zone?.tzid === "UTC") {
+    prop.setValue(ICAL.Time.fromJSDate(new Date(occurrence), true));
+    return prop;
+  }
+  const tzid = dtstart?.getParameter("tzid");
+  const iana = typeof tzid === "string" ? normalizeTzid(tzid) : null;
+  const wallZone = iana ?? timeZone;
+  const local = new Date(occurrence + timeZoneOffsetMs(occurrence, wallZone));
+  prop.setValue(
+    ICAL.Time.fromData({
+      year: local.getUTCFullYear(),
+      month: local.getUTCMonth() + 1,
+      day: local.getUTCDate(),
+      hour: local.getUTCHours(),
+      minute: local.getUTCMinutes(),
+      second: local.getUTCSeconds(),
+      isDate: false,
+    }),
+  );
+  if (typeof tzid === "string") prop.setParameter("tzid", tzid);
+  return prop;
 }
 
 function parseObject(text: string): IcalComponent {
@@ -549,9 +584,7 @@ export function createICloudAdapter(deps: HttpDeps = {}): ICloudAdapter {
         if (!override) {
           override = new ICAL.Component(JSON.parse(JSON.stringify(master.toJSON())));
           for (const name of ["rrule", "rdate", "exdate", "recurrence-id"]) override.removeAllProperties(name);
-          const rid = new ICAL.Property("recurrence-id");
-          rid.setValue(occurrenceValue(master, occurrence, input.timeZone));
-          override.addProperty(rid);
+          override.addProperty(occurrenceProperty("recurrence-id", master, occurrence, input.timeZone));
           root.addSubcomponent(override);
         }
         applyInput(override, input, now);
@@ -575,9 +608,9 @@ export function createICloudAdapter(deps: HttpDeps = {}): ICloudAdapter {
         const master = masterOf(root);
         const override = overrideFor(root, occurrence as number, DEFAULT_TZ_FOR_DATES);
         if (override) root.removeSubcomponent(override);
-        const exdate = new ICAL.Property("exdate");
-        exdate.setValue(occurrenceValue(master, occurrence as number, DEFAULT_TZ_FOR_DATES));
-        master.addProperty(exdate);
+        master.addProperty(
+          occurrenceProperty("exdate", master, occurrence as number, DEFAULT_TZ_FOR_DATES),
+        );
       });
     },
   };
