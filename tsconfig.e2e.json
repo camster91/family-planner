@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.cache/tsc/e2e.tsbuildinfo"
+  },
+  "include": [
+    "src/**/*.d.ts",
+    "e2e/**/*.ts",
+    "e2e/**/*.tsx",
+    "scripts/**/*.ts",
+    "prisma/**/*.ts",
+    "*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    ".open-next",
+    ".wrangler"
+  ]
+}
