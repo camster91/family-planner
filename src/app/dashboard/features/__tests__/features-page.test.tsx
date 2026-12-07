@@ -179,10 +179,10 @@ describe('Features page', () => {
       mockFeatures.mockReturnValue(defaultFeatures())
       const { unmount } = render(<FeaturesPage />)
       expect(
-        screen.getByRole('button', { name: /^Essentials/ }).getAttribute('aria-pressed'),
+        screen.getByRole('button', { name: /^Simple mode/ }).getAttribute('aria-pressed'),
       ).toBe('true')
       expect(
-        within(screen.getByRole('button', { name: /^Essentials/ })).getByText(
+        within(screen.getByRole('button', { name: /^Simple mode/ })).getByText(
           'In use now',
         ),
       ).toBeTruthy()
@@ -274,7 +274,7 @@ describe('Features page', () => {
       const { defaultFeatures } = jest.requireActual('@/lib/features')
       mockFeatures.mockReturnValue(defaultFeatures())
       render(<FeaturesPage />)
-      await user.click(screen.getByRole('button', { name: /^Essentials/ }))
+      await user.click(screen.getByRole('button', { name: /^Simple mode/ }))
       expect(
         screen.getByText('Your features already match this setup.'),
       ).toBeTruthy()

@@ -6,6 +6,7 @@ import { LargeHeader } from "@/components/ui/large-header";
 import BoardSettings from "@/components/fridge/BoardSettings";
 import DeleteAccountDialog from "@/components/account/DeleteAccountDialog";
 import TodayLayoutEditor from "@/components/fridge/TodayLayoutEditor";
+import SimpleModeCard from "@/components/family/SimpleModeCard";
 import { TODAY_SECTIONS } from "@/lib/personal-layout";
 import SettingsDisclosure from "@/app/dashboard/settings/SettingsDisclosure";
 import { usePendingFormNavigationController } from "@/components/layout/pending-form-navigation";
@@ -183,6 +184,7 @@ export default function FamilySettingsPage() {
               {text(saving ? "saving" : "save")}
             </button>
           </form>
+          <SimpleModeCard />
           <TodayLayoutEditor
             scope="household"
             available={[...TODAY_SECTIONS]}

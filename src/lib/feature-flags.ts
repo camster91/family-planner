@@ -21,6 +21,7 @@ export const FEATURE_FLAG_META: readonly FeatureFlagMeta[] = [
   { key: 'family', defaultEnabled: true },
   { key: 'meals', defaultEnabled: true },
   { key: 'inventory', defaultEnabled: false },
+  { key: 'assistant', defaultEnabled: false, legacyDefault: true },
   { key: 'notes', defaultEnabled: false, legacyDefault: true },
   { key: 'anniversaries', defaultEnabled: false, legacyDefault: true },
   { key: 'gamification', defaultEnabled: false, legacyDefault: true },

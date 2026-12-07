@@ -9,11 +9,12 @@ export const featuresEnglish = {
   // Setups (presets), UI review item 11.
   presetsTitle: 'Pick a setup',
   presetsHint: 'Start with a setup, then change any switch below.',
-  presetEssentials: 'Essentials',
-  presetEssentialsDescription: 'Calendar, chores, lists and meals. A calm start.',
+  presetEssentials: 'Simple mode',
+  presetEssentialsDescription:
+    'Only Today, calendar, chores, lists and meals. Everything else stays hidden until you turn it on.',
   presetSchool: 'Busy school year',
   presetSchoolDescription:
-    'Essentials plus pickups, places, sitter notes, pinned notes and sick days.',
+    'Simple mode plus pickups, places, sitter notes, pinned notes and sick days.',
   presetEverything: 'Everything',
   presetEverythingDescription: 'Every feature on. Turn off what you do not use.',
   presetCustom: 'Custom',
@@ -66,12 +67,12 @@ export const featuresSpanish: FeaturesMessages = {
     'Elige lo que usa tu familia. Las funciones que desactives se ocultan para todos.',
   presetsTitle: 'Elige una configuración',
   presetsHint: 'Empieza con una configuración y luego cambia cualquier interruptor.',
-  presetEssentials: 'Lo esencial',
+  presetEssentials: 'Modo sencillo',
   presetEssentialsDescription:
-    'Calendario, tareas, listas y comidas. Un comienzo tranquilo.',
+    'Solo Hoy, calendario, tareas, listas y comidas. Lo demás queda oculto hasta que lo actives.',
   presetSchool: 'Año escolar ocupado',
   presetSchoolDescription:
-    'Lo esencial más recogidas, lugares, notas para el cuidador, notas fijadas y días de enfermedad.',
+    'Modo sencillo más recogidas, lugares, notas para el cuidador, notas fijadas y días de enfermedad.',
   presetEverything: 'Todo',
   presetEverythingDescription:
     'Todas las funciones activadas. Desactiva lo que no uses.',

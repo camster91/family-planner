@@ -107,6 +107,18 @@ it("children are refused before provider/database access", async () => {
   expect((await POST(request())).status).toBe(403);
   expect(prisma!.family.findUnique).not.toHaveBeenCalled();
 });
+it("refuses the chat while the Assistant feature is off (simple mode)", async () => {
+  (prisma!.family.findUnique as jest.Mock).mockResolvedValueOnce({
+    features: { assistant: false },
+    capture_ai_key_enc: "encrypted",
+  });
+  const result = await POST(request());
+  expect(result.status).toBe(403);
+  expect(await result.json()).toEqual(
+    expect.objectContaining({ code: "ASSISTANT_FEATURE_OFF" }),
+  );
+  expect(structuredAssistantReply).not.toHaveBeenCalled();
+});
 it("unconfigured AI returns an honest unavailable response", async () => {
   (resolveCaptureConfig as jest.Mock).mockReturnValue(null);
   const result = await POST(request());

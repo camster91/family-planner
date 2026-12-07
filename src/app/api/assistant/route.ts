@@ -35,7 +35,7 @@ import {
   resolveCaptureConfig,
   structuredAssistantReply,
 } from "@/lib/capture";
-import { normalizeFeatures } from "@/lib/features";
+import { isFeatureEnabled, normalizeFeatures } from "@/lib/features";
 import {
   assistantPrompt,
   assistantReplySchema,
@@ -198,6 +198,16 @@ async function handlePOST(
               capture_ai_model: true,
             },
           });
+    // The Assistant feature (simple mode keeps it off until a parent turns it
+    // on). Direct API calls must not bypass the hidden "Ask" button.
+    if (family && !isFeatureEnabled(normalizeFeatures(family.features), "assistant"))
+      return NextResponse.json(
+        {
+          error: "The assistant is turned off for your family. A parent can turn it on in Family settings.",
+          code: "ASSISTANT_FEATURE_OFF",
+        },
+        { status: 403 },
+      );
     const config = resolveCaptureConfig(family);
     if (!config)
       return NextResponse.json(

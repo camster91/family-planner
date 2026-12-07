@@ -14,7 +14,7 @@ import { browserFetch, expect, test } from "./support/test";
 const COPY = {
   en: {
     presets: "Pick a setup",
-    presetNames: ["Essentials", "Busy school year", "Everything", "Custom"],
+    presetNames: ["Simple mode", "Busy school year", "Everything", "Custom"],
     groups: {
       home: "Home and planning",
       school: "School days and care",
@@ -27,7 +27,7 @@ const COPY = {
   es: {
     presets: "Elige una configuración",
     presetNames: [
-      "Lo esencial",
+      "Modo sencillo",
       "Año escolar ocupado",
       "Todo",
       "Personalizada",

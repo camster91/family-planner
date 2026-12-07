@@ -32,6 +32,7 @@ import {
   Thermometer,
   Sparkles,
   Refrigerator,
+  Bot,
 } from 'lucide-react'
 
 export type FeatureKey =
@@ -59,6 +60,7 @@ export type FeatureKey =
   | 'sick-days'
   | 'gamification'
   | 'inventory'
+  | 'assistant'
 
 export interface FeatureMeta {
   key: FeatureKey
@@ -105,6 +107,11 @@ export const FEATURES: FeatureMeta[] = [
   // so a stored blob without the key reads as off and scripts/migrate.js
   // stamps nothing. "What can I cook" also needs Meal planning (recipes).
   { key: 'inventory', title: 'Food inventory', description: 'Track what is in the fridge, freezer and pantry, and what to use soon.', group: 'planning', icon: Refrigerator, glyphColor: 'meals', href: '/dashboard/inventory', defaultEnabled: false },
+  // The assistant (simple mode, 2026-12): the "Ask" chat and photo import in
+  // Add or ask. Both use the household AI connection. Off for a NEW household;
+  // households that existed before the flag keep it (`legacyDefault`). It has
+  // no page of its own, so `href` points at Today, where Add or ask lives.
+  { key: 'assistant', title: 'Assistant', description: 'Ask questions in a chat, or add things from a photo. Uses your AI connection.', group: 'planning', icon: Bot, glyphColor: 'messages', href: '/dashboard/today', defaultEnabled: false, legacyDefault: true },
   { key: 'notes', title: 'Pinned notes', description: 'Short notes everyone can see, like a fridge note.', group: 'planning', icon: StickyNote, glyphColor: 'lists', href: '/dashboard/notes', defaultEnabled: false, legacyDefault: true },
   { key: 'anniversaries', title: 'Birthdays & anniversaries', description: 'Reminders for upcoming family dates.', group: 'planning', icon: Cake, glyphColor: 'family', href: '/dashboard/anniversaries', defaultEnabled: false, legacyDefault: true },
   // Points, XP, levels, streaks and the leaderboard (#248). Calm by default:
