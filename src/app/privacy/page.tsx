@@ -22,6 +22,43 @@ const sections: LegalSection[] = [
           your household, the chores, events, lists, meals, messages, rewards and photos you add, and progress such
           as points, streaks and finished chores.
         </p>
+        <p>Depending on which parts of the app your household uses, it also includes:</p>
+        <ul className="list-disc space-y-2 pl-6">
+          <li>
+            <strong>Ages and birthdays</strong> of household members, and other dates you save, such as
+            anniversaries.
+          </li>
+          <li>
+            <strong>Addresses</strong> of places you save, with their map location, and pickup places and times.
+          </li>
+          <li>
+            <strong>Phone numbers</strong> you add to an emergency card or a sitter brief.
+          </li>
+          <li>
+            <strong>Emergency cards:</strong> blood type, allergies, medicines, medical conditions, doctor and dentist
+            names and phone numbers, insurance company and policy number, and an emergency contact.
+          </li>
+          <li>
+            <strong>Sick days and medicines:</strong> symptoms, how unwell someone is, temperature readings and notes,
+            and each medicine&apos;s name, dose, schedule and when it was last given.
+          </li>
+          <li>
+            <strong>Sitter briefs:</strong> the sitter&apos;s name and phone number, bedtimes, who may pick up the
+            children, code words and house notes.
+          </li>
+          <li>
+            <strong>Money:</strong> budget categories and limits, spending and income records, allowances, wish list
+            items (with links and prices), and records brought in from another app.
+          </li>
+          <li>
+            <strong>Feedback you send from inside the app:</strong> its type, the title and details you write, and the
+            page you sent it from. It is kept until the account that sent it is deleted.
+          </li>
+          <li>
+            <strong>Devices:</strong> the address your browser gives us for notifications, if you turn them on, and
+            the family tablets you pair.
+          </li>
+        </ul>
         <p>
           We do not show ads, sell your information or use tracking pixels. We do not record which pages or screens
           you open. Older versions of the app kept a log of page visits; those records are deleted 90 days after they
