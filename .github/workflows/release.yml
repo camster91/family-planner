@@ -10,10 +10,11 @@ on:
 permissions:
   contents: read
 
-# Never cancel a production release. Build jobs have their own cancellable group.
+# Never cancel a run on main. On a pull request a newer push supersedes the
+# older run, so cancel it instead of letting both queue for runners.
 concurrency:
   group: family-planner-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # The full native D1 read smoke: every fixture slice (chore crediting,
