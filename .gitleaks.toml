@@ -75,7 +75,7 @@ regexes = ['''(?m)^\+?reply,\ same\-body/key\ recovery,\ default/normalized\ lis
 description = "Exact historical implementation prose; contains no credential"
 targetRules = ["generic-api-key"]
 condition = "AND"
-paths = ['''^docs/CURRENT_STATE\.md$''']
+paths = ['''^docs/archive/CURRENT_STATE_LOG_TO_2026-12-07\.md$''']
 regexTarget = "line"
 regexes = ['''(?m)^\+?reply,\ same\-body/key\ recovery,\ default/normalized\ list\ and\ caller\-mutation\ cases$''']
 

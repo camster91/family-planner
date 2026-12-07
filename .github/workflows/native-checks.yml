@@ -3,6 +3,8 @@ name: Native Android checks
 on:
   pull_request:
     branches: [main]
+    # Docs-only pull requests cannot change the Android build.
+    paths-ignore: ["docs/**", "**/*.md"]
   push:
     branches: [main]
   workflow_dispatch:

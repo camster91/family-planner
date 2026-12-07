@@ -1,33 +1,12 @@
 # Beta Launch Checklist
 
-Current verified repository/CI state: [CURRENT_STATE.md](CURRENT_STATE.md). Temporary execution belongs in
-live #377/issue/PR records. [Archived dated refreshes](archive/execution-refreshes/2026-10-09-before-422-launch-checklist.md) preserve the earlier observations.
-The original contract/checklist/source requirements below remain unchanged; source completion does not
-establish production, provider, native/device or household acceptance.
+Current state on one page: [CURRENT_STATE.md](CURRENT_STATE.md). Older acceptance notes (October 2026, #105/#377) are in [the archived log](archive/CURRENT_STATE_LOG_TO_2026-12-07.md) and [archived refreshes](archive/execution-refreshes/2026-10-09-before-422-launch-checklist.md).
 
-## Canonical final-candidate acceptance — 2026-10-25
-
-#377 now also owns the complete original #105 final-candidate checklist and the
-full #364 live-smoke packet: [retained work packet](https://github.com/camster91/family-planner/issues/377#issuecomment-6400519982).
-#105 is closed as a duplicate tracker, not as passed QA. All original role/privacy/
-notification/viewport/orientation/keyboard/44px/reduced-motion/zoom/reflow, Android
-installation, live smoke/offline/theme, privacy-safe screenshot/log and P0/P1
-promotion-blocking requirements remain open there. #139 separately owns reusable
-QA infrastructure. This consolidation ran no QA or release operations.
-
-## Current candidate boundary — 2026-10-26
-
-The recovered local follow-through remains unpushed, unverified and unreleased.
-Older “Ready in code” and dated pass records below describe their original
-baseline/candidates; they do not accept this changed tree. #377 now separates
-its original launch requirements from linked historical execution reports.
-All current tests/checks/build/browser/CI, migration and release actions remain
-deferred. No historical merge, activation recommendation or old report supplies
-new deployment/provider/scheduler authorization.
+The rows marked Owner need your accounts or settings; an agent cannot do them.
 
 ## Must do before the first family signs up
 
-Updated 2026-12-05 for the Cloudflare runtime; older sections below may still describe the retired Coolify/VPS route.
+Updated 2026-12-07 for the Cloudflare runtime.
 
 | # | Item | Who | How | Status |
 |---|------|-----|-----|--------|
@@ -40,6 +19,8 @@ Updated 2026-12-05 for the Cloudflare runtime; older sections below may still de
 | 7 | Smoke test on production after the deploy | Owner, with an agent | Register a test parent, verify by email, create a household, invite a child, assign and complete a chore; then delete the test household | Open. The same journey runs in the E2E workflow (`e2e.yml`, `e2e/signup.spec.ts`), which is informational, not a required check: a merge does not prove it passed, so check that run or do this smoke test |
 | 8 | Pull requests cannot merge with failing CI | Owner | GitHub, Settings, Branches, `main`: require the Build & Test and E2E summary checks, plus "D1 read smoke (full)" once #665 merges. Today none are required, so a PR labelled `auto-merge` merges even with red CI | Open |
 | 9 | CSRF protection runs in production | Owner, with an agent | Send one cookie-authenticated `POST /api/...` without `X-CSRF-Token` to herewoven.com and expect 403 with an `X-Request-Id` header. The check lives only in the Node-runtime middleware | Open |
+| 10 | Decide on shared fridge tablets | Owner | `SHARED_DEVICE_ENABLED` is unset, so pairing a tablet is off. Turn it on (`"1"` in `wrangler.jsonc`) only if beta families will use a fridge tablet; real-device checks are #242 | Open: decision |
+| 11 | Production D1 has every migration | Owner | Before each deploy, apply any new file in `database/cloudflare/` to production D1 first (`wrangler d1 migrations apply`); code that reads a new column fails on a database without it | Open: check before the first beta deploy |
 
 ## Ready in code (done)
 
