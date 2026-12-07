@@ -50,6 +50,7 @@
       ]
     }
   ],
+  "triggers": { "crons": ["0 9 * * *"] },
   "vars": {
     "NEXT_PUBLIC_APP_URL": "https://herewoven.com",
     "HEREWOVEN_STORAGE": "d1",

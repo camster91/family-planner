@@ -21,6 +21,7 @@ Updated 2026-12-07 for the Cloudflare runtime.
 | 9 | CSRF protection runs in production | Owner, with an agent | Send one cookie-authenticated `POST /api/...` without `X-CSRF-Token` to herewoven.com and expect 403 with an `X-Request-Id` header. The check lives only in the Node-runtime middleware | Open |
 | 10 | Decide on shared fridge tablets | Owner | `SHARED_DEVICE_ENABLED` is unset, so pairing a tablet is off. Turn it on (`"1"` in `wrangler.jsonc`) only if beta families will use a fridge tablet; real-device checks are #242 | Open: decision |
 | 11 | Production D1 has every migration | Owner | Before each deploy, apply any new file in `database/cloudflare/` to production D1 first (`wrangler d1 migrations apply`); code that reads a new column fails on a database without it | Open: check before the first beta deploy |
+| 12 | Daily scheduled jobs run | Owner | Set the `CRON_SECRET` Worker secret (`wrangler secret put CRON_SECRET`, any long random value). The daily cron trigger in `wrangler.jsonc` (09:00 UTC) then calls `/api/cron/recurring-chores`, which creates recurring chores and does the clean-up the privacy page promises (old page-visit rows after 90 days, expired rate-limit rows). Without the secret the trigger logs `scheduled_jobs.skipped` and does nothing | Open |
 
 ## Ready in code (done)
 

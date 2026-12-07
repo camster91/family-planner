@@ -16,6 +16,7 @@ import {
 } from "./app-worker-runtime.ts";
 
 import { retiredCallingResponse, retireCallSocket, isRetiredCallingPath } from "./retired-calling.ts";
+import { runScheduledJobs } from "./scheduled-jobs.ts";
 const appRouter = createAppWorkerRouter();
 
 // Keep the deployed class export/migration identity for existing objects.
@@ -55,6 +56,12 @@ export default {
     const path = new URL(request.url).pathname;
     if (isRetiredCallingPath(path)) return retiredCallingResponse();
     return await appRouter.fetch(request, env);
+  },
+
+  // The daily cron trigger in wrangler.jsonc. It calls the existing cron route
+  // with CRON_SECRET; with no secret set it logs and does nothing.
+  async scheduled(_controller, env, ctx) {
+    ctx.waitUntil(runScheduledJobs(appRouter, env));
   },
 };
 
