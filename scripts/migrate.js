@@ -235,6 +235,10 @@ CREATE TABLE IF NOT EXISTS "CalendarConnection" (
 );
 -- Run generation: a sync writes only while the generation it started with is current (#264 review).
 ALTER TABLE "CalendarConnection" ADD COLUMN IF NOT EXISTS "generation" INTEGER NOT NULL DEFAULT 0;
+-- Sync health (database/migration-zzzzzzzzzzzzzzzzzzzzzz-calendar-sync-health.sql backfills).
+ALTER TABLE "CalendarConnection" ADD COLUMN IF NOT EXISTS "last_success_at" TIMESTAMP(3);
+ALTER TABLE "CalendarConnection" ADD COLUMN IF NOT EXISTS "failure_count" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "CalendarConnection" ADD COLUMN IF NOT EXISTS "last_error_code" TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS "CalendarConnection_family_id_user_id_provider_key" ON "CalendarConnection"("family_id", "user_id", "provider");
 CREATE INDEX IF NOT EXISTS "CalendarConnection_family_id_idx" ON "CalendarConnection"("family_id");
 
