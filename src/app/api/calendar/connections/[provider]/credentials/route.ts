@@ -118,15 +118,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
         basicAuthorization({ appleId, password }),
       );
     } catch (err) {
-      if (err instanceof ProviderHttpError && err.code === "unauthorized")
+      const code = err instanceof ProviderHttpError ? err.code : "unknown";
+      if (code === "unauthorized")
         return fail(
           400,
           "icloud_rejected",
           "Apple did not accept that Apple ID and app-specific password",
         );
-      console.warn("[calendar-sync] iCloud verification failed", {
-        code: err instanceof ProviderHttpError ? err.code : "unknown",
-      });
+      console.warn("[calendar-sync] iCloud verification failed", { code });
       return fail(502, "icloud_unreachable", "Could not reach iCloud. Try again later.");
     }
 

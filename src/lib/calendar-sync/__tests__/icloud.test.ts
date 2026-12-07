@@ -169,7 +169,7 @@ describe("iCloud adapter", () => {
     const server = new FakeCalDav({ "swim.ics": SINGLE_ICS, "bday.ics": ALLDAY_ICS, "piano.ics": SERIES_ICS });
     const result = await adapterWith(server).pull(fakeAuthorization(), FAKE_CALENDAR_ID, null, WINDOW, TZ);
     expect(result.full).toBe(true);
-    expect(result.nextCursor).toBe(`"ctag-4"`);
+    expect(result.nextCursor).toBe(`20270401~"ctag-4"`);
     const swim = result.events.find((e) => e.id === `${FAKE_CALENDAR_PATH}swim.ics`)!;
     expect(swim).toMatchObject({
       title: "Swimming & lunch",
@@ -205,6 +205,41 @@ describe("iCloud adapter", () => {
     const changed = await adapter.pull(fakeAuthorization(), FAKE_CALENDAR_ID, first.nextCursor, WINDOW, TZ);
     expect(changed.full).toBe(true);
     expect(changed.events).toHaveLength(2);
+  });
+
+  it("lists again when the window moves even if the tag is unchanged", async () => {
+    const server = new FakeCalDav({ "swim.ics": SINGLE_ICS });
+    const adapter = adapterWith(server);
+    const first = await adapter.pull(fakeAuthorization(), FAKE_CALENDAR_ID, null, WINDOW, TZ);
+    const nextDay = {
+      start: new Date("2026-10-02T00:00:00Z"),
+      end: new Date("2027-04-02T00:00:00Z"),
+    };
+    const moved = await adapter.pull(fakeAuthorization(), FAKE_CALENDAR_ID, first.nextCursor, nextDay, TZ);
+    expect(moved.full).toBe(true);
+    expect(moved.events).toHaveLength(1);
+    expect(moved.nextCursor).toBe(`20270402~"ctag-2"`);
+  });
+
+  it("stops (never sweeps) when a series expansion is cut short", async () => {
+    const endless = SERIES_ICS.replace("RRULE:FREQ=WEEKLY;COUNT=4", "RRULE:FREQ=MINUTELY");
+    const server = new FakeCalDav({ "swim.ics": SINGLE_ICS, "endless.ics": endless });
+    await expect(
+      adapterWith(server).pull(fakeAuthorization(), FAKE_CALENDAR_ID, null, WINDOW, TZ),
+    ).rejects.toMatchObject({ code: "bad_response" });
+  });
+
+  it("gives an edited instance its own LAST-MODIFIED", async () => {
+    const stamped = SERIES_ICS.replace(
+      "RRULE:FREQ=WEEKLY;COUNT=4",
+      "RRULE:FREQ=WEEKLY;COUNT=4\r\nLAST-MODIFIED:20261001T120000Z",
+    ).replace("SUMMARY:Piano (moved)", "SUMMARY:Piano (moved)\r\nLAST-MODIFIED:20261020T090000Z");
+    const server = new FakeCalDav({ "piano.ics": stamped });
+    const result = await adapterWith(server).pull(fakeAuthorization(), FAKE_CALENDAR_ID, null, WINDOW, TZ);
+    const moved = result.events.find((e) => e.title === "Piano (moved)")!;
+    const plain = result.events.find((e) => e.title === "Piano")!;
+    expect(moved.updated).toEqual(new Date("2026-10-20T09:00:00Z"));
+    expect(plain.updated).toEqual(new Date("2026-10-01T12:00:00Z"));
   });
 
   it("stops (never sweeps) when one object cannot be read", async () => {

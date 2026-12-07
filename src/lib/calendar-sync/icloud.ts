@@ -276,6 +276,18 @@ function parseObject(text: string): IcalComponent {
   }
 }
 
+function masterOrNull(root: IcalComponent): IcalComponent | null {
+  return root.getAllSubcomponents("vevent").find((e: IcalComponent) => !e.hasProperty("recurrence-id")) ?? null;
+}
+
+/** LAST-MODIFIED of one VEVENT, or null. */
+function modifiedOf(event: IcalComponent | null | undefined): Date | null {
+  const value = event?.getFirstPropertyValue("last-modified") as InstanceType<typeof ICAL.Time> | null | undefined;
+  if (!value || typeof value !== "object" || typeof value.toJSDate !== "function") return null;
+  const d = value.toJSDate();
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 function masterOf(root: IcalComponent): IcalComponent {
   const master = root
     .getAllSubcomponents("vevent")
@@ -439,7 +451,11 @@ export function createICloudAdapter(deps: HttpDeps = {}): ICloudAdapter {
     const calendar = calendarUrl(calendarId);
     // Read the tag first: a change made while the listing runs is seen next time.
     const tag = await collectionTag(authorization, calendar);
-    if (cursor && tag && cursor === tag) return { events: [], nextCursor: cursor, full: false };
+    // The cursor names the window's last day too: an unchanged calendar still
+    // needs a fresh listing once the window moves, or recurring occurrences and
+    // future events entering it would wait for the engine's cursor expiry.
+    const nextCursor = tag ? `${utcStamp(window.end).slice(0, 8)}~${tag}` : null;
+    if (cursor && nextCursor && cursor === nextCursor) return { events: [], nextCursor: cursor, full: false };
     const responses = await multistatus(
       calendar.toString(),
       "REPORT",
@@ -456,22 +472,31 @@ export function createICloudAdapter(deps: HttpDeps = {}): ICloudAdapter {
       if (!text) continue;
       const path = objectUrl(calendar, r.href).pathname;
       const etag = cleanEtag(textOf(r.props.get("getetag")));
-      let occurrences;
+      let parsed;
       try {
-        occurrences = parseIcsFeed(text, {
+        parsed = parseIcsFeed(text, {
           windowStart: window.start,
           windowEnd: window.end,
           defaultTimeZone: timeZone,
-        }).occurrences;
+        });
       } catch {
-        // Never treat an unreadable object as deleted: a full listing that
-        // skipped it would remove its family events. Stop the run instead.
-        throw new ProviderHttpError("bad_response");
+        parsed = null;
       }
+      // Never treat an unreadable or cut-short object as deleted: a full
+      // listing that missed occurrences would remove their family events.
+      // Stop the run instead.
+      if (!parsed || parsed.truncated) throw new ProviderHttpError("bad_response");
       const recurring = isRecurringObject(text);
       const marker = markerOf(text);
-      const updated = lastModifiedOf(text);
-      for (const o of occurrences) {
+      const root = recurring ? parseObject(text) : null;
+      const master = root ? masterOrNull(root) : null;
+      const objectUpdated = lastModifiedOf(text);
+      for (const o of parsed.occurrences) {
+        // An edited instance carries its own LAST-MODIFIED, often newer than
+        // the master's: conflict resolution must see that one.
+        const updated = root
+          ? modifiedOf(overrideFor(root, o.occurrenceStart.getTime(), timeZone) ?? master) ?? objectUpdated
+          : objectUpdated;
         events.push({
           id: recurring ? `${path}#${o.occurrenceStart.getTime()}` : path,
           deleted: false,
@@ -487,7 +512,7 @@ export function createICloudAdapter(deps: HttpDeps = {}): ICloudAdapter {
         });
       }
     }
-    return { events, nextCursor: tag, full: true };
+    return { events, nextCursor, full: true };
   }
 
   async function getObject(authorization: string, url: URL): Promise<{ etag: string | null; text: string } | null> {

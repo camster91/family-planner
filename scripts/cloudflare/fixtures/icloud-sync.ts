@@ -154,7 +154,7 @@ export async function testICloudSync(db: D1Store) {
   check(cleared?.status === "reauth_required" && cleared.access_token_enc === null, "rejected password removed");
 
   const removed = await clearD1CalendarConnection(actor, id, db);
-  check(removed === 4, `disconnect removes imported events: ${removed}`);
+  check(removed === 5, `disconnect removes imported events: ${removed}`);
   check((await readD1CalendarConnections(actor, db))?.length === 0, "disconnect deletes the credentials row");
   return {
     sealedAtRest: true,
