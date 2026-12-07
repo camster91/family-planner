@@ -91,12 +91,42 @@
   },
   {
     "file": "src/app/privacy/page.tsx",
+    "text": "Addresses",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "Ages and birthdays",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "blood type, allergies, medicines, medical conditions, doctor and dentist names and phone numbers, insurance company and policy number, and an emergency contact.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "budget categories and limits, spending and income records, allowances, wish list items (with links and prices), and records brought in from another app.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
     "text": "Delete the household.",
     "count": 1
   },
   {
     "file": "src/app/privacy/page.tsx",
     "text": "Delete your account.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "Depending on which parts of the app your household uses, it also includes:",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "Devices:",
     "count": 1
   },
   {
@@ -126,7 +156,17 @@
   },
   {
     "file": "src/app/privacy/page.tsx",
+    "text": "Emergency cards:",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
     "text": "Every AI feature is off unless it has been set up, and you can always add things by hand instead. Children cannot use them, and neither can a shared family tablet. AI only makes suggestions: nothing is added until a person checks it and chooses to save it.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "Feedback you send from inside the app:",
     "count": 1
   },
   {
@@ -201,7 +241,27 @@
   },
   {
     "file": "src/app/privacy/page.tsx",
+    "text": "its type, the title and details you write, and the page you sent it from. It is kept until the account that sent it is deleted.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
     "text": "Meal suggestions:",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "Money:",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "of household members, and other dates you save, such as anniversaries.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "of places you save, with their map location, and pickup places and times.",
     "count": 1
   },
   {
@@ -217,6 +277,11 @@
   {
     "file": "src/app/privacy/page.tsx",
     "text": "Passwords are stored in a scrambled form that cannot be turned back into the password. You confirm your email address before you can sign in, and we limit repeated attempts to protect accounts.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "Phone numbers",
     "count": 1
   },
   {
@@ -266,6 +331,16 @@
   },
   {
     "file": "src/app/privacy/page.tsx",
+    "text": "Sick days and medicines:",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "Sitter briefs:",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
     "text": "Smart helpers (AI we provide).",
     "count": 1
   },
@@ -286,6 +361,16 @@
   },
   {
     "file": "src/app/privacy/page.tsx",
+    "text": "symptoms, how unwell someone is, temperature readings and notes, and each medicine&apos;s name, dose, schedule and when it was last given.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "the address your browser gives us for notifications, if you turn them on, and the family tablets you pair.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
     "text": "The Assistant:",
     "count": 1
   },
@@ -297,6 +382,11 @@
   {
     "file": "src/app/privacy/page.tsx",
     "text": "the photo (see below).",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "the sitter&apos;s name and phone number, bedtimes, who may pick up the children, code words and house notes.",
     "count": 1
   },
   {
@@ -342,6 +432,11 @@
   {
     "file": "src/app/privacy/page.tsx",
     "text": "While",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "you add to an emergency card or a sitter brief.",
     "count": 1
   },
   {

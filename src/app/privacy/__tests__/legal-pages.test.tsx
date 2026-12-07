@@ -57,6 +57,10 @@ describe('privacy page facts', () => {
     for (const fact of ['DeepSeek', 'Quick capture', 'The Assistant', 'Smart helpers', 'turned off for everyone for now']) {
       expect(text).toContain(fact)
     }
+    // What we keep: the sensitive categories the schema actually stores.
+    for (const fact of ['Emergency cards', 'Sick days and medicines', 'Money:', 'Addresses', 'Phone numbers', 'Ages and birthdays', 'Feedback you send']) {
+      expect(text).toContain(fact)
+    }
     // Settings links in the app point at this anchor.
     expect(document.getElementById('beta-usage-counts')).not.toBeNull()
   })
