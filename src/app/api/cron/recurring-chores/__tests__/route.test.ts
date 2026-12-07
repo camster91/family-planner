@@ -12,6 +12,7 @@ jest.mock('@/lib/storage-backend', () => ({ storageBackend: jest.fn(() => 'postg
 jest.mock('@/lib/cloudflare/database', () => ({ getD1Database: jest.fn() }))
 jest.mock('@/lib/cloudflare/recurring-chores', () => ({ expandAllD1RecurringChores: jest.fn() }))
 jest.mock('@/lib/cloudflare/legacy-analytics', () => ({ pruneAllD1LegacyAnalytics: jest.fn() }))
+jest.mock('@/lib/rate-limit-db', () => ({ cleanupRateLimits: jest.fn() }))
 jest.mock('@/lib/recurringChores', () => ({ expandAllRecurringChores: jest.fn() }))
 jest.mock('@/lib/api-error', () => ({ logRouteError: jest.fn() }))
 
@@ -24,6 +25,7 @@ import { getD1Database } from '@/lib/cloudflare/database'
 import { expandAllD1RecurringChores } from '@/lib/cloudflare/recurring-chores'
 import { pruneAllD1LegacyAnalytics } from '@/lib/cloudflare/legacy-analytics'
 import { LEGACY_ANALYTICS_RETENTION_MS } from '@/lib/legacy-analytics'
+import { cleanupRateLimits } from '@/lib/rate-limit-db'
 
 const expand = expandAllRecurringChores as jest.Mock
 const logError = logRouteError as jest.Mock
@@ -32,6 +34,7 @@ const backend = storageBackend as jest.Mock
 const d1Prune = pruneAllD1LegacyAnalytics as jest.Mock
 const d1Expand = expandAllD1RecurringChores as jest.Mock
 const d1Database = getD1Database as jest.Mock
+const cleanup = cleanupRateLimits as jest.Mock
 const SAVED = process.env.CRON_SECRET
 
 function post(secret = 'cron-secret-value'): any {
@@ -52,6 +55,8 @@ beforeEach(() => {
   d1Prune.mockReset()
   d1Expand.mockReset()
   d1Database.mockReset()
+  cleanup.mockReset()
+  cleanup.mockResolvedValue(0)
 })
 
 afterAll(() => {
@@ -72,6 +77,7 @@ describe('POST /api/cron/recurring-chores', () => {
     expect(body).toEqual({
       success: false,
       legacyAnalyticsPruned: 0,
+      rateLimitsCleared: 0,
       processed: 2,
       failed: 1,
       families: 1,
@@ -93,6 +99,26 @@ describe('POST /api/cron/recurring-chores', () => {
     expect(res.status).toBe(401)
     expect(expand).not.toHaveBeenCalled()
     expect(deleteMany).not.toHaveBeenCalled()
+    expect(cleanup).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /api/cron/recurring-chores: expired rate-limit counters', () => {
+  it('deletes expired counters (their keys hold IP and email addresses)', async () => {
+    expand.mockResolvedValue(0)
+    cleanup.mockResolvedValue(5)
+    const body = await (await post()).json()
+    expect(cleanup).toHaveBeenCalledTimes(1)
+    expect(body).toMatchObject({ success: true, rateLimitsCleared: 5 })
+  })
+
+  it('logs a cleanup failure and reports it', async () => {
+    expand.mockResolvedValue(0)
+    cleanup.mockRejectedValue(new Error('database hiccup'))
+    const res = await post()
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ success: false, rateLimitsCleared: null, legacyAnalyticsPruned: 0 })
+    expect(logError.mock.calls[0][0]).toContain('rate-limit cleanup')
   })
 })
 
