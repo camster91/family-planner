@@ -21,6 +21,8 @@ import { recordBetaMetric } from '@/lib/beta-metrics'
 import { choreAssigneeForCreateInTx } from '@/lib/chore-member-subject'
 import { lockHousehold } from '@/lib/household-lock'
 import { routineOccurrencePolicyInTx, RoutineOccurrenceUnavailableError } from '@/lib/routine-occurrence-policy'
+import { ChoreCompletionPreconditionFailed, evaluateCompletionExpectation, type CompletionExpectation } from '@/lib/chore-complete-precondition'
+export * from '@/lib/chore-complete-precondition'
 
 type Db = Pick<PrismaClient, 'chore' | '$transaction' | '$executeRaw'>
 
@@ -67,7 +69,7 @@ export async function completeChore(
   db: Db,
   requestedChore: CompletableChore,
   actor: { id: string; name: string },
-  options: { photoValue?: string | null; now?: Date; actorKind?: "person" | "device" } = {}
+  options: { photoValue?: string | null; now?: Date; actorKind?: "person" | "device"; expected?: CompletionExpectation } = {}
 ): Promise<boolean> {
   const now = options.now ?? new Date()
   const photoValue = options.photoValue ?? null
@@ -80,6 +82,12 @@ export async function completeChore(
     if (chore.assigned_to === null) return false
     const routinePolicy = await routineOccurrencePolicyInTx(tx, chore.family_id, chore.id)
     if (routinePolicy === 'inactive' || routinePolicy === 'unsupported') throw new RoutineOccurrenceUnavailableError()
+    if (options.expected) {
+      const state = await tx.chore.findFirst({ where: { id: chore.id, family_id: chore.family_id }, select: { preparation_epoch: true } })
+      const decision = evaluateCompletionExpectation({ ...chore, preparation_epoch: state?.preparation_epoch ?? -1 }, options.expected)
+      if (decision === 'already') return false
+      if (decision) throw new ChoreCompletionPreconditionFailed(decision)
+    }
     const updateResult = await tx.chore.updateMany({
       where: { id: chore.id, family_id: chore.family_id, status: { in: ['pending', 'in_progress', 'overdue'] } },
       data: {

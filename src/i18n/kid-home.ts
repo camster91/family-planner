@@ -72,6 +72,12 @@ export const kidHomeEnglish = {
   teenWaitingPoints: '{count} pts when checked',
   teenPointsToGo: '{count} pts to the next level',
   teenLevel: 'Level {level} · {points} pts',
+  savedWillSync: 'Saved, will sync',
+  savedOffline: "Saved on this device. It will sync when you're back online.",
+  syncRefusedTitle: '“{title}” was not marked done',
+  syncRefusedChanged: 'It changed while you were offline. Check it and tap again.',
+  syncRefusedGone: 'It was removed while you were offline.',
+  syncRefusedFailed: 'It could not be saved. Tap it again.',
 } as const
 
 export const kidHomeSpanish: Record<keyof typeof kidHomeEnglish, string> = {
@@ -141,6 +147,12 @@ export const kidHomeSpanish: Record<keyof typeof kidHomeEnglish, string> = {
   teenWaitingPoints: '{count} pts cuando la revisen',
   teenPointsToGo: '{count} pts para el siguiente nivel',
   teenLevel: 'Nivel {level} · {points} pts',
+  savedWillSync: 'Guardada, se sincronizará',
+  savedOffline: 'Guardada en este dispositivo. Se sincronizará cuando vuelvas a tener conexión.',
+  syncRefusedTitle: '“{title}” no se marcó como hecha',
+  syncRefusedChanged: 'Cambió mientras no tenías conexión. Revísala y tócala otra vez.',
+  syncRefusedGone: 'Se quitó mientras no tenías conexión.',
+  syncRefusedFailed: 'No se pudo guardar. Tócala otra vez.',
 }
 
 export const kidHomeMessages: Record<
@@ -163,6 +175,14 @@ export function kidMarkDoneMessage(status: number): KidHomeMessage {
   if (status === 404) return 'choreGone'
   if (status === 409) return 'choreChanged'
   return 'tryAgain'
+}
+
+/** Why a queued tick was put back (machine code from the offline queue). */
+export function kidSyncRefusedMessage(code: string | undefined): KidHomeMessage {
+  if (code === 'NOT_FOUND') return 'syncRefusedGone'
+  if (code === 'CHORE_REASSIGNED' || code === 'CHORE_CHANGED_SINCE_QUEUED' || code === 'CONFLICT' || code === 'FORBIDDEN')
+    return 'syncRefusedChanged'
+  return 'syncRefusedFailed'
 }
 
 export function useKidHomeText() {

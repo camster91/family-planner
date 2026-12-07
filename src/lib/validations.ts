@@ -80,6 +80,17 @@ export const completeChoreSchema = z.object({
   choreId: z.string().min(1),
   // An /api/upload result owned by the caller's family (D3); checked in the route.
   photoUrl: z.string().max(500).nullable().optional(),
+  // Offline replay preconditions (#162, OFFLINE_SYNC.md "chore.complete"):
+  // what the person saw when they tapped. A queued tick is refused (409) when
+  // the chore was reassigned or its completion state moved since (completed
+  // and undone, or sent back by a parent), instead of completing it again.
+  expected: z
+    .object({
+      assignedTo: z.string().min(1).max(64),
+      completionEpoch: z.number().int().min(0).max(2147483647),
+    })
+    .strict()
+    .optional(),
 })
 
 // Undo a completion (#268/#269): the chore goes back to pending.

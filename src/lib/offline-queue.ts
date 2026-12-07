@@ -74,6 +74,14 @@ export interface PersonGroceryAddPayload {
   quantity?: number
 }
 
+export interface ChoreCompletePayload {
+  choreId: string
+  /** The chore's assignee (`assigned_to`) when the person tapped. */
+  assignedTo: string
+  /** The chore's completion epoch (`preparation_epoch`) when the person tapped. */
+  completionEpoch: number
+}
+
 interface ActionSpec<P> {
   /** Operation schema version for this action. Stored operations of another version are dropped. */
   version: number
@@ -177,6 +185,29 @@ export const QUEUEABLE_ACTIONS = {
     body: (p: SetCheckedPayload) => ({ checked: p.checked, actingMemberId: p.actingMemberId }),
     target: (p: SetCheckedPayload) => `list-item:${p.itemId}`,
   } satisfies ActionSpec<SetCheckedPayload>,
+  /**
+   * Mark one's chore done (kid home, owner approval 2026-12). One-way and
+   * explicit: there is no queued undo. The body carries what the person saw,
+   * so a replay after a reassignment, an Undo or a parent's send-back is
+   * refused (409, final) instead of completing it again; a retry after a
+   * lost response replays the stored receipt (POST /api/chores/complete).
+   */
+  'chore.complete': {
+    version: 1,
+    namespace: 'person',
+    method: 'POST',
+    path: '/api/chores/complete',
+    parse(payload: unknown): ChoreCompletePayload | null {
+      if (!isRecord(payload)) return null
+      const { choreId, assignedTo, completionEpoch } = payload
+      if (typeof choreId !== 'string' || !ID_PATTERN.test(choreId)) return null
+      if (typeof assignedTo !== 'string' || !ID_PATTERN.test(assignedTo)) return null
+      if (typeof completionEpoch !== 'number' || !Number.isSafeInteger(completionEpoch) || completionEpoch < 0 || completionEpoch > 2147483647) return null
+      return { choreId, assignedTo, completionEpoch }
+    },
+    body: (p: ChoreCompletePayload) => ({ choreId: p.choreId, expected: { assignedTo: p.assignedTo, completionEpoch: p.completionEpoch } }),
+    target: (p: ChoreCompletePayload) => `chore:${p.choreId}`,
+  } satisfies ActionSpec<ChoreCompletePayload>,
 } as const
 
 export type QueueableAction = keyof typeof QUEUEABLE_ACTIONS
@@ -218,6 +249,10 @@ export type AddGroceryOperation = Extract<QueuedOperation, { action: 'device.lis
 export type PersonGroceryAddOperation = Extract<QueuedOperation, { action: 'list-item.grocery-add' }>
 export function isCheckedOperation(op: QueuedOperation): op is CheckedQueuedOperation {
   return op.action === 'list-item.set-checked' || op.action === 'device.list-item.set-checked'
+}
+export type ChoreCompleteOperation = Extract<QueuedOperation, { action: 'chore.complete' }>
+export function isChoreCompleteOperation(op: QueuedOperation): op is ChoreCompleteOperation {
+  return op.action === 'chore.complete'
 }
 
 export type QueueErrorCode = 'NOT_QUEUEABLE' | 'INVALID_PAYLOAD' | 'QUEUE_FULL' | 'COMPATIBLE_CLIENT_REQUIRED' | 'STORAGE_UNAVAILABLE'

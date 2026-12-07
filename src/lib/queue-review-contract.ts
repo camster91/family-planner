@@ -76,6 +76,9 @@ export const queueReviewResponse = z
   .strict();
 export type QueueReviewTarget = z.infer<typeof queueReviewTarget>;
 export function reviewEntry(op: QueuedOperation): QueueReviewEntry {
+  // Chore completions never enter the list review (recovered-queue-changes).
+  if (op.action === "chore.complete")
+    throw new Error("Chore completions are not reviewed here");
   const target =
     "itemId" in op.payload
       ? { itemId: op.payload.itemId, checked: op.payload.checked }

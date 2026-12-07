@@ -35,7 +35,12 @@ function unsafeCreate(op: QueuedOperation) {
   );
 }
 function needsReview(op: QueuedOperation) {
-  return op.state === "failed" || op.state === "conflict";
+  // List ticks and adds only. A queued chore completion is always safe to
+  // replay (receipt + server preconditions); the kid home settles its own.
+  return (
+    op.action !== "chore.complete" &&
+    (op.state === "failed" || op.state === "conflict")
+  );
 }
 /** Names come only from current scoped canonical reads; old content is hidden until validated. */
 export function RecoveredQueueChanges({

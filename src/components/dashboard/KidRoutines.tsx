@@ -29,6 +29,8 @@ export interface KidRoutinesProps {
   routines: RoutineGroup<RoutineStep>[];
   /** Chores ticked on this page and not yet undone. */
   tickedIds: ReadonlySet<string>;
+  /** Ticked offline and waiting to sync (#162): "Saved, will sync". */
+  savedIds?: ReadonlySet<string>;
   onComplete: (choreId: string) => void;
 }
 
@@ -50,6 +52,7 @@ function baseDone(status: string) {
 export default function KidRoutines({
   routines,
   tickedIds,
+  savedIds,
   onComplete,
   preparationContext = {},
 }: KidRoutinesProps) {
@@ -119,6 +122,10 @@ export default function KidRoutines({
                 const base = stateOf(step);
                 const state: StepState = step.id === nextId ? "next" : base;
                 const done = state === "waiting" || state === "checked";
+                const saved =
+                  state === "waiting" &&
+                  !baseDone(step.status) &&
+                  !!savedIds?.has(step.id);
                 const rejection = !done ? step.verified_notes?.trim() : null;
                 // The spoken name keeps the card's visible words in their
                 // visible order ("Next", title, retry note, done state) and
@@ -130,7 +137,9 @@ export default function KidRoutines({
                   rejection
                     ? `${kidHomeText("haveAnotherGo")}: ${rejection}`
                     : null,
-                  state === "waiting"
+                  saved
+                    ? kidHomeText("savedWillSync")
+                    : state === "waiting"
                     ? kidHomeText("doneWaiting")
                     : state === "checked"
                       ? kidHomeText("doneChecked")
@@ -153,6 +162,7 @@ export default function KidRoutines({
                       aria-current={state === "next" ? "step" : undefined}
                       data-testid="routine-step"
                       data-state={state}
+                      data-sync-state={saved ? "pending" : undefined}
                       className={cn(
                         "relative flex w-full flex-1 min-h-[168px] flex-col items-center justify-start gap-2 rounded-[var(--radius-lg,16px)] border-2 px-2 pb-3 pt-4 text-center transition-colors duration-200 motion-reduce:transition-none",
                         "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]",
@@ -230,7 +240,9 @@ export default function KidRoutines({
                         >
                           <span className="block">{kidHomeText("done")}</span>{" "}
                           <span className="block mt-1 text-[12px] font-medium text-label-secondary">
-                            {state === "waiting"
+                            {saved
+                              ? kidHomeText("savedWillSync")
+                              : state === "waiting"
                               ? kidHomeText("waitingForParent")
                               : kidHomeText("checkedByParent")}
                           </span>

@@ -2,6 +2,7 @@ import { transitionD1AccountChore,type D1ChoreStateActor } from '../../../src/li
 import { RoutineOccurrenceUnavailableError } from '../../../src/lib/routine-occurrence-policy'
 import { HouseholdMemberIdentityConflict } from '../../../src/lib/household-member-lifecycle'
 import type { D1Store } from '../../../src/lib/cloudflare/database'
+import { D1PersonReceiptError } from '../../../src/lib/cloudflare/person-effect'
 function check(value:unknown,label:string):asserts value{if(!value)throw new Error(label)}
 export async function testChoreState(db:D1Store){
  const now=new Date('2026-10-28T16:00:00Z'),day=Date.parse('2026-10-28T00:00:00Z')
@@ -69,6 +70,35 @@ export async function testChoreState(db:D1Store){
  await seed('state-foreign-task');await db.prepare(`UPDATE "Chore" SET family_id='state-b',assigned_to='state-other',created_by='state-other' WHERE id='state-foreign-task'`).run()
  check((await transitionD1AccountChore(teen,{kind:'complete',choreId:'state-foreign-task'},options)).status===403,'foreign chore refused')
  let rewind=false;try{await db.prepare(`UPDATE "Chore" SET preparation_epoch=0 WHERE id='state-once'`).run()}catch{rewind=true}check(rewind,'completion epoch cannot rewind')
+ // Offline replay (#162): Idempotency-Key receipts and queued preconditions.
+ const epochOf=async(id:string)=>(await row(id))!.preparation_epoch
+ const receipts=async()=>(await db.prepare(`SELECT count(*) AS n FROM IdempotencyRecord WHERE scope='user:state-teen' AND action='chore.complete'`).first<{n:number}>())!.n
+ const queued=(choreId:string,completionEpoch:number,key:string,assignedTo='state-teen')=>{const expected={assignedTo,completionEpoch};return transitionD1AccountChore(teen,{kind:'complete',choreId,expected,key,input:{choreId,expected}},options)}
+ await seed('state-queued')
+ const qEpoch=await epochOf('state-queued')
+ const keyed=await Promise.all(Array.from({length:8},()=>queued('state-queued',qEpoch,'queued-key-0000000001').catch(cause=>cause)))
+ const settledKeyed=keyed.filter(r=>!(r instanceof D1PersonReceiptError))
+ check(settledKeyed.length>0&&settledKeyed.every(r=>r.status===200)&&await activity('state-queued')===1&&await receipts()===1,'eight keyed retries yield one completion, one activity and one receipt')
+ const replay=await queued('state-queued',qEpoch,'queued-key-0000000001')
+ check(replay.status===200&&replay.replayed===true&&!replay.completed&&(replay.body as {choreId?:string}).choreId==='state-queued'&&await activity('state-queued')===1,'same key replays the first answer after the state moved on')
+ let reused=false;try{await queued('state-queued',qEpoch+5,'queued-key-0000000001')}catch(cause){reused=cause instanceof D1PersonReceiptError&&cause.code==='IDEMPOTENCY_KEY_REUSED'}
+ check(reused,'a key reused for a different request is refused')
+ await seed('state-queued-undo')
+ const undoEpoch=await epochOf('state-queued-undo')
+ await transitionD1AccountChore(teen,{kind:'complete',choreId:'state-queued-undo'},options)
+ await transitionD1AccountChore(parent,{kind:'undo',choreId:'state-queued-undo'},options)
+ const afterUndo=await queued('state-queued-undo',undoEpoch,'queued-key-0000000002')
+ check(afterUndo.status===409&&(afterUndo.body as {error:{code:string}}).error.code==='CHORE_CHANGED_SINCE_QUEUED'&&(await row('state-queued-undo'))?.status==='pending'&&await activity('state-queued-undo')===1&&await receipts()===1,'a tick queued before an Undo or send-back is refused without effect or receipt')
+ await seed('state-queued-moved')
+ await db.prepare(`UPDATE "Chore" SET assigned_to='state-sibling' WHERE id='state-queued-moved'`).run()
+ const moved=await queued('state-queued-moved',await epochOf('state-queued-moved'),'queued-key-0000000003')
+ check(moved.status===409&&(moved.body as {error:{code:string}}).error.code==='CHORE_REASSIGNED'&&(await row('state-queued-moved'))?.status==='pending','a tick queued before a reassignment is refused')
+ check((await queued('state-queued-gone',0,'queued-key-0000000004')).status===404&&await receipts()===1,'a tick queued before a deletion is a final 404')
+ await seed('state-queued-other')
+ const otherEpoch=await epochOf('state-queued-other')
+ await transitionD1AccountChore(parent,{kind:'complete',choreId:'state-queued-other'},options)
+ const satisfied=await queued('state-queued-other',otherEpoch,'queued-key-0000000005')
+ check(satisfied.status===200&&(satisfied.body as {alreadyCompleted?:boolean}).alreadyCompleted===true&&await activity('state-queued-other')===1&&await receipts()===2,'done by someone else meanwhile: satisfied and stored, not redone')
  const xp=await db.prepare(`SELECT xp FROM "User" WHERE id='state-teen'`).first<{xp:number}>();check(xp?.xp===0,'completion and Undo never award XP')
- return{completeRace:8,undoRace:8,oneActivity:true,completionEpoch:true,anyMemberCompletion:true,assigneeOnlyUndo:true,legacySuccessor:true,seriesAtomicTopUp:true,atomicRollback:true,photoOwnership:true,authorityAndUploadRaces:true,verifiedUndoConflict:true,canonicalAssigneeRefusal:true,profileProtocol:true,foreignRefusal:true,noXp:true,pausedRoutineRefusal:true}
+ return{completeRace:8,undoRace:8,oneActivity:true,completionEpoch:true,anyMemberCompletion:true,assigneeOnlyUndo:true,legacySuccessor:true,seriesAtomicTopUp:true,atomicRollback:true,photoOwnership:true,authorityAndUploadRaces:true,verifiedUndoConflict:true,canonicalAssigneeRefusal:true,profileProtocol:true,foreignRefusal:true,noXp:true,pausedRoutineRefusal:true,keyedReplay:true,keyReuseRefusal:true,staleQueueRefusal:true,reassignRefusal:true,deletedRefusal:true,satisfiedByOther:true}
 }

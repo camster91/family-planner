@@ -47,7 +47,9 @@ test("public manifest contains protocol metadata only, no dormant profile suppor
 test("restores existing version-one queued intents and preserves their keys and minimal payloads", async () => {
   const current = await manifest();
   for (const [action, spec] of Object.entries(QUEUEABLE_ACTIONS)) {
-    const payload = action.endsWith("set-checked")
+    const payload = action === "chore.complete"
+      ? { choreId: "fx_chore", assignedTo: "fx_user_a_child", completionEpoch: 2 }
+      : action.endsWith("set-checked")
       ? {
           itemId: "fx_item",
           checked: true,
