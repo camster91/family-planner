@@ -67,10 +67,20 @@ it("gates disabled domains and parent destinations", () => {
   ).toBe(false);
   expect(assistantDestination("recipes")).toBe("/dashboard/meals/explore");
 });
+it("does not offer the Assistant feature itself as a destination", () => {
+  expect(
+    assistantReplySchema.safeParse({
+      reply: "Open it",
+      action: { kind: "open", destination: "assistant" },
+    }).success,
+  ).toBe(false);
+});
 it("maps every canonical feature to a fixed safe destination and gates it", () => {
   const allOn = allFeaturesOn();
 
-  for (const feature of FEATURES) {
+  // The Assistant feature has no page of its own (it is the chat itself), so
+  // it is not an "open" destination.
+  for (const feature of FEATURES.filter((f) => f.key !== "assistant")) {
     const action = {
       kind: "open",
       destination: feature.key as AssistantDestination,
@@ -103,7 +113,7 @@ it("maps every canonical feature to a fixed safe destination and gates it", () =
     "sick-days",
     "pickups",
   ]);
-  for (const feature of FEATURES) {
+  for (const feature of FEATURES.filter((f) => f.key !== "assistant")) {
     const action = {
       kind: "open",
       destination: feature.key as AssistantDestination,
