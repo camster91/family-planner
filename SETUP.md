@@ -1,6 +1,6 @@
 # Family Planner - Local Setup
 
-This guide covers a local development checkout. Production deployment is documented in [DEPLOYMENT.md](DEPLOYMENT.md). Exact versions and scripts are defined in `package.json`; if this guide disagrees with executable source, the source wins.
+This guide covers a local development checkout. Production runs on Cloudflare Workers; see [docs/architecture/CLOUDFLARE_RUNTIME.md](docs/architecture/CLOUDFLARE_RUNTIME.md). Exact versions and scripts are defined in `package.json`; if this guide disagrees with executable source, the source wins.
 
 ## Prerequisites
 
@@ -21,24 +21,22 @@ npm ci         # installs exactly what package-lock.json records (same as CI)
 
 ## 2. Start PostgreSQL
 
-`docker-compose.yml` reads `.env`. It refuses to start unless `POSTGRES_PASSWORD`, `DATABASE_URL` and `JWT_SECRET` are set.
+`docker-compose.yml` runs only the development database and reads `POSTGRES_PASSWORD` from `.env`.
 
 ```bash
 cp .env.example .env
 # Edit .env:
 #   POSTGRES_PASSWORD=<openssl rand -hex 16>
-#   DATABASE_URL=postgresql://family_planner:<POSTGRES_PASSWORD>@postgres:5432/family_planner
-#   JWT_SECRET=<openssl rand -hex 32>
 docker compose up -d postgres
 ```
 
-The database is published on `127.0.0.1:5432` only. The `DATABASE_URL` in `.env` uses the `postgres` service host, which is what the `app` container needs.
+The database is published on `127.0.0.1:5432` only.
 
 If you have an old `postgres_data` volume from the previous `postgres:16` image, PostgreSQL 17 cannot open it; dump/restore it or remove the throwaway volume first (see the note in `docker-compose.yml`).
 
 ## 3. Point the host-side app at the database
 
-When you run Next.js on your machine (not in the `app` container), it must reach the database via `localhost`. Next.js loads `.env.local` over `.env`:
+Next.js on your machine reaches the database via `localhost`. Next.js loads `.env.local` over `.env`:
 
 ```env
 # .env.local
@@ -51,7 +49,7 @@ A database name containing `dev` keeps it clearly separate and is accepted by th
 
 ## 4. Create the schema
 
-The schema is applied by `scripts/migrate.js`, the same idempotent script the production container runs at start (via `docker-entrypoint.sh`). It creates the database if missing, creates/alters tables, then applies every `database/migration-*.sql` file in order.
+The schema is applied by `scripts/migrate.js`, an idempotent script that CI also runs. It creates the database if missing, creates/alters tables, then applies every `database/migration-*.sql` file in order.
 
 `scripts/migrate.js`, the Prisma CLI and the fixture commands do **not** read `.env` files, so export `DATABASE_URL` in your shell:
 

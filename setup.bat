@@ -33,7 +33,7 @@ if not exist .env.local (
     echo ✅ Created .env.local
     echo.
     echo ⚠️  Edit .env.local: set DATABASE_URL ^(use host localhost when running npm run dev^) and JWT_SECRET.
-    echo    Local PostgreSQL via docker-compose.yml also needs .env; see SETUP.md, Step 2.
+    echo    The local development PostgreSQL ^(docker-compose.yml^) also needs .env; see SETUP.md, Step 2.
     echo.
 ) else (
     echo ✅ Environment file exists
