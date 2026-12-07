@@ -2,6 +2,7 @@
 
 - `COMPETITIVE_SUCCESS_CRITERIA.md`
 - `PLAY_STORE_READINESS.md`
+- `PLAY_STORE_LISTING.md` (store text EN/ES, screenshots, content rating, Data Safety draft, target audience)
 - `DATA_INVENTORY.md`
 - `CHORES.md` (parent check, picture routines #272)
 - `AGENT_HANDOFF.md`
