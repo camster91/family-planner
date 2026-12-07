@@ -44,3 +44,30 @@ export async function pruneD1LegacyAnalytics(
     return 0;
   }
 }
+
+/**
+ * Cron-only: delete every household's legacy analytics rows older than the
+ * retention window. Machine-authenticated by the caller (`CRON_SECRET`), so
+ * there is no member generation to check. Throws so the cron can count it.
+ */
+export async function pruneAllD1LegacyAnalytics(
+  database: Pick<D1Store, "prepare">,
+  now = new Date(),
+): Promise<number> {
+  const exclusions = DOMAIN_EVENT_TYPES.map((_, index) => `?${index + 3}`).join(
+    ",",
+  );
+  const result = await database
+    .prepare(
+      `DELETE FROM "Activity" WHERE created_at<?1
+        AND substr(type,1,${LEGACY_ANALYTICS_TYPE_PREFIX.length})=?2
+        AND type NOT IN (${exclusions})`,
+    )
+    .bind(
+      now.getTime() - LEGACY_ANALYTICS_RETENTION_MS,
+      LEGACY_ANALYTICS_TYPE_PREFIX,
+      ...DOMAIN_EVENT_TYPES,
+    )
+    .run();
+  return result.meta?.changes ?? 0;
+}
