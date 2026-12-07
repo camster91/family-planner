@@ -99,6 +99,21 @@ const sections: LegalSection[] = [
     ),
   },
   {
+    id: 'barcode-lookup',
+    title: 'Barcode lookup (optional)',
+    body: (
+      <p>
+        Looking up food by barcode is turned off for now. If we turn it on, when someone in your household scans a
+        product&apos;s barcode, our server sends only that barcode number to Open Food Facts (openfoodfacts.org), a
+        free public food database, to get the product&apos;s name, brand and package size. No names, accounts or other
+        household information are sent, and barcodes that stores print themselves (for example on weighed items) are
+        never looked up. If the product has a picture, your device loads it straight from Open Food Facts, so they
+        can see your device&apos;s internet address, as with any website. The product details you keep are saved with
+        your household&apos;s food inventory.
+      </p>
+    ),
+  },
+  {
     id: 'ai-features',
     title: 'AI features (optional)',
     body: (
@@ -350,7 +365,7 @@ export default function PrivacyPage() {
         </>,
         <>
           Some optional features share limited information with other services (Anthropic or an AI provider a
-          parent connects, Open-Meteo, Google, Microsoft or Apple). Each one is off unless it has been turned on.
+          parent connects, Open-Meteo, Open Food Facts, Google, Microsoft or Apple). Each one is off unless it has been turned on.
         </>,
         <>Emails go through Mailgun, and we never send marketing email.</>,
         <>You can download your data or delete your account at any time in Settings, Privacy &amp; data.</>,
