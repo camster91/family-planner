@@ -28,6 +28,19 @@ export const SWITCHABLE_FEATURE_KEYS: readonly FeatureKey[] = FEATURES.filter(
 
 const ESSENTIALS: readonly FeatureKey[] = ['meals']
 
+/**
+ * Simple mode (2026-12) is the `essentials` setup: Today, Calendar, Chores,
+ * Lists and Meals, plus the always-on Family page and Emergency card. It is
+ * not stored separately: a household is in simple mode exactly while no
+ * other switchable feature is effectively on. New households start there
+ * (`defaultFeatures()` matches it); an existing household only enters it when
+ * a parent chooses it, and leaves it as soon as a parent turns any section on.
+ */
+export const SIMPLE_MODE_PRESET: FeaturePresetKey = 'essentials'
+
+/** The switchable features simple mode keeps on (core features are always on). */
+export const SIMPLE_MODE_FEATURES: readonly FeatureKey[] = ESSENTIALS
+
 const PRESET_ON: Record<FeaturePresetKey, readonly FeatureKey[]> = {
   // Calendar, chores, lists and the family page are core; meals is the one
   // switchable piece of a calm start.
@@ -111,6 +124,19 @@ export function matchingPreset(
   return null
 }
 
+/** Whether the household's effective features are exactly simple mode. */
+export function isSimpleMode(current: FamilyFeatures): boolean {
+  return matchingPreset(current) === SIMPLE_MODE_PRESET
+}
+
+/** Switchable features that are effectively on beyond simple mode, in catalog order. */
+export function extraFeaturesOn(current: FamilyFeatures): FeatureKey[] {
+  const simple = new Set<FeatureKey>(SIMPLE_MODE_FEATURES)
+  return SWITCHABLE_FEATURE_KEYS.filter(
+    (key) => !simple.has(key) && isFeatureEnabled(current, key),
+  )
+}
+
 /** Plain groups for the Features page list. Every feature is in exactly one. */
 export type FeaturePageGroup = 'home' | 'school' | 'kids' | 'core'
 
@@ -123,6 +149,7 @@ export const FEATURE_PAGE_GROUPS: ReadonlyArray<{
     features: [
       'meals',
       'inventory',
+      'assistant',
       'notes',
       'anniversaries',
       'projects',

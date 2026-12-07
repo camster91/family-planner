@@ -22,6 +22,19 @@ const mockRefresh = jest.fn();
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: mockRefresh }),
 }));
+// Existing households keep the Assistant (photo import); simple mode turns it off.
+let mockAssistantOn = true;
+jest.mock("@/components/providers/features-provider", () => ({
+  useFeatures: () => ({
+    features: {
+      ...jest.requireActual("@/lib/features").defaultFeatures(),
+      assistant: mockAssistantOn,
+    },
+  }),
+}));
+beforeEach(() => {
+  mockAssistantOn = true;
+});
 jest.mock("@/components/capture/CaptureSheet", () => ({
   CaptureSheet: ({ onSaved }: { onSaved: () => void }) => (
     <button onClick={onSaved}>capture save</button>
@@ -62,4 +75,12 @@ it("refreshes the canonical calendar after quick capture saves", () => {
   expect(actions.contains(capture)).toBe(true);
   fireEvent.click(capture);
   expect(mockRefresh).toHaveBeenCalled();
+});
+it("simple mode: hides photo import while the Assistant feature is off", () => {
+  mockAssistantOn = false;
+  render(
+    <CalendarPageClient events={[]} currentMonth={1} currentYear={2026} />,
+  );
+  expect(screen.queryByRole("button", { name: "capture save" })).toBeNull();
+  expect(screen.getByTestId("planner")).toBeTruthy();
 });

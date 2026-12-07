@@ -136,6 +136,11 @@ export const featureDisplaySpanish: FeatureDisplayCopyMap = {
     description:
       "Controla lo que hay en el frigorífico, congelador y despensa, y qué conviene usar pronto.",
   },
+  assistant: {
+    title: "Asistente",
+    description:
+      "Haz preguntas en un chat o añade cosas desde una foto. Usa tu conexión de IA.",
+  },
 };
 
 export const featureDisplayMessages: Record<Locale, FeatureDisplayCopyMap> = {
@@ -147,14 +152,15 @@ const featureOffMessages: Record<Locale, Omit<FeatureOffDisplayCopy, "title">> =
   en: {
     description:
       "{title} is turned off for your family. You can turn it on in Features settings.",
-    askParent: "{title} is turned off for your family. Ask a parent to turn it on.",
+    askParent:
+      "{title} is turned off for your family. A parent can turn it on in Family settings.",
     openFeatures: "Open Features",
   },
   es: {
     description:
       "La función «{title}» está desactivada para tu familia. Puedes activarla en la configuración de funciones.",
     askParent:
-      "La función «{title}» está desactivada para tu familia. Pide a un padre que la active.",
+      "La función «{title}» está desactivada para tu familia. Un padre o una madre puede activarla en los ajustes de la familia.",
     openFeatures: "Abrir funciones",
   },
 };

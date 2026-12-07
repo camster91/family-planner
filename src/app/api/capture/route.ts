@@ -17,6 +17,7 @@ import {
   resolveCaptureConfig,
 } from "@/lib/capture";
 import { prisma } from "@/lib/prisma";
+import { isFeatureEnabled, normalizeFeatures } from "@/lib/features";
 import { RequestBodyTooLargeError, readBoundedJson } from "@/lib/bounded-body";
 import { checkRateLimit } from "@/lib/rate-limit-db";
 import { CAPTURE_CHILD_MESSAGE, canUseCapture } from "@/lib/role-capabilities";
@@ -95,6 +96,7 @@ async function handlePOST(
             db.family.findUnique({
               where: { id: auth.user.family_id },
               select: {
+                features: true,
                 capture_ai_key_enc: true,
                 capture_ai_base_url: true,
                 capture_ai_model: true,
@@ -104,11 +106,15 @@ async function handlePOST(
         : await prisma!.family.findUnique({
             where: { id: auth.user.family_id },
             select: {
+              features: true,
               capture_ai_key_enc: true,
               capture_ai_base_url: true,
               capture_ai_model: true,
             },
           });
+    // Photo import is part of the Assistant feature (simple mode keeps it off
+    // until a parent turns it on), so a direct call cannot bypass the hidden UI.
+    if (assistantOff(family)) return captureFeatureOff();
     const config = resolveCaptureConfig(family);
     if (!config) {
       return NextResponse.json(
@@ -287,6 +293,22 @@ async function handlePOST(
   }
 }
 
+/** The Assistant feature is off for this household (photo import is part of it). */
+function assistantOff(family: { features?: unknown } | null): boolean {
+  return Boolean(family) && !isFeatureEnabled(normalizeFeatures(family!.features), "assistant");
+}
+
+function captureFeatureOff() {
+  return NextResponse.json(
+    {
+      error:
+        "Photo import is turned off for your family. A parent can turn on the Assistant in Family settings.",
+      code: "CAPTURE_FEATURE_OFF",
+    },
+    { status: 403 },
+  );
+}
+
 // GET /api/capture — is capture available for this family?
 export async function GET(request: NextRequest) {
   const [auth, error] = await authenticateWithFamily(request);
@@ -301,6 +323,7 @@ export async function GET(request: NextRequest) {
           db.family.findUnique({
             where: { id: auth.user.family_id },
             select: {
+              features: true,
               capture_ai_key_enc: true,
               capture_ai_base_url: true,
               capture_ai_model: true,
@@ -310,11 +333,17 @@ export async function GET(request: NextRequest) {
       : await prisma!.family.findUnique({
           where: { id: auth.user.family_id },
           select: {
+            features: true,
             capture_ai_key_enc: true,
             capture_ai_base_url: true,
             capture_ai_model: true,
           },
         });
+  if (assistantOff(family)) {
+    const refusal = captureFeatureOff();
+    refusal.headers.set("Cache-Control", "private, no-store");
+    return refusal;
+  }
   if (storageBackend() === "d1") {
     const [fresh, refusal] = await authenticateWithFamily(request);
     if (refusal) {

@@ -81,6 +81,10 @@ export default function AssistantHost({
     setQuickAddOpen(true);
   }, []);
   const canChat = role === "parent" || role === "teen";
+  // The "Ask" chat and photo import are the Assistant feature (simple mode
+  // keeps it off until a parent turns it on). Quick add itself always stays.
+  const assistantOn = isFeatureEnabled(features, "assistant");
+  const canAsk = canChat && assistantOn;
   const hidden =
     params.get("mode") === "fridge" || pathname.startsWith("/device");
   const [launcherSuppressed, setLauncherSuppressed] = React.useState(false);
@@ -140,6 +144,11 @@ export default function AssistantHost({
     };
   }, []);
 
+  // A parent switching the Assistant off closes an open chat; reports stay.
+  React.useEffect(() => {
+    if (!assistantOn) setTab((current) => (current === "chat" ? null : current));
+  }, [assistantOn]);
+
   React.useEffect(() => {
     if (hidden) {
       setTab(null);
@@ -167,7 +176,7 @@ export default function AssistantHost({
       if (!panelBusy && canChat) openQuickAddDialog();
     };
     const openAssistant = () => {
-      if (canChat) open("chat");
+      if (canAsk) open("chat");
     };
     // Report / Suggest has no floating pill any more: Help and the user
     // menu open it with this event (every role may send a report).
@@ -180,7 +189,7 @@ export default function AssistantHost({
       window.removeEventListener("herewoven:assistant-open", openAssistant);
       window.removeEventListener(REPORT_OPEN_EVENT, openReport);
     };
-  }, [canChat, hidden, open, openQuickAddDialog, panelBusy]);
+  }, [canAsk, canChat, hidden, open, openQuickAddDialog, panelBusy]);
 
   if (hidden) return null;
   const shellLinks = {
@@ -225,11 +234,11 @@ export default function AssistantHost({
           role={role}
           links={shellLinks}
           captureHref={
-            canChat && shellLinks.calendar
+            canAsk && shellLinks.calendar
               ? "/dashboard/calendar?capture=1"
               : null
           }
-          onAsk={canChat ? () => open("chat") : undefined}
+          onAsk={canAsk ? () => open("chat") : undefined}
         />
       )}
       {panelLoaded && (
@@ -244,6 +253,7 @@ export default function AssistantHost({
           todayContextEnabled={todayContextEnabled}
           confirmationEnabled={confirmationEnabled}
           profileAssignmentEnabled={profileAssignmentEnabled}
+          assistantEnabled={assistantOn}
         />
       )}
     </>

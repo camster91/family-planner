@@ -29,7 +29,7 @@ describe('FeatureOffState', () => {
   it('tells a child to ask a parent, with no button', () => {
     render(<FeatureOffState featureKey="budget" canManage={false} />)
     expect(screen.queryByRole('link', { name: /Open Features/ })).toBeNull()
-    expect(screen.getByText(/Ask a parent to turn it on/)).toBeTruthy()
+    expect(screen.getByText(/A parent can turn it on in Family settings/)).toBeTruthy()
   })
 
   it('uses the effective provider locale for a direct server-page caller', () => {

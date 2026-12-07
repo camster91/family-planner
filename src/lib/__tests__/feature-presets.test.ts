@@ -2,12 +2,17 @@ import {
   FEATURES,
   defaultFeatures,
   effectiveFeatures,
+  normalizeFeatures,
   type FamilyFeatures,
 } from '@/lib/features'
 import {
   FEATURE_PAGE_GROUPS,
   FEATURE_PRESET_ORDER,
+  SIMPLE_MODE_FEATURES,
+  SIMPLE_MODE_PRESET,
   SWITCHABLE_FEATURE_KEYS,
+  extraFeaturesOn,
+  isSimpleMode,
   matchingPreset,
   planPreset,
   presetFlags,
@@ -91,5 +96,38 @@ describe('feature presets', () => {
     expect([...core.features].sort()).toEqual(
       FEATURES.filter((f) => f.group === 'core').map((f) => f.key).sort(),
     )
+  })
+})
+
+describe('simple mode', () => {
+  it('a brand-new household starts in simple mode: only Today, Calendar, Chores, Lists and Meals', () => {
+    const fresh = defaultFeatures()
+    expect(isSimpleMode(fresh)).toBe(true)
+    expect(extraFeaturesOn(fresh)).toEqual([])
+    expect(SIMPLE_MODE_FEATURES).toEqual(['meals'])
+    // Every optional section is off, the assistant included.
+    for (const key of SWITCHABLE_FEATURE_KEYS)
+      expect(fresh[key]).toBe(key === 'meals')
+    expect(fresh.assistant).toBe(false)
+  })
+
+  it('an existing household keeps what it had (no stored change, not simple)', () => {
+    // A blob stored before the assistant flag existed reads as on.
+    const existing = normalizeFeatures({ gamification: true })
+    expect(existing.assistant).toBe(true)
+    expect(isSimpleMode(existing)).toBe(false)
+    expect(extraFeaturesOn(existing)).toEqual(
+      expect.arrayContaining(['assistant', 'notes', 'budget', 'messages']),
+    )
+  })
+
+  it('turning any section on leaves simple mode; the plan back hides only extras', () => {
+    const withBudget = { ...defaultFeatures(), budget: true }
+    expect(isSimpleMode(withBudget)).toBe(false)
+    expect(extraFeaturesOn(withBudget)).toEqual(['budget'])
+    const plan = planPreset(withBudget, SIMPLE_MODE_PRESET)
+    expect(plan.changes).toEqual({ budget: false })
+    expect(plan.undo).toEqual({ budget: true })
+    expect(plan.turnOff).toEqual(['budget'])
   })
 })
