@@ -151,6 +151,11 @@ export type AssistantPanelProps = {
   todayContextEnabled?: boolean;
   confirmationEnabled?: boolean;
   profileAssignmentEnabled?: boolean;
+  /**
+   * The household's effective Assistant feature (simple mode keeps it off).
+   * Off hides the chat tab; Report / Suggest stays for every role.
+   */
+  assistantEnabled?: boolean;
 };
 
 type AssistantError =
@@ -273,6 +278,7 @@ export default function AssistantPanel({
   todayContextEnabled = false,
   confirmationEnabled = false,
   profileAssignmentEnabled = false,
+  assistantEnabled = true,
 }: AssistantPanelProps) {
   const router = useRouter(),
     { features } = useFeatures();
@@ -327,7 +333,7 @@ export default function AssistantPanel({
     lastPerformanceNow = React.useRef<number | null>(null),
     visibilitySuspended = React.useRef(false),
     reportsLoadGeneration = React.useRef(0);
-  const canChat = role === "parent" || role === "teen";
+  const canChat = (role === "parent" || role === "teen") && assistantEnabled;
   const monotonicNow = () => {
     const now = performance.now();
     if (!Number.isFinite(now)) return null;

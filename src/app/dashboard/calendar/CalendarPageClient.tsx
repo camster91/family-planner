@@ -13,6 +13,8 @@ import {
 import { Sparkles, Undo2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { CaptureSheet } from "@/components/capture/CaptureSheet";
+import { useFeatures } from "@/components/providers/features-provider";
+import { isFeatureEnabled } from "@/lib/feature-flags";
 import type { ImportCommitResult } from "@/lib/event-import-contract";
 import { IMPORT_UNDO_WINDOW_MS } from "@/lib/event-import-contract";
 import { CalendarPlanner } from "./CalendarPlanner";
@@ -69,6 +71,10 @@ export default function CalendarPageClient({
     params?: Record<string, string | number>,
   ) => t(key, params, calendarPageMessages);
   const router = useRouter();
+  // Photo import is part of the Assistant feature (simple mode keeps it off);
+  // /api/capture refuses it too.
+  const { features } = useFeatures();
+  const photoImportOn = isFeatureEnabled(features, "assistant");
   const readScope = useCalendarReadScope(initialOwner);
   const [importOpen, setImportOpen] = React.useState(false);
   const [refreshKey, setRefreshKey] = React.useState(0);
@@ -104,7 +110,11 @@ export default function CalendarPageClient({
         calendarSyncAvailable={calendarSyncAvailable}
         people={people}
         refreshKey={`${refreshKey}:${JSON.stringify(events)}`}
-        headerAction={<CaptureSheet onSaved={refresh} requested={captureRequested} canCreateManually={canCreateEvents} />}
+        headerAction={
+          photoImportOn ? (
+            <CaptureSheet onSaved={refresh} requested={captureRequested} canCreateManually={canCreateEvents} />
+          ) : undefined
+        }
       />
       {importEnabled && (
         <div className="px-4 mb-5">

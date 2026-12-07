@@ -454,6 +454,16 @@ it("keeps a chat draft when the assistant is closed and reopened", async () => {
     "Add library pickup tomorrow",
   );
 });
+it("simple mode: Report / Suggest stays but the Assistant chat tab is hidden while the feature is off", async () => {
+  mockAssistantOn = false;
+  render(<AssistantHost role="parent" />);
+  await openReport();
+  expect(await screen.findByLabelText("Title", { exact: true })).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Report / Suggest", pressed: true }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Assistant" })).toBeNull();
+});
 it("keeps exact report labels and unsent values after reopening", async () => {
   const user = userEvent.setup();
   render(<AssistantHost role="parent" />);

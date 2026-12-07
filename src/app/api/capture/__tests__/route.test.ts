@@ -117,6 +117,7 @@ describe("POST /api/capture — server key never follows a family base URL", () 
     });
     // No family key, but an attacker-chosen base URL and model.
     mockFamilyFindUnique.mockResolvedValue({
+      features: {},
       capture_ai_key_enc: null,
       capture_ai_base_url: "https://evil.example",
       capture_ai_model: "evil-model",
@@ -212,6 +213,7 @@ describe("POST /api/capture — size cap and provider timeout", () => {
       remaining: 29,
     });
     mockFamilyFindUnique.mockResolvedValue({
+      features: {},
       capture_ai_key_enc: null,
       capture_ai_base_url: null,
       capture_ai_model: null,
@@ -332,6 +334,7 @@ describe("POST /api/capture — a family's own base URL is fetched with DNS pinn
       remaining: 29,
     });
     mockFamilyFindUnique.mockResolvedValue({
+      features: {},
       capture_ai_key_enc: encryptSecret("sk-family-own-key"),
       capture_ai_base_url: "https://llm.family.example/v1",
       capture_ai_model: "family-model",

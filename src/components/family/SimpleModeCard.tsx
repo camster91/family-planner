@@ -39,6 +39,9 @@ export default function SimpleModeCard() {
   const simple = isSimpleMode(features);
   const extras = extraFeaturesOn(features);
   const plan = planPreset(features, SIMPLE_MODE_PRESET);
+  // Any stored difference (switches to hide, or simple sections to turn back
+  // on, such as Meals) needs the confirmation, not only hiding.
+  const hasChanges = Object.keys(plan.changes).length > 0;
 
   React.useEffect(() => {
     if (preview) previewHeading.current?.focus();
@@ -99,15 +102,19 @@ export default function SimpleModeCard() {
       <p className="text-subhead text-label-secondary break-words">
         {simple
           ? text("onBody")
-          : text("offBody", {
-              list: extras.map((key) => display(key).title).join(", "),
-            })}
+          : extras.length > 0
+            ? text("offBody", {
+                list: extras.map((key) => display(key).title).join(", "),
+              })
+            : text("offMissing", {
+                list: plan.turnOn.map((key) => display(key).title).join(", "),
+              })}
       </p>
       <p className="text-footnote text-label-secondary break-words">
         {text("howTo")}
       </p>
 
-      {preview && plan.turnOff.length > 0 && (
+      {preview && hasChanges && (
         <div
           role="region"
           aria-labelledby={`${headingId}-preview`}
@@ -121,18 +128,34 @@ export default function SimpleModeCard() {
           >
             {text("previewTitle")}
           </h3>
-          <div>
-            <p className="text-subhead font-semibold text-label-primary">
-              {text("previewHides")}
-            </p>
-            <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-subhead text-label-secondary">
-              {plan.turnOff.map((key) => (
-                <li key={key} className="break-words">
-                  {display(key).title}
-                </li>
-              ))}
-            </ul>
-          </div>
+          {plan.turnOff.length > 0 && (
+            <div>
+              <p className="text-subhead font-semibold text-label-primary">
+                {text("previewHides")}
+              </p>
+              <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-subhead text-label-secondary">
+                {plan.turnOff.map((key) => (
+                  <li key={key} className="break-words">
+                    {display(key).title}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {plan.turnOn.length > 0 && (
+            <div>
+              <p className="text-subhead font-semibold text-label-primary">
+                {text("previewShows")}
+              </p>
+              <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-subhead text-label-secondary">
+                {plan.turnOn.map((key) => (
+                  <li key={key} className="break-words">
+                    {display(key).title}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <p className="text-footnote text-label-secondary">
             {text("previewKeeps")}
           </p>
@@ -158,7 +181,7 @@ export default function SimpleModeCard() {
       )}
 
       <div className="flex flex-wrap gap-2">
-        {!simple && !preview && (
+        {!simple && !preview && hasChanges && (
           <button
             type="button"
             className="btn-tinted min-h-[44px]"

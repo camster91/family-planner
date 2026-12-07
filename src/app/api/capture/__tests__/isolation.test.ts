@@ -28,6 +28,21 @@ describe("capture — two households", () => {
     const b = db.find("family", "family-B")!;
     b.capture_ai_key_enc = encryptSecret("sk-family-b-secret-key");
     b.capture_ai_model = "model-b";
+    // Existing households: a stored blob without the Assistant key keeps it on.
+    b.features = {};
+    db.find("family", "family-A")!.features = {};
+  });
+
+  it("simple mode: with the Assistant off, family B's photo import is refused and A is unaffected", async () => {
+    db.find("family", "family-B")!.features = { assistant: false };
+    const get = await GET(req({ as: "parentB" }));
+    expect(get.status).toBe(403);
+    expect((await get.json()).code).toBe("CAPTURE_FEATURE_OFF");
+    const post = await POST(req({ as: "parentB", body: { text: "dentist tuesday" } }));
+    expect(post.status).toBe(403);
+    expect((await post.json()).code).toBe("CAPTURE_FEATURE_OFF");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect((await GET(req({ as: "parentA" }))).status).toBe(200);
   });
 
   it("returns 401 without a session", async () => {

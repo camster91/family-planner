@@ -64,6 +64,25 @@ describe('SimpleModeCard', () => {
     )
   })
 
+  it('confirms a plan that only turns sections back on (Meals off, nothing extra)', async () => {
+    const user = userEvent.setup()
+    mockFeatures.mockReturnValue({ ...defaultFeatures(), meals: false })
+    render(<SimpleModeCard />)
+    expect(screen.getByTestId('simple-mode-state').textContent).toBe('Off')
+    expect(screen.getByText('Simple mode also needs: Meal planning.')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Switch to simple mode' }))
+    const region = screen.getByRole('region', { name: 'Switch to simple mode?' })
+    expect(region.textContent).toContain('These will be turned on:')
+    expect(region.textContent).toContain('Meal planning')
+    expect(region.textContent).not.toContain('These will be hidden:')
+    expect(updateFeatures).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Use simple mode' }))
+    expect(updateFeatures).toHaveBeenCalledWith({ meals: true })
+    await waitFor(() => expect(screen.getByText('Simple mode is on.')).toBeTruthy())
+  })
+
   it('reports a failed switch without claiming success', async () => {
     const user = userEvent.setup()
     mockFeatures.mockReturnValue({ ...defaultFeatures(), budget: true })

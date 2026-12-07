@@ -9,12 +9,14 @@ const en = {
   onBody:
     "Your family sees Today, Calendar, Chores, Lists and Meals. Everything else stays hidden until you turn it on.",
   offBody: "Your family also sees: {list}.",
+  offMissing: "Simple mode also needs: {list}.",
   howTo:
     "To turn a section on, open Features and switch it on. It shows up for everyone right away.",
   showMore: "Show more features",
   useSimple: "Switch to simple mode",
   previewTitle: "Switch to simple mode?",
   previewHides: "These will be hidden:",
+  previewShows: "These will be turned on:",
   previewKeeps:
     "Nothing is deleted. Turn any of them back on in Features whenever you like.",
   confirm: "Use simple mode",
@@ -36,12 +38,14 @@ const es: Record<SimpleModeMessage, string> = {
   onBody:
     "Tu familia ve Hoy, Calendario, Tareas, Listas y Comidas. Lo demás queda oculto hasta que lo actives.",
   offBody: "Tu familia también ve: {list}.",
+  offMissing: "El modo sencillo también necesita: {list}.",
   howTo:
     "Para activar una sección, abre Funciones y actívala. Aparece para todos al momento.",
   showMore: "Mostrar más funciones",
   useSimple: "Cambiar al modo sencillo",
   previewTitle: "¿Cambiar al modo sencillo?",
   previewHides: "Se ocultarán:",
+  previewShows: "Se activarán:",
   previewKeeps:
     "No se borra nada. Vuelve a activar cualquiera en Funciones cuando quieras.",
   confirm: "Usar el modo sencillo",

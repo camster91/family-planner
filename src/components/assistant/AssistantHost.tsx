@@ -144,6 +144,11 @@ export default function AssistantHost({
     };
   }, []);
 
+  // A parent switching the Assistant off closes an open chat; reports stay.
+  React.useEffect(() => {
+    if (!assistantOn) setTab((current) => (current === "chat" ? null : current));
+  }, [assistantOn]);
+
   React.useEffect(() => {
     if (hidden) {
       setTab(null);
@@ -248,6 +253,7 @@ export default function AssistantHost({
           todayContextEnabled={todayContextEnabled}
           confirmationEnabled={confirmationEnabled}
           profileAssignmentEnabled={profileAssignmentEnabled}
+          assistantEnabled={assistantOn}
         />
       )}
     </>
