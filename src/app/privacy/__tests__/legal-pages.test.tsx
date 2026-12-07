@@ -67,6 +67,9 @@ describe('privacy page facts', () => {
     // Open Food Facts barcode lookup is gated off and sends the barcode only.
     expect(text).toContain('Looking up food by barcode is turned off for now')
     expect(text).toContain('sends only that barcode number to Open Food Facts')
+    // Rate-limit counters hold IP addresses; windows are 15 minutes to 1 hour.
+    expect(text).toContain('internet (IP) address')
+    expect(text).toContain('between 15 minutes and one hour')
     // Settings links in the app point at this anchor.
     expect(document.getElementById('beta-usage-counts')).not.toBeNull()
   })

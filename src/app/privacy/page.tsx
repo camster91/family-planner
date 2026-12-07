@@ -82,6 +82,13 @@ const sections: LegalSection[] = [
           Passwords are stored in a scrambled form that cannot be turned back into the password. You confirm your
           email address before you can sign in, and we limit repeated attempts to protect accounts.
         </p>
+        <p>
+          To limit repeated attempts (signing in, creating an account, resetting a password, joining a household or
+          pairing a tablet, for example), we keep short counters. They hold your device&apos;s internet (IP) address
+          and, for sign-in, the email address that was typed. Each counter lasts between 15 minutes and one hour.
+          After that it no longer counts, and our regular clean-up deletes it. Signing in successfully deletes that
+          sign-in&apos;s failed-attempt counters straight away.
+        </p>
       </>
     ),
   },
@@ -327,7 +334,8 @@ const sections: LegalSection[] = [
           <strong>Delete the household.</strong> If you are the only parent, you can delete the whole household from
           the same place. Every member account, all household information, uploaded photos, paired tablets,
           invitations and calendar connections are deleted, and old links (calendar feed, sitter share link) stop
-          working. Short-lived security counters, such as limits on repeated sign-in attempts, expire on their own.
+          working. Short-lived security counters, such as limits on repeated sign-in attempts, are deleted by our
+          regular clean-up after they end (see &quot;Where your information is kept&quot;).
         </li>
         <li>
           <strong>Recovery copies.</strong> Our hosting provider keeps short-term recovery copies of the database.
