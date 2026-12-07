@@ -48,7 +48,7 @@ it.each([
       routine_series_config: { title: "PRIVATE_FUTURE_DEFINITION" },
     }));
     findMany.mockResolvedValueOnce(near).mockResolvedValueOnce([]);
-    const result = (await DashboardPage()) as React.ReactElement;
+    const result = (await DashboardPage()) as React.ReactElement<Record<string, any>>;
     expect(findMany.mock.calls[0][0]).toMatchObject({
       where: { family_id: "home", assigned_to: "kid" },
       take: 61,
@@ -79,7 +79,7 @@ it("loads a bounded own catch-up preview with explicit truncation rather than si
       verified_notes: "Try again",
     }));
     findMany.mockResolvedValueOnce([]).mockResolvedValueOnce(old);
-    const result = (await DashboardPage()) as React.ReactElement;
+    const result = (await DashboardPage()) as React.ReactElement<Record<string, any>>;
     expect(findMany.mock.calls[1][0]).toMatchObject({
       where: {
         family_id: "home",
@@ -127,7 +127,7 @@ it("reads only the viewer's own waiting chores and own claimed rewards, in their
       .mockResolvedValueOnce([
         { id: "r-mine", name: "Pizza", cost: 40, status: "claimed" },
       ] as never);
-    const result = (await DashboardPage()) as React.ReactElement;
+    const result = (await DashboardPage()) as React.ReactElement<Record<string, any>>;
 
     expect(findMany.mock.calls[2][0]).toMatchObject({
       where: {

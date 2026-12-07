@@ -171,7 +171,8 @@ describe('Settings -> Privacy & data', () => {
     render(<SettingsClient viewerRole="parent" sharedDevice={null} betaMetrics={{ enabled: true }} />)
     await userEvent.click(await screen.findByRole('button', { name: 'Privacy & data' }))
     expect(await screen.findByRole('heading', { name: 'Privacy & data' })).toBeTruthy()
-    expect(screen.getByRole('switch', { name: NAME }).getAttribute('aria-checked')).toBe('true')
+    // The switch is a lazy child; React 19 can reveal it after the heading.
+    expect((await screen.findByRole('switch', { name: NAME })).getAttribute('aria-checked')).toBe('true')
   })
 
   it('has no switch without it (not a parent)', async () => {

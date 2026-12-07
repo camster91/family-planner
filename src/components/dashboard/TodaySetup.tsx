@@ -60,7 +60,7 @@ function SetupChunkFallback({
 }: {
   status: 'loading' | 'error'
   onRetry?: () => void
-  retryRef?: React.RefObject<HTMLButtonElement>
+  retryRef?: React.RefObject<HTMLButtonElement | null>
 }) {
   const text = useTodayBoardText()
 
