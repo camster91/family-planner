@@ -18,6 +18,13 @@ export interface QueueableChore {
 
 export type QueueCompletionResult = 'queued' | 'unavailable' | 'full'
 
+function findOp(queue: OfflineQueue, choreId: string): ChoreCompleteOperation | undefined {
+  return queue
+    .list()
+    .filter(isChoreCompleteOperation)
+    .find((o) => o.payload.choreId === choreId)
+}
+
 /**
  * Offline "mark done" for the kid home (#162, OFFLINE_SYNC.md
  * "chore.complete"). Wraps the signed-in person's queue, opened when the page
@@ -107,11 +114,18 @@ export function useChoreCompletionSync(
       )
         return 'unavailable'
       try {
-        await queue.enqueue('chore.complete', {
+        const op = await queue.enqueue('chore.complete', {
           choreId: chore.id,
           assignedTo: chore.assigned_to,
           completionEpoch: chore.preparation_epoch,
         })
+        // Storage refused the write: the tick would live only in this page and
+        // vanish when it closes. Never promise "Saved on this device" for it;
+        // drop it so the kid sees the tick did not stick and can try again.
+        if (!op.durable) {
+          await queue.discard(op.id).catch(() => {})
+          return 'unavailable'
+        }
         return 'queued'
       } catch (error) {
         if (error instanceof QueueError && error.code === 'QUEUE_FULL') return 'full'
@@ -121,17 +135,31 @@ export function useChoreCompletionSync(
     [],
   )
 
-  /** Undo before it synced: drop the queued tick. False once it is in flight or sent. */
+  /**
+   * Undo before it was ever sent: drop the queued tick. False once any attempt
+   * was made (a retry after a lost response may already have completed it on
+   * the server), so the caller takes the server undo path instead.
+   */
   const cancel = React.useCallback(async (choreId: string): Promise<boolean> => {
     const queue = queueRef.current
     if (!queue) return false
-    const op = queue
-      .list()
-      .find((o) => isChoreCompleteOperation(o) && o.payload.choreId === choreId)
-    if (!op || op.state === 'syncing') return false
+    const op = findOp(queue, choreId)
+    if (!op || op.state !== 'pending' || op.attempts > 0) return false
     await queue.discard(op.id)
     return !queue.list().some((o) => o.id === op.id)
   }, [])
 
-  return { savedIds, queueCompletion, cancel }
+  /**
+   * After the server undo succeeded: forget a queued tick that is not in
+   * flight, so its replay (a stored receipt) does not mark it done again here.
+   */
+  const forget = React.useCallback(async (choreId: string): Promise<void> => {
+    const queue = queueRef.current
+    if (!queue) return
+    const op = findOp(queue, choreId)
+    if (!op || op.state === 'syncing') return
+    await queue.discard(op.id).catch(() => {})
+  }, [])
+
+  return { savedIds, queueCompletion, cancel, forget }
 }

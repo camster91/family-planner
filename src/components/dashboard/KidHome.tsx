@@ -710,13 +710,15 @@ export default function KidHome({
         ? kidHomeText("savedOffline")
         : kidHomeText("parentWillCheck"),
       onUndo: async () => {
-        // Not sent yet: Undo just drops the saved tick.
+        // Never sent: Undo just drops the saved tick. Once a send was tried it
+        // may already be done on the server, so undo it there.
         if (savedOffline && (await choreSync.cancel(choreId))) {
           rollback();
           return;
         }
         const result = await setChoreDone(choreId, false);
         if (result.ok) {
+          if (savedOffline) await choreSync.forget(choreId);
           rollback();
           const from = latestServerChores.current;
           setReopenedChores((prev) => ({

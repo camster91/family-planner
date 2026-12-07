@@ -30,12 +30,14 @@ let sent: SendRequest[] = [];
 let replies: Array<{ status: number; body: unknown } | "network"> = [];
 let stored: string | null = null;
 let keys = 0;
+let failWrites = false;
 
 function makeQueue(): OfflineQueue {
   return createOfflineQueue({
     store: {
       read: async () => stored,
       write: async (v) => {
+        if (failWrites) throw new DOMException("quota", "QuotaExceededError");
         stored = v;
       },
       remove: async () => {
@@ -86,6 +88,7 @@ beforeEach(() => {
   replies = [];
   stored = null;
   keys = 0;
+  failWrites = false;
   fetchCalls = [];
   refresh.mockClear();
   window.localStorage.clear();
@@ -224,6 +227,41 @@ describe("KidHome offline mark done", () => {
     await waitFor(() => expect(row("chore-1").textContent).not.toContain("You did it!"));
     await goOnline();
     expect(sent).toEqual([]);
+  });
+
+  it("does not promise 'Saved' when device storage refuses the write", async () => {
+    renderHome();
+    await act(async () => {
+      await queue!.ready;
+    });
+    failWrites = true;
+    await userEvent.click(screen.getByRole("button", { name: /Feed the cat/ }));
+    expect(await screen.findByText("Couldn't mark it done")).toBeTruthy();
+    expect(screen.queryByText("Saved on this device. It will sync when you're back online.")).toBeNull();
+    expect(row("chore-1").getAttribute("data-sync-state")).toBeNull();
+    expect(row("chore-1").textContent).not.toContain("You did it!");
+    expect(queue!.list()).toEqual([]);
+  });
+
+  it("Undo after a send was attempted undoes on the server and forgets the queued tick", async () => {
+    replies = ["network"]; // the replay may have landed; its response was lost
+    renderHome();
+    await userEvent.click(screen.getByRole("button", { name: /Feed the cat/ }));
+    await waitFor(() => expect(row("chore-1").getAttribute("data-sync-state")).toBe("pending"));
+    await goOnline();
+    expect(sent).toHaveLength(1);
+    const [op] = queue!.list();
+    expect(op.state).toBe("pending");
+    expect(op.attempts).toBeGreaterThan(0);
+
+    global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      fetchCalls.push(String(input));
+      return { ok: true, status: 200, json: async () => ({ success: true }) };
+    }) as unknown as typeof fetch;
+    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(fetchCalls).toContain("/api/chores/uncomplete"));
+    await waitFor(() => expect(queue!.list()).toEqual([]));
+    await waitFor(() => expect(row("chore-1").textContent).not.toContain("You did it!"));
   });
 
   it("a request that drops mid-tap while 'online' is saved for later instead of failing", async () => {
