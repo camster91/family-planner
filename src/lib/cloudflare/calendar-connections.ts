@@ -141,7 +141,8 @@ export async function commitD1CalendarConnection(
   data: {
     access_token_enc: string;
     refresh_token_enc?: string | null;
-    token_expires_at: Date;
+    /** Null for iCloud (no expiring access token). */
+    token_expires_at: Date | null;
     sync_cursor?: string | null;
     status?: string;
     last_error?: string | null;
@@ -156,7 +157,13 @@ export async function commitD1CalendarConnection(
     )
     .bind(...actorArgs(actor), provider)
     .first<{ id: string; refresh_token_enc: string | null }>();
-  if (existing && !data.refresh_token_enc && !existing.refresh_token_enc)
+  // iCloud has no refresh token: its credentials live in access_token_enc.
+  if (
+    provider !== "icloud" &&
+    existing &&
+    !data.refresh_token_enc &&
+    !existing.refresh_token_enc
+  )
     return "no_refresh_token";
   const id = existing?.id ?? crypto.randomUUID();
   const now = Date.now();
@@ -170,7 +177,7 @@ export async function commitD1CalendarConnection(
   ];
   const tokenValues: SqlValue[] = [
     data.access_token_enc,
-    data.token_expires_at.getTime(),
+    data.token_expires_at?.getTime() ?? null,
     data.sync_cursor ?? null,
     data.status ?? "pending",
     data.last_error ?? null,
@@ -198,7 +205,7 @@ export async function commitD1CalendarConnection(
           provider,
           data.access_token_enc,
           data.refresh_token_enc ?? null,
-          data.token_expires_at.getTime(),
+          data.token_expires_at?.getTime() ?? null,
           data.sync_cursor ?? null,
           data.status ?? "pending",
           data.last_error ?? null,

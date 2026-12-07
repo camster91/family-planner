@@ -41,6 +41,10 @@ import {
   packCursor,
 } from "@/lib/calendar-sync/cursor";
 import type { SyncSummary, SyncCounts } from "@/lib/calendar-sync/sync";
+import {
+  basicAuthorization,
+  openICloudCredentials,
+} from "@/lib/calendar-sync/icloud-credentials";
 
 const DAY_MS = 86_400_000;
 const TOKEN_SKEW_MS = 60_000;
@@ -173,6 +177,14 @@ async function accessToken(
   database: D1Store,
   force = false,
 ): Promise<{ token: string; conn: D1ConnectionSecretRow }> {
+  if (conn.provider === "icloud") {
+    // Same rule as the PostgreSQL engine: a rejected password is a reconnect.
+    const creds = force
+      ? null
+      : openICloudCredentials(conn.access_token_enc, conn.family_id, conn.user_id);
+    if (!creds) throw new OAuthGrantError();
+    return { token: basicAuthorization(creds), conn };
+  }
   if (!force && conn.access_token_enc) {
     const current = decryptToken(
       conn.access_token_enc,

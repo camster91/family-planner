@@ -7,7 +7,7 @@ import {
   readD1CalendarConnections,
 } from "@/lib/cloudflare/calendar-connections";
 import { checkRateLimit } from "@/lib/rate-limit-db";
-import { getProviderConfig, isProvider } from "@/lib/calendar-sync/config";
+import { getProviderConfig, isOAuthProvider } from "@/lib/calendar-sync/config";
 import { createOAuthState } from "@/lib/calendar-sync/oauth";
 import { oauthFor } from "@/lib/calendar-sync/providers";
 import {
@@ -30,7 +30,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const [auth, error] = await authParentForSync(request);
     if (error) return error;
     const { provider } = await context.params;
-    if (!isProvider(provider)) return notFound();
+    // iCloud connects with a form (../credentials), not OAuth.
+    if (!isOAuthProvider(provider)) return notFound();
     const config = getProviderConfig(provider);
     if (!config) return notFound();
 

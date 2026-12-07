@@ -17,7 +17,19 @@ export const PROVIDER_HOSTS = new Set([
   "www.googleapis.com",
   "login.microsoftonline.com",
   "graph.microsoft.com",
+  "caldav.icloud.com",
 ]);
+
+/**
+ * iCloud CalDAV serves each account from a numbered partition host
+ * (p01-caldav.icloud.com ... p180-caldav.icloud.com) that the principal
+ * lookup on caldav.icloud.com points to. Only that exact shape is allowed.
+ */
+export const ICLOUD_PARTITION_HOST_RE = /^p\d{1,3}-caldav\.icloud\.com$/;
+
+export function isProviderHost(hostname: string): boolean {
+  return PROVIDER_HOSTS.has(hostname) || ICLOUD_PARTITION_HOST_RE.test(hostname);
+}
 
 export const REQUEST_TIMEOUT_MS = 15_000;
 export const MAX_RETRIES = 3;
@@ -72,7 +84,7 @@ export function assertProviderUrl(raw: string): URL {
   }
   if (
     url.protocol !== "https:" ||
-    !PROVIDER_HOSTS.has(url.hostname) ||
+    !isProviderHost(url.hostname) ||
     url.port !== "" ||
     url.username ||
     url.password
