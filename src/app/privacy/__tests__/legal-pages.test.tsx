@@ -61,6 +61,9 @@ describe('privacy page facts', () => {
     for (const fact of ['Emergency cards', 'Sick days and medicines', 'Money:', 'Addresses', 'Phone numbers', 'Ages and birthdays', 'Feedback you send']) {
       expect(text).toContain(fact)
     }
+    // iCloud calendar sync is gated off (FAMILY_ICLOUD_CALENDAR_SYNC_READY).
+    expect(text).toContain('Syncing with an iCloud calendar is turned off for now')
+    expect(text).toContain('app-specific password')
     // Settings links in the app point at this anchor.
     expect(document.getElementById('beta-usage-counts')).not.toBeNull()
   })

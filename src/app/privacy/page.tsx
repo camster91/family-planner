@@ -203,6 +203,21 @@ const sections: LegalSection[] = [
     ),
   },
   {
+    id: 'icloud-calendar',
+    title: 'Connected iCloud calendars (optional)',
+    body: (
+      <p>
+        Syncing with an iCloud calendar is turned off for now. If we turn it on, a parent can connect their own iCloud
+        calendar in Settings by typing their Apple ID email and an app-specific password made at appleid.apple.com
+        (never their normal Apple ID password). It then works like Google and Outlook above: only the one calendar
+        they choose is synced with Apple, and each event shares its title, time, place and notes. We keep the Apple ID
+        and app-specific password encrypted and use them only for this sync. Disconnecting in Settings stops the sync,
+        removes the events it brought in and deletes the saved password. Apple has no way for us to cancel the
+        password for you, so also remove it at appleid.apple.com.
+      </p>
+    ),
+  },
+  {
     id: 'email',
     title: 'Email',
     body: (
@@ -335,7 +350,7 @@ export default function PrivacyPage() {
         </>,
         <>
           Some optional features share limited information with other services (Anthropic or an AI provider a
-          parent connects, Open-Meteo, Google or Microsoft). Each one is off unless it has been turned on.
+          parent connects, Open-Meteo, Google, Microsoft or Apple). Each one is off unless it has been turned on.
         </>,
         <>Emails go through Mailgun, and we never send marketing email.</>,
         <>You can download your data or delete your account at any time in Settings, Privacy &amp; data.</>,
