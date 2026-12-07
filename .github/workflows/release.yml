@@ -51,6 +51,13 @@ jobs:
       - name: Run the full D1 read smoke
         run: npm run cloudflare:test:reads
 
+      # npm run dev:d1 on fresh local state: migrate + seed local D1, start
+      # next dev on D1/R2 with the local password Worker, sign in as a fixture
+      # parent and load /dashboard. Local only; no --remote, no secrets.
+      - name: Local D1 dev smoke (dev:d1)
+        timeout-minutes: 6
+        run: npm run dev:d1:smoke
+
   build:
     name: Build & Test
     runs-on: ubuntu-24.04
