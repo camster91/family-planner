@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CalendarRange,
+  Images,
   Maximize2,
   Minimize2,
   ShoppingCart,
@@ -1207,10 +1208,24 @@ export default function TodayBoard({
               {actions ? (
                 actions
               ) : fridgeMode ? (
-                <Link href="/dashboard/today" className={actionLinkClass}>
-                  <Minimize2 className="h-5 w-5" aria-hidden="true" />
-                  {text("exitFridgeMode")}
-                </Link>
+                <>
+                  {/* A parent at the fridge can go straight to choosing the
+                    calm-screen photos (parents only, like the settings page). */}
+                  {isParentViewer && (
+                    <Link
+                      href="/dashboard/family/settings#household-board"
+                      className={actionLinkClass}
+                      data-testid="fridge-photos-link"
+                    >
+                      <Images className="h-5 w-5" aria-hidden="true" />
+                      {text("familyPhotos")}
+                    </Link>
+                  )}
+                  <Link href="/dashboard/today" className={actionLinkClass}>
+                    <Minimize2 className="h-5 w-5" aria-hidden="true" />
+                    {text("exitFridgeMode")}
+                  </Link>
+                </>
               ) : personal ? null : (
                 <span className={personalStyles.fridgeEntry}>
                   <Link
