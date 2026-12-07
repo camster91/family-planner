@@ -21,4 +21,11 @@ if (typeof document !== "undefined") {
   }
   if (!globalThis.TextEncoder) globalThis.TextEncoder = TextEncoder;
   if (!globalThis.TextDecoder) globalThis.TextDecoder = TextDecoder;
+  // React 19's react-dom/server browser build (resolved under jsdom's
+  // "browser" export condition) schedules work with MessageChannel, which
+  // jsdom does not implement. Node's own implementation is a real one.
+  if (!globalThis.MessageChannel) {
+    const { MessageChannel } = require("node:worker_threads");
+    globalThis.MessageChannel = MessageChannel;
+  }
 }

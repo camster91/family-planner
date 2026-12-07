@@ -27,7 +27,7 @@ beforeEach(() => {
 
 test('renders a POST backstop and gates registration until hydration', () => {
   const serverMarkup = renderToString(<RegisterPage />)
-  expect(serverMarkup).toContain('<form method="post"')
+  expect(serverMarkup).toMatch(/<form[^>]*\smethod="post"/)
   expect(serverMarkup).toMatch(/<button[^>]*type="submit"[^>]*disabled/)
 
   const { container } = render(<RegisterPage />)

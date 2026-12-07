@@ -134,7 +134,7 @@ function Input({
 }: Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & {
   value: string;
   onChange: (value: string) => void;
-  inputRef?: React.RefObject<HTMLInputElement>;
+  inputRef?: React.RefObject<HTMLInputElement | null>;
 }) {
   return (
     <input
@@ -226,7 +226,7 @@ function AddEditModal({
   saving: boolean;
   error?: string | null;
   formId: string;
-  nameRef: React.RefObject<HTMLInputElement>;
+  nameRef: React.RefObject<HTMLInputElement | null>;
 }) {
   const [form, setForm] = React.useState<ContactFormData>(
     initial ? contactToForm(initial) : emptyForm(),
@@ -408,7 +408,7 @@ function EmergencyCardPrint({
   t: (key: string) => string;
   relationshipLabel: string;
   /** Focus target when the card is opened from the list. */
-  headingRef?: React.RefObject<HTMLHeadingElement>;
+  headingRef?: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const phone = (number: string) => (
     <PhoneLink

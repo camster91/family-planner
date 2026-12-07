@@ -47,7 +47,7 @@ it("renders POST recovery backstops and gates submit until hydration", () => {
   const forgotMarkup = renderToString(<ForgotPasswordPage />);
   const resetMarkup = renderToString(<ResetPasswordPage />);
   for (const markup of [forgotMarkup, resetMarkup]) {
-    expect(markup).toContain('<form method="post"');
+    expect(markup).toMatch(/<form[^>]*\smethod="post"/);
     expect(markup).toMatch(/<button[^>]*type="submit"[^>]*disabled/);
   }
 
