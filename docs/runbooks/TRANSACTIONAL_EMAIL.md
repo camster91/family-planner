@@ -47,7 +47,7 @@ Server-only. Never prefix these with `NEXT_PUBLIC_`.
 
 Region: the code calls `https://api.mailgun.net` (Mailgun's US region). A domain created in Mailgun's EU region will not work without a code change. Create the domain in the US region.
 
-Production values are set on the running container; the deploy copies the old container's environment to the new one (`DEPLOYMENT.md`). Never commit or paste the key.
+Production values are Cloudflare Worker secrets (`npx wrangler secret put MAILGUN_API_KEY`). Never commit or paste the key.
 
 ## DNS (owner step)
 

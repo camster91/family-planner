@@ -21,7 +21,7 @@ Family Planner is a private, role-aware household operations app. The fridge/wal
 - Tailwind/design tokens and reusable React components
 - Capacitor Android shell
 - Cloudflare Workers + private R2, deployed from an immutable GitHub-built artifact
-- Historical PostgreSQL/container checks and recovery scripts remain for compatibility; the VPS deployment job is retired
+- PostgreSQL remains only for local development and CI tests; the VPS, Docker and Coolify deployment and its container checks are removed (2026-12-07)
 - Figma-first for significant tablet/mobile flows
 
 Use `package.json`, `prisma/schema.prisma` and `docs/CURRENT_STATE.md` for exact current versions/state. Do not trust stale version numbers in old prose.

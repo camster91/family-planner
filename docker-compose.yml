@@ -1,37 +1,10 @@
-# Local development / self-contained stack. Production is deployed by the
-# manually dispatched release.yml workflow, not by this file.
+# Local development database only. Production runs on Cloudflare Workers with
+# D1 (docs/architecture/CLOUDFLARE_RUNTIME.md); there is no app container.
 #
-# Required: set POSTGRES_PASSWORD, JWT_SECRET and DATABASE_URL (see .env.example).
+# Required: set POSTGRES_PASSWORD (see .env.example).
 # PostgreSQL is published on loopback only.
 
 services:
-  app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    ports:
-      - "3000:3000"
-    environment:
-      - NODE_ENV=production
-      - DATABASE_URL=${DATABASE_URL:?set DATABASE_URL (see .env.example)}
-      - JWT_SECRET=${JWT_SECRET:?set JWT_SECRET (see .env.example)}
-      - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
-      - CRON_SECRET=${CRON_SECRET:-}
-      - SHARED_DEVICE_ENABLED=${SHARED_DEVICE_ENABLED:-false}
-      # Two-way calendar sync (#264): dormant unless all of these are set.
-      - APP_URL=${APP_URL:-}
-      - CALENDAR_TOKEN_KEY=${CALENDAR_TOKEN_KEY:-}
-      - CALENDAR_TOKEN_KEY_PREVIOUS=${CALENDAR_TOKEN_KEY_PREVIOUS:-}
-      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
-      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
-      - MICROSOFT_CLIENT_ID=${MICROSOFT_CLIENT_ID:-}
-      - MICROSOFT_CLIENT_SECRET=${MICROSOFT_CLIENT_SECRET:-}
-      - MICROSOFT_TENANT=${MICROSOFT_TENANT:-}
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: unless-stopped
-
   postgres:
     # Same major version as the CI database service in release.yml.
     # Note: an existing postgres_data volume created by the previous

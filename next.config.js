@@ -42,6 +42,19 @@ const analyticsOrigins = [
 
 const isDev = process.env.NODE_ENV !== 'production'
 
+// `npm run dev:d1` (scripts/cloudflare/local-dev.mjs) only: bind the local
+// Wrangler D1/R2/password-compute state so getCloudflareContext() works under
+// `next dev`. The generated config is local-only (no account id, fabricated
+// database id). Every other dev, test and build path is unchanged.
+if (isDev && process.env.HEREWOVEN_LOCAL_D1_CONFIG) {
+  import('@opennextjs/cloudflare').then(({ initOpenNextCloudflareForDev }) =>
+    initOpenNextCloudflareForDev({
+      configPath: process.env.HEREWOVEN_LOCAL_D1_CONFIG,
+      persist: { path: process.env.HEREWOVEN_LOCAL_D1_PERSIST },
+    })
+  )
+}
+
 const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} ${analyticsOrigins.join(' ')}`,

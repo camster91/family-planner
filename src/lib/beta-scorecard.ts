@@ -216,7 +216,7 @@ export function computeScorecard(
     id: 'recovery',
     name: 'Recovery',
     criterion: 'Backup restored in isolation and review rollback rehearsed before production promotion',
-    measured: 'Not a usage count: see the recovery rehearsal evidence (scripts/recovery-rehearsal.sh, #288)',
+    measured: 'Not a usage count: see the D1 export and restore rehearsal (docs/runbooks/BACKUPS.md)',
     status: 'insufficient-data',
   })
 
