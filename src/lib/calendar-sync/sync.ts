@@ -43,6 +43,11 @@ import {
 } from "./types";
 import { revokeProviderGrant } from "./revoke";
 import { basicAuthorization, openICloudCredentials } from "./icloud-credentials";
+import {
+  connectionHealth,
+  logHealthTransition,
+  type SyncHealth,
+} from "./health";
 export { revokeProviderGrant } from "./revoke";
 
 export const OPPORTUNISTIC_SYNC_MS = 5 * 60 * 1000;
@@ -135,6 +140,12 @@ const CONN_SELECT = {
   sync_cursor: true,
   push_mode: true,
   generation: true,
+  // Health before this run, for the failure-transition log line.
+  status: true,
+  failure_count: true,
+  last_success_at: true,
+  last_synced_at: true,
+  created_at: true,
 } as const;
 
 const EVENT_SELECT = {
@@ -220,6 +231,10 @@ export interface ConnectionDto {
   status: string;
   last_synced_at: string | null;
   last_error: string | null;
+  /** When sync last worked (last_synced_at counts failed attempts too). */
+  last_success_at: string | null;
+  /** See src/lib/calendar-sync/health.ts for the thresholds. */
+  health: SyncHealth;
   conflicts_count: number;
   last_conflict_at: string | null;
   owner: { id: string; name: string };
@@ -235,13 +250,20 @@ export const CONNECTION_DTO_SELECT = {
   status: true,
   last_synced_at: true,
   last_error: true,
+  last_success_at: true,
+  failure_count: true,
+  created_at: true,
   conflicts_count: true,
   last_conflict_at: true,
   user_id: true,
   user: { select: { id: true, name: true } },
 } as const;
 
-export function toConnectionDto(c: any, viewerId: string): ConnectionDto {
+export function toConnectionDto(
+  c: any,
+  viewerId: string,
+  now: Date = new Date(),
+): ConnectionDto {
   const iso = (d: Date | null | undefined) =>
     d ? new Date(d).toISOString() : null;
   return {
@@ -256,6 +278,8 @@ export function toConnectionDto(c: any, viewerId: string): ConnectionDto {
     status: c.status ?? "pending",
     last_synced_at: iso(c.last_synced_at),
     last_error: c.last_error ?? null,
+    last_success_at: iso(c.last_success_at),
+    health: connectionHealth(c, now),
     conflicts_count: c.conflicts_count ?? 0,
     last_conflict_at: iso(c.last_conflict_at),
     owner: { id: c.user?.id ?? c.user_id, name: c.user?.name ?? "Member" },
@@ -804,11 +828,17 @@ export async function syncConnection(
     status: SyncSummary["status"],
     code: string | null,
   ): Promise<SyncSummary> => {
+    const stored = status === "not_ready" ? "pending" : status;
+    const failed = status === "error" || status === "reauth_required";
+    const failCode = code && code in MESSAGES ? code : code ? "unknown" : null;
     const data: Record<string, unknown> = {
       last_synced_at: now,
-      status: status === "not_ready" ? "pending" : status,
+      status: stored,
       last_error: code ? (MESSAGES[code] ?? MESSAGES.unknown) : null,
+      last_error_code: failCode,
+      failure_count: failed ? { increment: 1 } : 0,
     };
+    if (status === "ok") data.last_success_at = now;
     if (summary.conflicts > 0) {
       data.conflicts_count = { increment: summary.conflicts };
       data.last_conflict_at = now;
@@ -816,11 +846,29 @@ export async function syncConnection(
     if (status === "reauth_required") data.access_token_enc = null;
     // Only the run's own generation: a stale run must not overwrite the status
     // of the calendar the member switched to.
-    await db.calendarConnection.updateMany({
+    const written = await db.calendarConnection.updateMany({
       where: { id: conn.id, family_id: familyId, generation: conn.generation },
       data,
     });
     if (code) logFailure(conn.id, code);
+    if (written?.count !== 0) {
+      const failures = failed ? (conn.failure_count ?? 0) + 1 : 0;
+      logHealthTransition(
+        conn.provider,
+        connectionHealth(conn, now),
+        connectionHealth(
+          {
+            ...conn,
+            status: stored,
+            failure_count: failures,
+            last_synced_at: now,
+            last_success_at: status === "ok" ? now : conn.last_success_at,
+          },
+          now,
+        ),
+        { status: stored, code: failCode, failures },
+      );
+    }
     return {
       ...summary,
       status,
@@ -1005,18 +1053,30 @@ export async function listConnectionCalendars(
       (err instanceof ProviderHttpError &&
         (err.code === "unauthorized" || err.code === "insufficient_scope"))
     ) {
+      const code =
+        err instanceof ProviderHttpError && err.code === "insufficient_scope"
+          ? "reauth_scope"
+          : "reauth";
       await db.calendarConnection.updateMany({
         where: { id: conn.id, family_id: familyId },
         data: {
           status: "reauth_required",
-          last_error:
-            err instanceof ProviderHttpError &&
-            err.code === "insufficient_scope"
-              ? MESSAGES.reauth_scope
-              : MESSAGES.reauth,
+          last_error: MESSAGES[code],
+          last_error_code: code,
+          failure_count: { increment: 1 },
           access_token_enc: null,
         },
       });
+      logHealthTransition(
+        conn.provider,
+        connectionHealth(conn, ctx.now),
+        "needs_reconnect",
+        {
+          status: "reauth_required",
+          code,
+          failures: (conn.failure_count ?? 0) + 1,
+        },
+      );
       throw new ConnectionNotReadyError("reauth");
     }
     throw err;
@@ -1067,6 +1127,8 @@ export async function changeCalendar(
         sync_cursor: null,
         status: "pending",
         last_error: null,
+        last_error_code: null,
+        failure_count: 0,
       },
     });
     return clearConnectionData(tx, connectionId, familyId);

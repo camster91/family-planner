@@ -45,6 +45,10 @@ import {
   basicAuthorization,
   openICloudCredentials,
 } from "@/lib/calendar-sync/icloud-credentials";
+import {
+  connectionHealth,
+  logHealthTransition,
+} from "@/lib/calendar-sync/health";
 
 const DAY_MS = 86_400_000;
 const TOKEN_SKEW_MS = 60_000;
@@ -144,15 +148,15 @@ async function readConnection(
 
 async function markReauth(
   actor: CalendarConnectionActor,
-  connectionId: string,
-  generation: number,
-  message: string,
+  conn: D1ConnectionSecretRow,
+  code: "reauth" | "reauth_scope",
+  now: Date,
   database: D1Store,
 ) {
   const db = database.withSession("first-primary");
-  await db
+  const result = await db
     .prepare(
-      `UPDATE "CalendarConnection" SET status='reauth_required',last_error=?6,access_token_enc=NULL,updated_at=?7
+      `UPDATE "CalendarConnection" SET status='reauth_required',last_error=?6,last_error_code=?9,failure_count=failure_count+1,access_token_enc=NULL,updated_at=?7
     WHERE id=?5 AND family_id=?2 AND generation=?8 AND ${AUTH}`,
     )
     .bind(
@@ -160,12 +164,24 @@ async function markReauth(
       actor.familyId,
       actor.role,
       actor.generation,
-      connectionId,
-      message,
+      conn.id,
+      MESSAGES[code],
       Date.now(),
-      generation,
+      conn.generation,
+      code,
     )
     .run();
+  if (result.meta.changes)
+    logHealthTransition(
+      conn.provider,
+      connectionHealth(conn, now),
+      "needs_reconnect",
+      {
+        status: "reauth_required",
+        code,
+        failures: (conn.failure_count ?? 0) + 1,
+      },
+    );
 }
 
 async function accessToken(
@@ -345,12 +361,12 @@ export async function listD1ConnectionCalendars(
     ) {
       await markReauth(
         actor,
-        conn.id,
-        conn.generation,
+        conn,
         error instanceof ProviderHttpError &&
           error.code === "insufficient_scope"
-          ? MESSAGES.reauth_scope
-          : MESSAGES.reauth,
+          ? "reauth_scope"
+          : "reauth",
+        now,
         db,
       );
       throw new NativeConnectionNotReadyError("reauth");
@@ -864,21 +880,29 @@ export async function syncD1CalendarConnection(
     code: string | null,
   ): Promise<SyncSummary> => {
     const message = code ? (MESSAGES[code] ?? MESSAGES.unknown) : null;
-    await db
+    const stored = status === "not_ready" ? "pending" : status;
+    const failed = status === "error" || status === "reauth_required";
+    const failCode = code && code in MESSAGES ? code : code ? "unknown" : null;
+    // failure_count: +1 on a failure, 0 on anything else (?12). A success
+    // also records last_success_at.
+    const written = await db
       .withSession("first-primary")
       .prepare(
-        `UPDATE "CalendarConnection" SET last_synced_at=?5,status=?6,last_error=?7,access_token_enc=CASE WHEN ?8=1 THEN NULL ELSE access_token_enc END,conflicts_count=conflicts_count+?9,last_conflict_at=CASE WHEN ?9>0 THEN ?5 ELSE last_conflict_at END,updated_at=?5
+        `UPDATE "CalendarConnection" SET last_synced_at=?5,status=?6,last_error=?7,access_token_enc=CASE WHEN ?8=1 THEN NULL ELSE access_token_enc END,conflicts_count=conflicts_count+?9,last_conflict_at=CASE WHEN ?9>0 THEN ?5 ELSE last_conflict_at END,updated_at=?5,
+        last_error_code=?12,failure_count=CASE WHEN ?13=1 THEN failure_count+1 ELSE 0 END,last_success_at=CASE WHEN ?6='ok' THEN ?5 ELSE last_success_at END
       WHERE id=?10 AND family_id=?2 AND generation=?11`,
       )
       .bind(
         ...actorArgs(actor),
         now.getTime(),
-        status === "not_ready" ? "pending" : status,
+        stored,
         message,
         Number(status === "reauth_required"),
         summary.conflicts,
         conn.id,
         conn.generation,
+        failCode,
+        Number(failed),
       )
       .run();
     if (code)
@@ -886,6 +910,24 @@ export async function syncD1CalendarConnection(
         connectionId: conn.id,
         code,
       });
+    if (written.meta.changes) {
+      const failures = failed ? (conn.failure_count ?? 0) + 1 : 0;
+      logHealthTransition(
+        conn.provider,
+        connectionHealth(conn, now),
+        connectionHealth(
+          {
+            ...conn,
+            status: stored,
+            failure_count: failures,
+            last_synced_at: now,
+            last_success_at: status === "ok" ? now : conn.last_success_at,
+          },
+          now,
+        ),
+        { status: stored, code: failCode, failures },
+      );
+    }
     return { ...summary, status, ...(message ? { error: message } : {}) };
   };
   if (!conn.calendar_id) return { ...summary, status: "not_ready" };
