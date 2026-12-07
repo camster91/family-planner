@@ -185,6 +185,29 @@ const sections: LegalSection[] = [
     ),
   },
   {
+    id: 'voice-input',
+    title: 'Voice input (optional)',
+    body: (
+      <>
+        <p>
+          Some text boxes, such as the Assistant chat, have a microphone button that turns what you say into text.
+          The text appears in the box for you to check, and nothing is sent or saved until you choose to.
+          {` ${NAME}`} never receives or keeps the sound itself.
+        </p>
+        <p>
+          In the Android app, voice input uses only your device&apos;s own speech recognition, so the sound does not
+          leave the device. The app asks for microphone permission the first time you use it. In a web browser, the
+          microphone button uses the browser&apos;s own speech service instead, and some browsers (for example Google
+          Chrome) send the sound to their maker to turn it into text. If you would rather they did not, type instead.
+        </p>
+        <p>
+          Once the words are in the box, they are treated like anything you type: for example, an Assistant message
+          goes to your household&apos;s AI provider when you send it.
+        </p>
+      </>
+    ),
+  },
+  {
     id: 'weather',
     title: 'Weather on the Today board (optional)',
     body: (
