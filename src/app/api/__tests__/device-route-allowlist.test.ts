@@ -588,6 +588,7 @@ const DEVICE_MANAGER_ROUTES = [
 const CALENDAR_SYNC_ROUTES = [
   "GET /api/calendar/connections",
   "POST /api/calendar/connections/[provider]/start",
+  "POST /api/calendar/connections/[provider]/credentials",
   "GET /api/calendar/sync-connections/[id]/calendars",
   "PATCH /api/calendar/sync-connections/[id]",
   "DELETE /api/calendar/sync-connections/[id]",
@@ -1139,7 +1140,7 @@ describe("device cookie route allowlist", () => {
           urlPath(f),
         ),
       );
-      expect(syncFiles.length).toBe(6);
+      expect(syncFiles.length).toBe(7);
       for (const file of syncFiles) {
         const mod = require(file);
         for (const method of METHODS) {

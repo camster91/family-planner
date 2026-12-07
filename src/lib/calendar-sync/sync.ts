@@ -42,6 +42,7 @@ import {
   type RemoteEvent,
 } from "./types";
 import { revokeProviderGrant } from "./revoke";
+import { basicAuthorization, openICloudCredentials } from "./icloud-credentials";
 export { revokeProviderGrant } from "./revoke";
 
 export const OPPORTUNISTIC_SYNC_MS = 5 * 60 * 1000;
@@ -279,6 +280,15 @@ interface Ctx {
 
 async function accessToken(ctx: Ctx, force = false): Promise<string> {
   const { conn, db, now } = ctx;
+  if (conn.provider === "icloud") {
+    // Apple ID + app-specific password, sealed with secret-box. Nothing to
+    // refresh: a forced retry after a 401 means the password was rejected.
+    const creds = force
+      ? null
+      : openICloudCredentials(conn.access_token_enc, conn.family_id, conn.user_id);
+    if (!creds) throw new OAuthGrantError();
+    return basicAuthorization(creds);
+  }
   if (!force) {
     const current = decryptToken(
       conn.access_token_enc,

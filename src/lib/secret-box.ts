@@ -27,9 +27,14 @@ function derivedKey(): Buffer {
   return createHash('sha256').update(`family-planner:secret-box:${source}`).digest()
 }
 
-export function encryptSecret(plain: string): string {
+// `aad` (optional) binds a ciphertext to its purpose and owner, for example
+// "icloud:<familyId>:<userId>": the same value decrypts only with the same aad,
+// so a row copied into another household or member does not open. Existing
+// callers pass none and keep the exact same format and behaviour.
+export function encryptSecret(plain: string, aad?: string): string {
   const iv = randomBytes(12)
   const cipher = createCipheriv('aes-256-gcm', derivedKey(), iv)
+  if (aad !== undefined) cipher.setAAD(Buffer.from(aad, 'utf8'))
   const enc = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])
   const tag = cipher.getAuthTag()
   return [VERSION, iv.toString('base64'), tag.toString('base64'), enc.toString('base64')].join(':')
@@ -38,7 +43,7 @@ export function encryptSecret(plain: string): string {
 // Returns null when the value is missing, malformed, or fails its auth check.
 // Callers treat null as "no key configured" rather than throwing, so a corrupt
 // row cannot take down the whole capture feature.
-export function decryptSecret(stored: string | null | undefined): string | null {
+export function decryptSecret(stored: string | null | undefined, aad?: string): string | null {
   if (!stored) return null
   const parts = stored.split(':')
   if (parts.length !== 4 || parts[0] !== VERSION) return null
@@ -47,6 +52,7 @@ export function decryptSecret(stored: string | null | undefined): string | null 
     const tag = Buffer.from(parts[2], 'base64')
     const data = Buffer.from(parts[3], 'base64')
     const decipher = createDecipheriv('aes-256-gcm', derivedKey(), iv)
+    if (aad !== undefined) decipher.setAAD(Buffer.from(aad, 'utf8'))
     decipher.setAuthTag(tag)
     const out = Buffer.concat([decipher.update(data), decipher.final()])
     return out.toString('utf8')

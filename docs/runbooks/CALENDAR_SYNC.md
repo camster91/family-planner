@@ -179,3 +179,27 @@ then look like ordinary events. Dropping the tables is a separate migration that
 Use a **separate** Google client / Microsoft app with redirect URI
 `http://localhost:3000/api/calendar/connections/<google|microsoft>/callback` and `APP_URL=http://localhost:3000`
 (plain http is accepted only for `localhost`).
+
+
+## iCloud Calendar (no app registration)
+
+iCloud sync needs no Google/Microsoft-style app and no new secret. It is off until you flip one setting.
+
+1. In `wrangler.jsonc` → `vars`, change `"FAMILY_ICLOUD_CALENDAR_SYNC_READY": "0"` to `"1"` and deploy as usual
+   (or set the same var in the Cloudflare dashboard for a quick trial). Set it back to `"0"` to turn it off; stored
+   connections stay but stop syncing and their routes answer 404.
+2. Make an app-specific password: <https://appleid.apple.com> → **Sign-In and Security** → **App-Specific
+   Passwords** → **+**, name it `Herewoven`. Copy the `xxxx-xxxx-xxxx-xxxx` value.
+3. Settings → **Connected calendars** → **Connect iCloud Calendar**. Type your Apple ID email and that password →
+   **Check and connect**. Pick a calendar → **Save**.
+4. Check, with a test calendar first:
+   - your events for the next 6 months appear, including all-day and repeating ones;
+   - edit an imported event in the app → **Sync now** → the change shows on your iPhone/Mac;
+   - edit one occurrence of a repeating event on the phone → **Sync now** → only that occurrence changes here;
+   - delete an event on the phone → it disappears here after the next sync;
+   - revoke the app-specific password at appleid.apple.com → **Sync now** → the card says "Reconnect";
+   - logs show only `[calendar-sync]` lines with ids and short codes, never the email or password.
+5. Disconnect deletes the stored password. Also delete the app-specific password at appleid.apple.com.
+
+The password is stored encrypted with the key derived from `JWT_SECRET`. If `JWT_SECRET` is ever rotated, each
+iCloud connection shows "Reconnect" and needs the password typed again (or a new one).

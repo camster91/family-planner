@@ -13,6 +13,7 @@ import CalendarRemovalDialog, {
 } from "./CalendarRemovalDialog";
 import SettingsDisclosure from "./SettingsDisclosure";
 import SettingsIcon from "./SettingsIcon";
+import ICloudConnectForm from "./ICloudConnectForm";
 import {
   useSettingsCopy,
   useCalendarSyncCopy,
@@ -121,6 +122,7 @@ const OUTCOMES: Record<string, { ok: boolean; key: SettingsMessage }> = {
 const CONNECT_LABELS: Record<string, SettingsMessage> = {
   google: "connectGoogle",
   microsoft: "connectOutlook",
+  icloud: "connectICloud",
 };
 
 const BUTTON =
@@ -168,6 +170,8 @@ export default function CalendarSyncSection({
   // Keeps "Last synced 3 min ago" current (#271).
   const now = useNow(30 * 1000) ?? Date.now();
   const [disconnecting, setDisconnecting] = useState<Connection | null>(null);
+  // iCloud connects with a form (Apple ID + app-specific password), not OAuth.
+  const [icloudOpen, setIcloudOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<SettingsFeedback | null>(null);
   const [notice, setNotice] = useState<SettingsFeedback | null>(null);
@@ -270,9 +274,13 @@ export default function CalendarSyncSection({
   };
 
   const connect = async (provider: string) => {
-    setBusy(`connect:${provider}`);
     setError(null);
     setNotice(null);
+    if (provider === "icloud") {
+      setIcloudOpen(true);
+      return;
+    }
+    setBusy(`connect:${provider}`);
     try {
       const res = await fetch(
         `/api/calendar/connections/${encodeURIComponent(provider)}/start`,
@@ -686,7 +694,20 @@ export default function CalendarSyncSection({
         </ul>
       )}
 
-      {connectable.length > 0 && (
+      {icloudOpen && (
+        <ICloudConnectForm
+          onCancel={() => setIcloudOpen(false)}
+          onConnected={async ({ id }) => {
+            setIcloudOpen(false);
+            setNotice(settingsFeedback("connected"));
+            const list = await load();
+            const fresh = list?.find((c) => c.id === id);
+            if (fresh && !fresh.calendar_id) void openPicker(fresh);
+          }}
+        />
+      )}
+
+      {connectable.length > 0 && !icloudOpen && (
         <div className="flex flex-wrap gap-2">
           {connectable.map((p) => (
             <button

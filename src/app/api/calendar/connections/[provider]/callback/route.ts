@@ -9,7 +9,7 @@ import {
   appOrigin,
   getProviderConfig,
   isCalendarSyncEnabled,
-  isProvider,
+  isOAuthProvider,
 } from "@/lib/calendar-sync/config";
 import { consumeOAuthState } from "@/lib/calendar-sync/oauth";
 import { oauthFor } from "@/lib/calendar-sync/providers";
@@ -57,7 +57,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
   try {
     if (!isCalendarSyncEnabled()) return notFound();
     const { provider } = await context.params;
-    if (!isProvider(provider)) return notFound();
+    if (!isOAuthProvider(provider)) return notFound();
     const config = getProviderConfig(provider);
     if (!config) return notFound();
 

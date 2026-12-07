@@ -8,13 +8,40 @@
 
 import { isTokenKeyConfigured, isValidTokenKey } from "./token-crypto";
 
-export const PROVIDERS = ["google", "microsoft"] as const;
+export const PROVIDERS = ["google", "microsoft", "icloud"] as const;
 export type Provider = (typeof PROVIDERS)[number];
+/** Providers that connect through OAuth (start + callback routes). */
+export const OAUTH_PROVIDERS = ["google", "microsoft"] as const;
+export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
 
 export const PROVIDER_LABELS: Record<Provider, string> = {
   google: "Google Calendar",
   microsoft: "Outlook / Microsoft 365",
+  icloud: "iCloud Calendar",
 };
+
+/**
+ * iCloud two-way sync (CalDAV, Apple ID + app-specific password) is off
+ * unless this Worker var is exactly "1" (wrangler.jsonc ships "0"). It needs
+ * no OAuth app and no new secret: the password is stored with secret-box.ts,
+ * the same JWT_SECRET-derived key that already protects ICS subscription
+ * URLs and the AI key. See docs/architecture/CALENDAR_SYNC.md.
+ */
+export const ICLOUD_SYNC_READY_ENV = "FAMILY_ICLOUD_CALENDAR_SYNC_READY";
+
+export function isICloudSyncEnabled(source: Env = process.env): boolean {
+  return (
+    source[ICLOUD_SYNC_READY_ENV] === "1" &&
+    (source.JWT_SECRET ?? "").length > 0
+  );
+}
+
+export function isOAuthProvider(value: unknown): value is OAuthProvider {
+  return (
+    typeof value === "string" &&
+    (OAUTH_PROVIDERS as readonly string[]).includes(value)
+  );
+}
 
 export interface ProviderConfig {
   provider: Provider;
@@ -63,7 +90,7 @@ function appOriginFrom(source: Env): string | null {
   return url.origin;
 }
 
-export function redirectUriFor(provider: Provider): string | null {
+export function redirectUriFor(provider: OAuthProvider): string | null {
   const origin = appOrigin();
   return origin
     ? `${origin}/api/calendar/connections/${provider}/callback`
@@ -73,6 +100,12 @@ export function redirectUriFor(provider: Provider): string | null {
 const TENANT_RE = /^[A-Za-z0-9.-]{1,64}$/;
 
 export function getProviderConfig(provider: Provider): ProviderConfig | null {
+  if (provider === "icloud") {
+    // No OAuth client: the config only says "this provider is on".
+    return isICloudSyncEnabled()
+      ? { provider, clientId: "", clientSecret: "", redirectUri: "" }
+      : null;
+  }
   if (!isTokenKeyConfigured()) return null;
   const redirectUri = redirectUriFor(provider);
   if (!redirectUri) return null;

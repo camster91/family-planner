@@ -279,6 +279,27 @@ export const settingsEnglish = {
   opening: "Opening…",
   connectGoogle: "Connect Google Calendar",
   connectOutlook: "Connect Outlook",
+  connectICloud: "Connect iCloud Calendar",
+  icloudHowTo:
+    "iCloud needs an app-specific password, not your normal Apple ID password.",
+  icloudStep1: "Sign in at appleid.apple.com.",
+  icloudStep2:
+    "Open Sign-In and Security, then App-Specific Passwords, and make one called Herewoven.",
+  icloudStep3: "Type your Apple ID email and that password here.",
+  icloudLink: "Open appleid.apple.com",
+  icloudAppleId: "Apple ID email",
+  icloudAppPassword: "App-specific password",
+  icloudPasswordHint:
+    "It looks like xxxx-xxxx-xxxx-xxxx. It is stored encrypted and only used to sync. You can remove it at appleid.apple.com at any time.",
+  icloudSubmit: "Check and connect",
+  icloudChecking: "Checking with iCloud…",
+  icloudInvalidAppleId: "Enter the email address of your Apple ID.",
+  icloudInvalidPassword:
+    "That is not an app-specific password. It has four groups of four letters, like xxxx-xxxx-xxxx-xxxx.",
+  icloudRejected:
+    "Apple did not accept that Apple ID and app-specific password. Check both, or make a new app-specific password.",
+  icloudUnreachable: "Could not reach iCloud. Try again in a few minutes.",
+  icloudTooMany: "Too many tries. Wait 10 minutes and try again.",
   connectProvider: "Connect {provider}",
   syncLabel: "Sync now: {provider}",
   changeCalendarLabel: "Change calendar for {provider}",
@@ -616,6 +637,27 @@ export const settingsSpanish: Record<SettingsMessage, string> = {
   opening: "Abriendo…",
   connectGoogle: "Conectar Google Calendar",
   connectOutlook: "Conectar Outlook",
+  connectICloud: "Conectar Calendario de iCloud",
+  icloudHowTo:
+    "iCloud necesita una contraseña específica de app, no la contraseña normal de tu Apple ID.",
+  icloudStep1: "Inicia sesión en appleid.apple.com.",
+  icloudStep2:
+    "Abre Inicio de sesión y seguridad, luego Contraseñas específicas de app, y crea una llamada Herewoven.",
+  icloudStep3: "Escribe aquí el correo de tu Apple ID y esa contraseña.",
+  icloudLink: "Abrir appleid.apple.com",
+  icloudAppleId: "Correo del Apple ID",
+  icloudAppPassword: "Contraseña específica de app",
+  icloudPasswordHint:
+    "Se ve así: xxxx-xxxx-xxxx-xxxx. Se guarda cifrada y solo se usa para sincronizar. Puedes quitarla en appleid.apple.com cuando quieras.",
+  icloudSubmit: "Comprobar y conectar",
+  icloudChecking: "Comprobando con iCloud…",
+  icloudInvalidAppleId: "Escribe el correo electrónico de tu Apple ID.",
+  icloudInvalidPassword:
+    "Esa no es una contraseña específica de app. Tiene cuatro grupos de cuatro letras, como xxxx-xxxx-xxxx-xxxx.",
+  icloudRejected:
+    "Apple no aceptó ese Apple ID y esa contraseña específica de app. Revisa ambos o crea una contraseña nueva.",
+  icloudUnreachable: "No se pudo conectar con iCloud. Vuelve a intentarlo en unos minutos.",
+  icloudTooMany: "Demasiados intentos. Espera 10 minutos y vuelve a intentarlo.",
   connectProvider: "Conectar {provider}",
   syncLabel: "Sincronizar ahora: {provider}",
   changeCalendarLabel: "Cambiar calendario de {provider}",
