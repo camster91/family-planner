@@ -78,6 +78,51 @@ npm run dev    # http://localhost:3000
 
 Register at `/register` (or sign in with a fixture account) and create or join a family.
 
+### Local D1 (production-like, no Postgres)
+
+Production runs on Cloudflare D1 + private R2. To run the app on the same
+storage locally, skip steps 2–5 and use:
+
+```bash
+npm run dev:d1         # migrate + seed on first run, then start on http://localhost:3000
+npm run dev:d1:reset   # wipe local D1/R2 state, migrate and reseed (no server)
+npm run dev:d1:setup   # apply new migrations / seed if never seeded (no server)
+npm run dev:d1:smoke   # fresh state, start, sign in, load /dashboard, stop (CI uses this)
+```
+
+Options (after `--`): `--port 3001`, `--reseed` (refresh the demo rows),
+`--anchor 2026-01-05T12:00:00Z` (pin dates instead of using today).
+
+What it does (`scripts/cloudflare/local-dev.mjs`, plain Node, works on Windows and Linux):
+
+- Writes a local-only Wrangler config to `.wrangler/local-dev/` (gitignored): no account id, a fabricated database id, the production `vars` with `NEXT_PUBLIC_APP_URL` set to localhost.
+- Applies every migration in `database/cloudflare/` with `wrangler d1 migrations apply --local`. Nothing ever runs with `--remote`.
+- Seeds the #154 fixture households (`src/lib/fixtures/dataset.ts`, the same data as `fixtures:seed` and E2E) anchored to today. Sign in as `parent.a@example.test` with the shared fake fixture password from [docs/testing/TEST_DATA.md](docs/testing/TEST_DATA.md).
+- Starts the private password-compute Worker with `wrangler dev --local`, then `next dev` with `HEREWOVEN_STORAGE=d1`. `next.config.js` binds the local D1 (`DB`), R2 (`UPLOADS`) and password service only when this script sets `HEREWOVEN_LOCAL_D1_CONFIG`.
+
+How it differs from the Postgres path:
+
+| | Postgres (`npm run dev`) | Local D1 (`npm run dev:d1`) |
+| --- | --- | --- |
+| Database | Docker Postgres, `DATABASE_URL` | Miniflare D1 file under `.wrangler/local-dev/state` |
+| Schema | `scripts/migrate.js` | `database/cloudflare/*.sql` (production migrations) |
+| Uploads | Local disk paths | Local R2 bucket |
+| Passwords | In-process bcrypt | Private password-compute Worker (as in production) |
+| Seed | `FIXTURES_ALLOW=1 npm run fixtures:seed` | Automatic on first run; `dev:d1:reset` to start over |
+| Secrets | `.env.local` | None needed; a fabricated local `JWT_SECRET` is used unless you set one |
+
+Windows: `workerd` cannot start or open its SQLite files past the 260-character
+path limit. Keep the checkout path short (for example `C:\src\family-planner`).
+If it is long, map it to a drive letter (`subst W: <checkout>` and run from
+`W:\`) and set `HEREWOVEN_LOCAL_D1_STATE` to a short folder such as
+`%TEMP%\herewoven-d1`.
+
+Limits: it is `next dev`, not the built Worker, so Worker-only code
+(`src/cloudflare/app-worker.mjs`, the compute-pool Durable Objects) is not
+exercised; use `scripts/cloudflare/local-runtime.mjs` with a built runtime for
+that. Jest integration tests and E2E still need Postgres; see
+[docs/plans/retire-postgres-dev-ci.md](docs/plans/retire-postgres-dev-ci.md).
+
 ### Running the full stack in Docker instead
 
 ```bash
