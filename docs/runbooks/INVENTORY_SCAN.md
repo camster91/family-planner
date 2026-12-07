@@ -42,9 +42,9 @@ month regardless.
 
 ## 3. Enable (production, approval required)
 
-Production containers inherit their environment from the running container on every release
-(`.github/scripts/deploy-vps.sh`), so the variable is added once to the running container's configuration on the VPS,
-in the same place as `JWT_SECRET` and the other runtime secrets:
+Production runs on Cloudflare Workers. Add the key once as a Worker secret
+(`npx wrangler secret put <NAME>`), in the same place as `JWT_SECRET` and the other runtime secrets; other
+values go in `wrangler.jsonc` `vars`:
 
 1. With Cameron's approval, add `INVENTORY_SCAN_ANTHROPIC_API_KEY=<key>` (and optionally `INVENTORY_SCAN_DAILY_LIMIT`,
    `INVENTORY_SCAN_MODEL`) to the production app container's environment and recreate it. Do not print the value in

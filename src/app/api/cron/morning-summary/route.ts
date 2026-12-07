@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 // is never logged or echoed.
 //
 // Nothing in the app calls this. It runs only when the operator schedules it
-// (Coolify scheduled task or host cron, docs/runbooks/COOLIFY_DEPLOY.md).
+// (an external scheduler calling this route with the cron secret).
 // Safe to retry or double-call: each person gets at most one summary per local
 // day (src/lib/morning-summary-server.ts). `tz` is the zone used for members
 // who have none saved (else UTC); an unknown zone is 400.

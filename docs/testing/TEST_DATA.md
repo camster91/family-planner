@@ -56,6 +56,8 @@ Code:
 - `src/lib/fixtures/index.ts`: import from `@/lib/fixtures` in tests.
 - `scripts/fixtures.mjs`: the CLI behind the npm scripts.
 
+Local D1: `npm run dev:d1` / `dev:d1:reset` (`scripts/cloudflare/local-dev.mjs`) seed the same `buildFixtureDataset` rows into a local D1 as SQL upserts, anchored to today unless `--anchor` is given. They need no `DATABASE_URL` or `FIXTURES_ALLOW` because they only ever write the local Wrangler state under `.wrangler/local-dev/`. See `SETUP.md`, "Local D1".
+
 ### Target guard (fails closed)
 The CLI refuses, before it opens a connection, unless **all** of these hold:
 1. `FIXTURES_ALLOW` is exactly `1`.
