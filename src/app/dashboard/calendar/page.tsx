@@ -13,6 +13,7 @@ import { isParentRole } from "@/lib/role-capabilities";
 import { eventPeopleReady } from "@/lib/event-participants";
 import { readHouseholdPeopleOptions } from "@/lib/household-people-options";
 import CalendarPageClient from "./CalendarPageClient";
+import CalendarSyncHealthBanner from "@/components/calendar/CalendarSyncHealthBanner";
 
 interface CalendarPageProps {
   searchParams: Promise<{
@@ -115,7 +116,13 @@ export default async function CalendarPage({
     ? await readHouseholdPeopleOptions(owner.familyId, "/dashboard/calendar")
     : [];
 
+  // Parents only: a connected calendar that stopped syncing (needs reconnect,
+  // keeps failing or a week without a successful sync).
+  const syncHealthBanner = isParentRole(user?.role) && isCalendarSyncEnabled();
+
   return (
+    <>
+    {syncHealthBanner && <CalendarSyncHealthBanner className="mb-4" />}
     <CalendarPageClient
       events={[]}
       initialOwner={owner}
@@ -138,5 +145,6 @@ export default async function CalendarPage({
         isParentRole(user?.role) && isCalendarSyncEnabled()
       }
     />
+    </>
   );
 }
