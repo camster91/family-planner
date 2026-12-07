@@ -2,6 +2,7 @@ import {
   isLegacyAnalyticsType,
   legacyAnalyticsTypeFilter,
   pruneLegacyAnalytics,
+  pruneAllLegacyAnalytics,
   LEGACY_ANALYTICS_RETENTION_DAYS,
   LEGACY_ANALYTICS_RETENTION_MS,
 } from '../legacy-analytics'
@@ -34,6 +35,23 @@ describe('legacy analytics', () => {
         type: { startsWith: 'event\\_', notIn: ['event_created'] },
       },
     })
+  })
+
+  it('prunes every household for the cron run, legacy types only', async () => {
+    const deleteMany = jest.fn().mockResolvedValue({ count: 7 })
+    const now = new Date('2026-09-30T12:00:00Z')
+    await expect(pruneAllLegacyAnalytics({ activity: { deleteMany } } as never, now)).resolves.toBe(7)
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: {
+        created_at: { lt: new Date('2026-07-02T12:00:00Z') },
+        type: { startsWith: 'event\\_', notIn: ['event_created'] },
+      },
+    })
+  })
+
+  it('lets the cron see an all-household prune failure', async () => {
+    const deleteMany = jest.fn().mockRejectedValue(new Error('db down'))
+    await expect(pruneAllLegacyAnalytics({ activity: { deleteMany } } as never)).rejects.toThrow('db down')
   })
 
   it('does nothing without a household id', async () => {
