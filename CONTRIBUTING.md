@@ -9,7 +9,7 @@ Family Planner uses issue-first, reviewable vertical slices.
 - Record unclear requirements as assumptions/questions instead of inventing product behaviour.
 
 ## Local setup and checks
-Set up a checkout with [SETUP.md](SETUP.md) (Node 22 from `.nvmrc`, `npm ci`, PostgreSQL 17, `node scripts/migrate.js`).
+Set up a checkout with [SETUP.md](SETUP.md) (Node 22 from `.nvmrc`, `npm ci`, then `npm run dev` on local D1). The Jest DB integration tests still need the PostgreSQL 17 appendix in SETUP.md.
 
 Before opening a PR, run the gate that matches CI's `Build & Test` job (`.github/workflows/release.yml`):
 
