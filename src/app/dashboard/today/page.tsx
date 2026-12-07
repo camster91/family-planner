@@ -15,6 +15,8 @@ import { loadGetStarted, loadTodayStarts } from "./get-started-data";
 import { isDoneStatus, isOpenStatus } from "@/lib/home-summary";
 import { isProfileChoreEnabled } from "@/lib/chore-profile";
 import { Suspense } from "react";
+import { isCalendarSyncEnabled } from "@/lib/calendar-sync/config";
+import CalendarSyncHealthBanner from "@/components/calendar/CalendarSyncHealthBanner";
 // The existing server readiness/role gate decides whether this optional
 // workspace (and the setup card) is rendered. Dormant ones need not enter the
 // cold board, so they are split in a client wrapper.
@@ -170,6 +172,11 @@ export default async function TodayBoardPage({
           part="getStarted"
           art={<GetStartedArt />}
         />
+      )}
+      {/* Parents only, never on the shared fridge board: a connected calendar
+          that stopped syncing, with a way to reconnect it. */}
+      {user.role === "parent" && !fridgeMode && isCalendarSyncEnabled() && (
+        <CalendarSyncHealthBanner className="mb-4" />
       )}
       <HomeSummary
         viewer={viewer}
