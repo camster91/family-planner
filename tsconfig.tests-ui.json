@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.cache/tsc/tests-ui.tsbuildinfo"
+  },
+  "include": [
+    "next-env.d.ts",
+    "src/**/*.d.ts",
+    "src/__tests__/**/*.ts",
+    "src/__tests__/**/*.tsx",
+    "src/cloudflare/**/__tests__/**/*.ts",
+    "src/cloudflare/**/__tests__/**/*.tsx",
+    "src/components/**/__tests__/**/*.ts",
+    "src/components/**/__tests__/**/*.tsx",
+    "src/i18n/**/__tests__/**/*.ts",
+    "src/i18n/**/__tests__/**/*.tsx"
+  ],
+  "exclude": [
+    "node_modules",
+    ".open-next",
+    ".wrangler"
+  ]
+}
