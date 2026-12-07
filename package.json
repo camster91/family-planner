@@ -34,6 +34,7 @@
     "perf:baseline": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning scripts/perf-baseline.mjs",
     "backfill:meals-groceries": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning scripts/backfill-meals-groceries.mjs",
     "beta:scorecard": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning scripts/beta-scorecard.mjs",
+    "play:screenshots": "node --experimental-strip-types --experimental-loader=./scripts/node-ts-loader.mjs --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning scripts/play-store/screenshots.ts",
     "cloudflare:inventory": "node scripts/cloudflare/inventory.mjs",
     "cloudflare:test:schema": "node scripts/cloudflare/schema-smoke.mjs",
     "cloudflare:test:identity": "node scripts/cloudflare/identity-smoke.mjs",
