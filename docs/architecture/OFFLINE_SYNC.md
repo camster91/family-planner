@@ -45,13 +45,42 @@ Only explicitly reviewed, low-risk actions may queue offline. Initial candidates
 Do not queue destructive deletion, parent verification/reward approval, security/account changes, sensitive finance/medical actions or other operations requiring fresh server authorization.
 
 **Implemented allowlist (#162/#135):** personal `list-item.set-checked`, shared-tablet
-`device.list-item.set-checked`, shared-tablet `device.list-item.add`, and personal
-`list-item.grocery-add` (submitted grocery quick adds). Generic list creation and other candidates
+`device.list-item.set-checked`, shared-tablet `device.list-item.add`, personal
+`list-item.grocery-add` (submitted grocery quick adds) and personal `chore.complete` (kid home
+"mark done", see below). Generic list creation and other candidates
 are not queueable. The allowlist is code
 (`QUEUEABLE_ACTIONS` in `src/lib/offline-queue.ts`): each entry fixes method, path, parser,
 namespace and action version, so the queue never replays an arbitrary request. Never queueable:
 deletes, finance (budget, transactions, allowance), chore verification/reward approval,
 account/auth/password/PIN, pairing/elevation, invites, exports and medical records.
+
+### `chore.complete` (kid home offline "mark done", owner approval 2026-12)
+
+- **Payload (stored):** `{ choreId, assignedTo, completionEpoch }` only: the chore id and what
+  the child saw (the chore's `assigned_to` and `preparation_epoch`). No title or photo.
+- **Wire:** `POST /api/chores/complete` with `Idempotency-Key` (the operation id) and body
+  `{ choreId, expected: { assignedTo, completionEpoch } }`. Person namespace only; one-way
+  (Undo is never queued). Target `chore:<id>`, so a repeat tap replaces the earlier intent.
+- **Retries:** the receipt (action `chore.complete`, user scope, 7 days) is checked before
+  anything else. A retry after a lost response replays the first answer
+  (`Idempotency-Replayed: true`) and never completes or adds an activity twice. PostgreSQL uses
+  `withIdempotency`; D1 writes the receipt in the same native batch as the completion. Completion
+  never awards XP (only a parent's check does), so there is nothing to double-award.
+- **Conflicts (all final for the queue, never retried):** reassigned since the tap → 409
+  `CHORE_REASSIGNED`; completion state moved and the chore is open again (done then undone, or
+  sent back by a parent) → 409 `CHORE_CHANGED_SINCE_QUEUED`; deleted → 404; another household →
+  403; key reused for a different body → 422. If someone else already completed it, the tick is
+  satisfied: 200 `alreadyCompleted`. Refusals store no receipt. A parent edit of the chore's
+  reference photo also moves the epoch; that refusal is conservative and one tap fixes it.
+- **UI:** offline (or when the direct request drops) the kid home queues the tick and the row
+  says "Saved, will sync". A synced replay refreshes; a refused or failed one is discarded, the
+  chore comes back and a short toast says why. Undo before it syncs drops the saved tick. The
+  kid home opens the person queue on mount (like the grocery list) so its owner is confirmed
+  while online. Code: `src/components/dashboard/use-chore-completion-sync.ts`.
+- **Tests:** `src/lib/__tests__/offline-queue.test.ts` (entry), `src/app/api/chores/__tests__/complete-offline-replay.test.ts`
+  (PostgreSQL harness), `scripts/cloudflare/fixtures/chore-state.ts` (D1 smoke),
+  `src/components/dashboard/__tests__/KidHome-offline.test.tsx` (UI states),
+  `e2e/kid-offline-chore.spec.ts`.
 
 Personal create server prerequisite (#135): `POST /api/lists/items/create` accepts an optional
 `Idempotency-Key` with action `list-item.add`. Its item and completed response are atomic, so
