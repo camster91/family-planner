@@ -156,6 +156,38 @@ built and needs Cameron's approval first.
 - **Client secret leaked:** make a new secret at Google / Microsoft, update the variable, restart. Existing
   connections keep working.
 
+## When sync breaks (health)
+
+Needs D1 migration `0027_calendar_sync_health.sql` (PostgreSQL:
+`database/migration-zzzzzzzzzzzzzzzzzzzzzz-calendar-sync-health.sql`), applied **before** the code is deployed.
+It adds `last_success_at`, `failure_count` (failures in a row) and `last_error_code` to `CalendarConnection`.
+
+Each connection gets a health (`src/lib/calendar-sync/health.ts`):
+
+| Health | When | Parent sees |
+| --- | --- | --- |
+| `needs_reconnect` | access revoked or expired (`reauth_required`) | at once |
+| `failing` | 3 failed syncs in a row, or an error and no success for 24 hours | yes |
+| `stale` | says "ok" but no successful sync for 7 days (sync is not running) | yes |
+| `ok` / `setup` | syncing, one or two passing errors, or no calendar chosen yet | no |
+
+Syncs only run when someone opens the calendar or presses **Sync now** (no scheduler), so the limits count
+attempts, not hours.
+
+- **Parents:** a banner on Today (not fridge mode) and on Calendar, and a notice at the top of Settings →
+  Connected calendars, with **Reconnect** (only the person who connected it can reconnect). Teens, children and the
+  fridge board never see it.
+- **Logs:** one line when a calendar starts failing, `calendar_sync.unhealthy` (warn), and one when it recovers,
+  `calendar_sync.recovered`. Fields: provider, health, status, error code, failures in a row. No ids, names,
+  emails or event text. Search Workers Logs for `calendar_sync.unhealthy`.
+- **Owner check:** `GET /api/ops/calendar-sync-health` with header `x-cron-secret: <CRON_SECRET>` (the same
+  secret as `/api/cron/*`; no new secret). Unset secret: 500. Wrong or missing: 401. It returns counts only:
+  connections by provider and status/health, the oldest time since a successful sync (seconds) and error codes.
+
+```bash
+curl -s -H "x-cron-secret: $CRON_SECRET" https://family.ashbi.ca/api/ops/calendar-sync-health
+```
+
 ## Rotate `CALENDAR_TOKEN_KEY`
 
 1. With `wrangler secret put`, set `CALENDAR_TOKEN_KEY_PREVIOUS` to the current key and `CALENDAR_TOKEN_KEY` to a new
