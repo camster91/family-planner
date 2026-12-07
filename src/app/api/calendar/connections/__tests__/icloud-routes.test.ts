@@ -29,12 +29,14 @@ import { db, req, params, bodyOf, FAMILY_A, type UserKey } from "@/__tests__/hel
 import { ProviderHttpError } from "@/lib/calendar-sync/http";
 import { openICloudCredentials } from "@/lib/calendar-sync/icloud-credentials";
 import { clearSyncEnv, setSyncEnv } from "@/lib/calendar-sync/__tests__/fakes";
+import { FAKE_APP_PASSWORD, fakeAppPassword } from "@/lib/calendar-sync/__tests__/fake-caldav";
 
 const providerState = require("@/lib/calendar-sync/providers").__state as {
   listCalendars: jest.Mock;
 };
 
-const PASSWORD = "abcd-efgh-ijkl-mnop";
+const PASSWORD = FAKE_APP_PASSWORD;
+const OTHER_PASSWORD = fakeAppPassword(110);
 const APPLE_ID = "parent@example.test";
 
 function connect(as: UserKey | null, body: unknown = { apple_id: APPLE_ID, app_password: PASSWORD }, provider = "icloud") {
@@ -111,7 +113,7 @@ describe("roles", () => {
 describe("connect", () => {
   it.each([
     [{ apple_id: "not-an-email", app_password: PASSWORD }, "invalid_apple_id"],
-    [{ apple_id: APPLE_ID, app_password: "my-real-apple-password" }, "invalid_app_password"],
+    [{ apple_id: APPLE_ID, app_password: "too short" }, "invalid_app_password"],
     [{ apple_id: APPLE_ID }, "invalid_app_password"],
   ])("refuses %j before calling iCloud", async (body, code) => {
     const res = await connect("parentA", body);
@@ -138,7 +140,7 @@ describe("connect", () => {
   });
 
   it("verifies, then stores the credentials sealed and returns no secret", async () => {
-    const res = await connect("parentA", { apple_id: " Parent@Example.TEST ", app_password: "ABCD EFGH IJKL MNOP" });
+    const res = await connect("parentA", { apple_id: " Parent@Example.TEST ", app_password: PASSWORD.toUpperCase().replace(/-/g, " ") });
     expect(res.status).toBe(201);
     const auth = providerState.listCalendars.mock.calls[0][0] as string;
     expect(auth).toBe(`Basic ${Buffer.from(`${APPLE_ID}:${PASSWORD}`).toString("base64")}`);
@@ -156,11 +158,11 @@ describe("connect", () => {
     expect(openICloudCredentials(row.access_token_enc, FAMILY_A, "teen-a")).toBeNull();
 
     // Reconnecting replaces the stored password on the same row.
-    const again = await connect("parentA", { apple_id: APPLE_ID, app_password: "zzzz-yyyy-xxxx-wwww" });
+    const again = await connect("parentA", { apple_id: APPLE_ID, app_password: OTHER_PASSWORD });
     expect(again.status).toBe(200);
     expect(db.rows("calendarConnection").filter((c) => c.provider === "icloud")).toHaveLength(1);
     const updated = db.rows("calendarConnection").find((c) => c.provider === "icloud")!;
-    expect(openICloudCredentials(updated.access_token_enc, FAMILY_A, "parent-a")?.password).toBe("zzzz-yyyy-xxxx-wwww");
+    expect(openICloudCredentials(updated.access_token_enc, FAMILY_A, "parent-a")?.password).toBe(OTHER_PASSWORD);
   });
 
   it("another household never sees the connection", async () => {

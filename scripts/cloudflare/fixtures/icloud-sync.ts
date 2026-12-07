@@ -22,6 +22,7 @@ import {
   FakeCalDav,
   SERIES_ICS,
   SINGLE_ICS,
+  fakeAppPassword,
 } from "../../../src/lib/calendar-sync/__tests__/fake-caldav";
 
 function check(value: unknown, message: string): asserts value {
@@ -145,7 +146,7 @@ export async function testICloudSync(db: D1Store) {
   );
 
   // Password revoked at appleid.apple.com -> 401 -> reconnect, stored password cleared.
-  server.password = "zzzz-zzzz-zzzz-zzzz";
+  server.password = fakeAppPassword(122);
   server.put("new.ics", SINGLE_ICS.replace("swim-1", "swim-2"));
   const revoked = await syncD1CalendarConnection(actor, id, { ...deps, now: new Date("2026-10-28T12:10:00Z") });
   check(revoked?.status === "reauth_required", "401 marks the connection for reconnect");

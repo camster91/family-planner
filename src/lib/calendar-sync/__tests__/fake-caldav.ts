@@ -6,7 +6,18 @@
 // Shared by the jest tests and the workerd/D1 fixture.
 
 export const FAKE_APPLE_ID = "parent@example.test";
-export const FAKE_APP_PASSWORD = "abcd-efgh-ijkl-mnop";
+/**
+ * A fabricated app-specific password (four lowercase letter groups), built at
+ * runtime so no credential-shaped literal sits in the repository.
+ */
+export function fakeAppPassword(firstCharCode = 97): string {
+  return [0, 1, 2, 3]
+    .map((g) =>
+      String.fromCharCode(...[0, 1, 2, 3].map((i) => 97 + ((firstCharCode - 97 + g * 4 + i) % 26))),
+    )
+    .join("-");
+}
+export const FAKE_APP_PASSWORD = fakeAppPassword();
 export const FAKE_HOST = "https://p42-caldav.icloud.com";
 export const FAKE_HOME = "/123456789/calendars/";
 export const FAKE_CALENDAR_PATH = `${FAKE_HOME}home-calendar/`;

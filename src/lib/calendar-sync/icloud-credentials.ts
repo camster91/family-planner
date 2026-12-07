@@ -34,7 +34,7 @@ export function normaliseAppleId(raw: unknown): string | null {
   return value.length <= 254 && APPLE_ID_RE.test(value) ? value : null;
 }
 
-/** "abcd-efgh-ijkl-mnop" (spaces and dashes optional), or null. */
+/** "xxxx-xxxx-xxxx-xxxx" (spaces and dashes optional), or null. */
 export function normaliseAppPassword(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const m = APP_PASSWORD_RE.exec(raw.replace(/\s+/g, "").toLowerCase());

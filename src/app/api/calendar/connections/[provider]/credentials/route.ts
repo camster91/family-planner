@@ -78,7 +78,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return fail(
         400,
         "invalid_app_password",
-        "Enter an app-specific password: four groups of four letters, like abcd-efgh-ijkl-mnop",
+        "Enter an app-specific password: four groups of four letters, like xxxx-xxxx-xxxx-xxxx",
       );
 
     const familyId = auth.user.family_id;

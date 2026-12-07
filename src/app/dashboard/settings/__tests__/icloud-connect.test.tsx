@@ -8,6 +8,7 @@ import * as React from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import CalendarSyncSection from '../CalendarSyncSection'
+import { FAKE_APP_PASSWORD } from '@/lib/calendar-sync/__tests__/fake-caldav'
 
 type Call = { url: string; method: string; body: any }
 
@@ -82,12 +83,12 @@ it('connects and opens the calendar picker', async () => {
   const calls = mockApi({ status: 201, body: { connection: ICLOUD } })
   await openForm()
   await userEvent.type(screen.getByLabelText('Apple ID email'), 'pat@example.test')
-  await userEvent.type(screen.getByLabelText('App-specific password'), 'abcd-efgh-ijkl-mnop')
+  await userEvent.type(screen.getByLabelText('App-specific password'), FAKE_APP_PASSWORD)
   await userEvent.click(screen.getByRole('button', { name: 'Check and connect' }))
   await waitFor(() => expect(screen.getByLabelText('Calendar to sync')).toBeInTheDocument())
   const post = calls.find((c) => c.url.endsWith('/credentials'))!
   expect(post.method).toBe('POST')
-  expect(post.body).toEqual({ apple_id: 'pat@example.test', app_password: 'abcd-efgh-ijkl-mnop' })
+  expect(post.body).toEqual({ apple_id: 'pat@example.test', app_password: FAKE_APP_PASSWORD })
   expect(screen.queryByTestId('icloud-connect-form')).not.toBeInTheDocument()
   expect(screen.getByText('Calendar connected.')).toBeInTheDocument()
 })
@@ -96,7 +97,7 @@ it('explains a rejected password and keeps the form open', async () => {
   mockApi({ status: 400, body: { error: 'x', code: 'icloud_rejected' } })
   await openForm()
   await userEvent.type(screen.getByLabelText('Apple ID email'), 'pat@example.test')
-  await userEvent.type(screen.getByLabelText('App-specific password'), 'abcd-efgh-ijkl-mnop')
+  await userEvent.type(screen.getByLabelText('App-specific password'), FAKE_APP_PASSWORD)
   await userEvent.click(screen.getByRole('button', { name: 'Check and connect' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Apple did not accept')
   expect(screen.getByTestId('icloud-connect-form')).toBeInTheDocument()

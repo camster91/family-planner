@@ -19,7 +19,9 @@ import {
   HOME_LISTING_XML,
   SERIES_ICS,
   SINGLE_ICS,
+  fakeAppPassword,
   fakeAuthorization,
+  FAKE_APP_PASSWORD,
 } from "./fake-caldav";
 import type { EventInput } from "../types";
 
@@ -89,21 +91,21 @@ describe("caldav-xml", () => {
 
 describe("credentials", () => {
   it("accepts only app-specific passwords and email Apple IDs", () => {
-    expect(normaliseAppPassword("ABCD EFGH ijkl-mnop")).toBe("abcd-efgh-ijkl-mnop");
-    expect(normaliseAppPassword("hunter2")).toBeNull();
-    expect(normaliseAppPassword("abcd-efgh-ijkl-mno1")).toBeNull();
+    expect(normaliseAppPassword(FAKE_APP_PASSWORD.toUpperCase().replace(/-/g, " "))).toBe(FAKE_APP_PASSWORD);
+    expect(normaliseAppPassword("short")).toBeNull();
+    expect(normaliseAppPassword(`${FAKE_APP_PASSWORD.slice(0, -1)}1`)).toBeNull();
     expect(normaliseAppleId("  Parent@Example.TEST ")).toBe("parent@example.test");
     expect(normaliseAppleId("not-an-email")).toBeNull();
   });
 
   it("seals with secret-box, bound to household and member", () => {
-    const sealed = sealICloudCredentials({ appleId: "a@b.test", password: "abcd-efgh-ijkl-mnop" }, "fam-a", "user-a");
+    const sealed = sealICloudCredentials({ appleId: "a@b.test", password: FAKE_APP_PASSWORD }, "fam-a", "user-a");
     expect(sealed).not.toContain("abcd");
     expect(sealed).not.toContain("a@b.test");
     expect(sealed.startsWith("v1:")).toBe(true);
     expect(openICloudCredentials(sealed, "fam-a", "user-a")).toEqual({
       appleId: "a@b.test",
-      password: "abcd-efgh-ijkl-mnop",
+      password: FAKE_APP_PASSWORD,
     });
     expect(openICloudCredentials(sealed, "fam-b", "user-a")).toBeNull();
     expect(openICloudCredentials(sealed, "fam-a", "user-b")).toBeNull();
@@ -147,7 +149,7 @@ describe("iCloud adapter", () => {
 
   it("maps 401 to unauthorized and 5xx to a back-off error", async () => {
     const server = new FakeCalDav();
-    server.password = "zzzz-zzzz-zzzz-zzzz";
+    server.password = fakeAppPassword(122);
     await expect(adapterWith(server).listCalendars(fakeAuthorization())).rejects.toMatchObject({
       code: "unauthorized",
     });
@@ -336,7 +338,7 @@ describe("iCloud adapter", () => {
     await adapter.create(fakeAuthorization(), FAKE_CALENDAR_ID, input());
     for (const r of server.requests) {
       expect(r.url).not.toContain("abcd");
-      expect(r.body ?? "").not.toContain("abcd-efgh");
+      expect(r.body ?? "").not.toContain(FAKE_APP_PASSWORD.slice(0, 9));
       expect(r.body ?? "").not.toContain("parent@example.test");
     }
   });

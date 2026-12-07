@@ -290,12 +290,12 @@ export const settingsEnglish = {
   icloudAppleId: "Apple ID email",
   icloudAppPassword: "App-specific password",
   icloudPasswordHint:
-    "It looks like abcd-efgh-ijkl-mnop. It is stored encrypted and only used to sync. You can remove it at appleid.apple.com at any time.",
+    "It looks like xxxx-xxxx-xxxx-xxxx. It is stored encrypted and only used to sync. You can remove it at appleid.apple.com at any time.",
   icloudSubmit: "Check and connect",
   icloudChecking: "Checking with iCloud…",
   icloudInvalidAppleId: "Enter the email address of your Apple ID.",
   icloudInvalidPassword:
-    "That is not an app-specific password. It has four groups of four letters, like abcd-efgh-ijkl-mnop.",
+    "That is not an app-specific password. It has four groups of four letters, like xxxx-xxxx-xxxx-xxxx.",
   icloudRejected:
     "Apple did not accept that Apple ID and app-specific password. Check both, or make a new app-specific password.",
   icloudUnreachable: "Could not reach iCloud. Try again in a few minutes.",
@@ -648,12 +648,12 @@ export const settingsSpanish: Record<SettingsMessage, string> = {
   icloudAppleId: "Correo del Apple ID",
   icloudAppPassword: "Contraseña específica de app",
   icloudPasswordHint:
-    "Se ve así: abcd-efgh-ijkl-mnop. Se guarda cifrada y solo se usa para sincronizar. Puedes quitarla en appleid.apple.com cuando quieras.",
+    "Se ve así: xxxx-xxxx-xxxx-xxxx. Se guarda cifrada y solo se usa para sincronizar. Puedes quitarla en appleid.apple.com cuando quieras.",
   icloudSubmit: "Comprobar y conectar",
   icloudChecking: "Comprobando con iCloud…",
   icloudInvalidAppleId: "Escribe el correo electrónico de tu Apple ID.",
   icloudInvalidPassword:
-    "Esa no es una contraseña específica de app. Tiene cuatro grupos de cuatro letras, como abcd-efgh-ijkl-mnop.",
+    "Esa no es una contraseña específica de app. Tiene cuatro grupos de cuatro letras, como xxxx-xxxx-xxxx-xxxx.",
   icloudRejected:
     "Apple no aceptó ese Apple ID y esa contraseña específica de app. Revisa ambos o crea una contraseña nueva.",
   icloudUnreachable: "No se pudo conectar con iCloud. Vuelve a intentarlo en unos minutos.",
