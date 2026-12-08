@@ -50,15 +50,39 @@ export function FoodRecordPicker({
     [error, setError] = React.useState(false),
     [loading, setLoading] = React.useState(false);
   const latest = React.useRef({ values, context, onFailure, range });
-  latest.current = { values, context, onFailure, range };
+  React.useLayoutEffect(() => {
+    latest.current = { values, context, onFailure, range };
+  });
   const searchRef = React.useRef<HTMLInputElement>(null),
     scope = context.owner?.scope;
+  const readKey = { open, kind, submitted, offset, attempt, scope };
+  const [shownRead, setShownRead] = React.useState<typeof readKey | null>(null);
+  if (
+    !shownRead ||
+    shownRead.open !== open ||
+    shownRead.kind !== kind ||
+    shownRead.submitted !== submitted ||
+    shownRead.offset !== offset ||
+    shownRead.attempt !== attempt ||
+    shownRead.scope !== scope
+  ) {
+    setShownRead(readKey);
+    if (open) {
+      const valid = foodOptionsQuery.safeParse({
+        kind,
+        search: submitted,
+        offset,
+        selectedIds: values,
+        range: kind === "departures" ? range : undefined,
+      }).success;
+      setReply(null);
+      setError(!valid);
+      setLoading(valid);
+    }
+  }
   React.useEffect(() => {
     if (!open) return;
     let active = true;
-    setReply(null);
-    setError(false);
-    setLoading(true);
     const current = latest.current;
     let query: FoodOptionsQuery;
     try {
@@ -70,8 +94,6 @@ export function FoodRecordPicker({
         range: kind === "departures" ? current.range : undefined,
       });
     } catch {
-      setError(true);
-      setLoading(false);
       return;
     }
     void readFoodOptions(query, current.context)

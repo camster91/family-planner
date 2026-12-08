@@ -18,8 +18,19 @@ export function FoodAiProposal({
 }) {
   const text = useFoodPlanningEntryText();
   const [leaseEnded, setLeaseEnded] = React.useState(false);
-  React.useEffect(() => {
+  const lease = {
+    generatedAt: suggestion.original.generatedAt,
+    expiresAt: suggestion.original.expiresAt,
+  };
+  const [shownLease, setShownLease] = React.useState(lease);
+  if (
+    shownLease.generatedAt !== lease.generatedAt ||
+    shownLease.expiresAt !== lease.expiresAt
+  ) {
+    setShownLease(lease);
     setLeaseEnded(false);
+  }
+  React.useEffect(() => {
     const timer = setTimeout(
       () => setLeaseEnded(true),
       Math.max(0, Date.parse(suggestion.original.expiresAt) - Date.now()),

@@ -46,7 +46,9 @@ export function useBulkRecovery(
     operation = React.useRef(false),
     flushTail = React.useRef(Promise.resolve());
   const callback = React.useRef(onChanged);
-  callback.current = onChanged;
+  React.useLayoutEffect(() => {
+    callback.current = onChanged;
+  });
   const [mode, setModeState] = React.useState<
       "loading" | "legacy" | "owned" | "held"
     >("loading"),
@@ -214,7 +216,9 @@ export function useBulkRecovery(
     });
   }
   const latestLoad = React.useRef(load);
-  latestLoad.current = load;
+  React.useLayoutEffect(() => {
+    latestLoad.current = load;
+  });
   React.useEffect(() => {
     if (scope || recoveryRequested) void latestLoad.current();
     else if (ctx.current) failed(new PrepOwnerChanged());

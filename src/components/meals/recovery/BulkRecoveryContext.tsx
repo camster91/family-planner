@@ -14,8 +14,10 @@ export function useBulkFormDraft(draft: PrepDraft) {
   const recovery = useBulkRecoveryContext(),
     latest = React.useRef(recovery),
     raw = React.useRef(draft);
-  latest.current = recovery;
-  raw.current = draft;
+  React.useLayoutEffect(() => {
+    latest.current = recovery;
+    raw.current = draft;
+  });
   const [identity] = React.useState(newIdempotencyKey),
     encoded = JSON.stringify(draft),
     mode = recovery?.mode;

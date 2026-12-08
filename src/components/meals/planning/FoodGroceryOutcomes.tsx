@@ -38,14 +38,17 @@ export function FoodGroceryOutcomesView({
   const [now, setNow] = React.useState(() => Date.now());
   React.useEffect(() => {
     if (!result) return;
-    setNow(Date.now());
+    // Re-read the clock for each result, then again once its undo window ends.
     const remaining = Date.parse(result.undoExpiresAt) - Date.now();
-    if (remaining <= 0) return;
-    const timer = setTimeout(
-      () => setNow(Date.now()),
-      Math.min(remaining + 1, 2147483647),
-    );
-    return () => clearTimeout(timer);
+    const timers = [setTimeout(() => setNow(Date.now()), 0)];
+    if (remaining > 0)
+      timers.push(
+        setTimeout(
+          () => setNow(Date.now()),
+          Math.min(remaining + 1, 2147483647),
+        ),
+      );
+    return () => timers.forEach(clearTimeout);
   }, [result]);
   return (
     <section
