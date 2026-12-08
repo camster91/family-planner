@@ -1,13 +1,10 @@
-import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { featureGate } from '@/lib/feature-gate-server'
 import { authenticateWithFamily, requireParent } from '@/lib/api-auth'
 import { refusePairedDevice } from '@/lib/device-route'
 import { deletePersonListItem } from '@/lib/list-item-delete'
-import { authorizePersonListItemInTx } from '@/lib/person-list-item-authority'
 import { logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
-import { storageBackend } from '@/lib/storage-backend'
 import { readD1ListItemReconciliation } from '@/lib/cloudflare/list-read'
 
 export const dynamic = 'force-dynamic'
@@ -55,50 +52,24 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }
     const generation = parsedGeneration
 
-    if (storageBackend() === 'd1') {
-      const state = await readD1ListItemReconciliation(
-        {
-          userId: expectedUserId,
-          familyId: auth.user.family_id,
-          role: auth.user.role,
-          generation,
-        },
-        id,
-        listId,
-      )
-      return NextResponse.json(
-        state === 'held'
-          ? { state, error: 'Unable to reconcile this item' }
-          : { state },
-        {
-          status: state === 'held' ? 409 : 200,
-          headers: { 'Cache-Control': 'private, no-store' },
-        },
-      )
-    }
-
-    const state = await prisma!.$transaction(async tx => {
-      const denied = await authorizePersonListItemInTx(tx, {
+    const state = await readD1ListItemReconciliation(
+      {
+        userId: expectedUserId,
         familyId: auth.user.family_id,
-        addedBy: expectedUserId,
         role: auth.user.role,
         generation,
-      }, {})
-      if (denied) return 'held' as const
-      const list = await tx.list.findFirst({
-        where: { id: listId, family_id: auth.user.family_id },
-        select: { id: true },
-      })
-      if (!list) return 'held' as const
-      const item = await tx.listItem.findFirst({
-        where: { id, list_id: list.id },
-        select: { id: true },
-      })
-      return item ? 'found' as const : 'missing' as const
-    })
+      },
+      id,
+      listId,
+    )
     return NextResponse.json(
-      state === 'held' ? { state, error: 'Unable to reconcile this item' } : { state },
-      { status: state === 'held' ? 409 : 200, headers: { 'Cache-Control': 'private, no-store' } },
+      state === 'held'
+        ? { state, error: 'Unable to reconcile this item' }
+        : { state },
+      {
+        status: state === 'held' ? 409 : 200,
+        headers: { 'Cache-Control': 'private, no-store' },
+      },
     )
   } catch (error) {
     logRouteError('GET /api/lists/items/[id]', error, getRequestId(request))
@@ -136,7 +107,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     const { id } = await context.params
     if (!id)
       return NextResponse.json({ error: 'Item not found' }, { status: 404 })
-    const result = await deletePersonListItem(prisma!, id, {
+    const result = await deletePersonListItem(id, {
       familyId: auth.user.family_id,
       addedBy: auth.user.id,
       role: auth.user.role,

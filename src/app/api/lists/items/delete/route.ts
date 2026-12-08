@@ -1,4 +1,3 @@
-import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { featureGate } from '@/lib/feature-gate-server'
 import { authenticateWithFamily, requireParent } from '@/lib/api-auth'
@@ -39,7 +38,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     // Another household's item is the same 404 as a missing one.
-    const result = await deletePersonListItem(prisma!, itemId, {
+    const result = await deletePersonListItem(itemId, {
       familyId: auth.user.family_id, addedBy: auth.user.id,
       role: auth.user.role, generation: auth.payload?.tv ?? 0,
     })

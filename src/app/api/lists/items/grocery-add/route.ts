@@ -1,19 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
-import { authenticateWithFamily, requireFamilyMatch } from "@/lib/api-auth";
+import { authenticateWithFamily } from "@/lib/api-auth";
 import { featureGate } from "@/lib/feature-gate-server";
-import { isGroceryListType } from "@/lib/grocery-display";
 import {
   readIdempotencyKey,
-  idempotencyError,
-  withIdempotency,
+  idempotencyError
 } from "@/lib/idempotency";
-import { createPersonListItem, authorizePersonListItemReplay } from "@/lib/person-list-item-create";
 import { apiError, logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
 import { personQueueOwner, queueOwnerMatches } from "@/lib/queue-owner-server";
-import { storageBackend } from "@/lib/storage-backend";
 import { addD1GroceryItem } from "@/lib/cloudflare/recipe-grocery";
 import { D1PersonReceiptError } from "@/lib/cloudflare/person-effect";
 
@@ -63,58 +58,22 @@ export async function POST(request: NextRequest) {
         },
         { status: 400 },
       );
-    if (storageBackend() === "d1") {
-      const result = await addD1GroceryItem(
-        {
-          userId: auth.user.id,
-          familyId: auth.user.family_id,
-          role: auth.user.role,
-          generation: auth.payload?.tv ?? 0,
-        },
-        { ...parsed.data, quantity: parsed.data.quantity ?? 1 },
-        key,
-      );
-      return NextResponse.json(result.body, {
-        status: result.status,
-        headers: result.replayed
-          ? { "Idempotency-Replayed": "true" }
-          : undefined,
-      });
-    }
-    const list = await prisma!.list.findUnique({
-      where: { id: parsed.data.listId },
-      select: { family_id: true, type: true },
-    });
-    if (!list)
-      return NextResponse.json({ error: "List not found" }, { status: 404 });
-    const familyError = requireFamilyMatch(list.family_id, auth.user.family_id);
-    if (familyError) return familyError;
-    if (!isGroceryListType(list.type))
-      return NextResponse.json(
-        { error: "Grocery list not found" },
-        { status: 404 },
-      );
-    const actor = { familyId: auth.user.family_id, addedBy: auth.user.id, role: auth.user.role, generation: auth.payload?.tv ?? 0 };
-    return await withIdempotency(
-      prisma!,
-      key,
+    const result = await addD1GroceryItem(
       {
-        scope: `user:${auth.user.id}`,
-        familyId: auth.user.family_id,
         userId: auth.user.id,
-        action: "list-item.grocery-add",
+        familyId: auth.user.family_id,
+        role: auth.user.role,
+        generation: auth.payload?.tv ?? 0,
       },
-      parsed.data,
-      ({ recordId }) =>
-        createPersonListItem(
-          prisma!,
-          { ...parsed.data, quantity: parsed.data.quantity ?? 1 },
-          actor,
-          recordId,
-          { groceryOnly: true },
-        ),
-      { beforeReplay: () => authorizePersonListItemReplay(prisma!, actor, parsed.data.listId, { groceryOnly: true }) },
+      { ...parsed.data, quantity: parsed.data.quantity ?? 1 },
+      key,
     );
+    return NextResponse.json(result.body, {
+      status: result.status,
+      headers: result.replayed
+        ? { "Idempotency-Replayed": "true" }
+        : undefined,
+    });
   } catch (error) {
     if (error instanceof D1PersonReceiptError)
       return idempotencyError(error.code);

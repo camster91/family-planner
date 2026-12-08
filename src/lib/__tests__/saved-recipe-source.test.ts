@@ -1,5 +1,3 @@
-jest.mock("@/lib/prisma", () => ({ prisma: null }));
-jest.mock("@/lib/storage-backend", () => ({ storageBackend: () => "d1" }));
 jest.mock("@/lib/cloudflare/database", () => ({ getD1Database: jest.fn() }));
 import { getD1Database } from "@/lib/cloudflare/database";
 import { findSavedRecipeSource } from "../saved-recipe-source";

@@ -13,13 +13,9 @@ jest.mock(
   "@/lib/session",
   () => require("@/__tests__/helpers/two-household").sessionMock,
 );
-jest.mock("@/lib/prisma", () => ({
-  prisma: require("@/__tests__/helpers/two-household").fakePrisma,
-}));
 jest.mock("@/lib/feature-gate-server", () => ({
   featureGate: jest.fn(async () => null),
 }));
-jest.mock("@/lib/storage-backend", () => ({ storageBackend: () => "d1" }));
 // Person auth itself is covered elsewhere; here it yields the caller's role.
 jest.mock("@/lib/api-auth", () => ({
   ...jest.requireActual("@/lib/api-auth"),

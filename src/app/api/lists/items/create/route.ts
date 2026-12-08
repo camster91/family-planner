@@ -1,4 +1,3 @@
-import { storageBackend } from "@/lib/storage-backend";
 import { withD1ReadClient } from "@/lib/cloudflare/read-client";
 import { createD1ListItem } from "@/lib/cloudflare/list-write";
 import { D1PersonReceiptError } from "@/lib/cloudflare/person-effect";
@@ -7,16 +6,11 @@ import {
   assistantSourceGuard,
   AssistantSourceRefused,
 } from "@/lib/assistant-source-proof";
-import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { featureGate } from "@/lib/feature-gate-server";
 import { authenticateWithFamily, requireFamilyMatch } from "@/lib/api-auth";
 import { createListItemSchema } from "@/lib/validations";
-import {
-  createPersonListItem,
-  authorizePersonListItemReplay,
-} from "@/lib/person-list-item-create";
-import { readIdempotencyKey, withIdempotency } from "@/lib/idempotency";
+import { readIdempotencyKey } from "@/lib/idempotency";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
 
@@ -61,9 +55,7 @@ export async function POST(request: NextRequest) {
       select: { family_id: true },
     } as const;
     const list =
-      storageBackend() === "d1"
-        ? await withD1ReadClient((db) => db.list.findUnique(lookup))
-        : await prisma!.list.findUnique(lookup);
+      await withD1ReadClient((db) => db.list.findUnique(lookup));
     if (!list) {
       return NextResponse.json({ error: "List not found" }, { status: 404 });
     }
@@ -86,48 +78,23 @@ export async function POST(request: NextRequest) {
       },
       "grocery_add",
     );
-    if (storageBackend() === "d1") {
-      const result = await createD1ListItem(
-        {
-          userId: actor.addedBy,
-          familyId: actor.familyId,
-          role: actor.role,
-          generation: actor.generation,
-        },
-        parsed.data,
-        key,
-        sourceGuard,
-      );
-      return NextResponse.json(result.body, {
-        status: result.status,
-        headers: result.replayed
-          ? { "Idempotency-Replayed": "true" }
-          : undefined,
-      });
-    }
-    return await withIdempotency(
-      prisma!,
-      key,
+    const result = await createD1ListItem(
       {
-        scope: `user:${auth.user.id}`,
-        familyId: auth.user.family_id,
-        userId: auth.user.id,
-        action: "list-item.add",
+        userId: actor.addedBy,
+        familyId: actor.familyId,
+        role: actor.role,
+        generation: actor.generation,
       },
       parsed.data,
-      ({ recordId }) =>
-        createPersonListItem(prisma!, parsed.data, actor, recordId, {
-          sourceGuard,
-          groceryOnly: Boolean(sourceGuard),
-        }),
-      {
-        beforeReplay: () =>
-          authorizePersonListItemReplay(prisma!, actor, parsed.data.listId, {
-            sourceGuard,
-            groceryOnly: Boolean(sourceGuard),
-          }),
-      },
+      key,
+      sourceGuard,
     );
+    return NextResponse.json(result.body, {
+      status: result.status,
+      headers: result.replayed
+        ? { "Idempotency-Replayed": "true" }
+        : undefined,
+    });
   } catch (error) {
     if (error instanceof D1PersonReceiptError)
       return idempotencyError(error.code);

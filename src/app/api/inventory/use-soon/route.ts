@@ -3,19 +3,16 @@ import {
   inventoryScopedResponse,
 } from "@/lib/inventory-read-http";
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { featureGate } from "@/lib/feature-gate-server";
 import {
   DEFAULT_USE_SOON_DAYS,
   USE_SOON_MAX_LIMIT,
-  getUseSoonItems,
   parseDays,
 } from "@/lib/inventory";
 import { inventoryError, inventoryJson, todayFrom } from "@/lib/inventory-http";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
-import { storageBackend } from "@/lib/storage-backend";
 import { readD1UseSoon } from "@/lib/cloudflare/inventory";
 
 export const dynamic = "force-dynamic";
@@ -58,17 +55,15 @@ async function handleInventoryRead(request: NextRequest) {
       );
     }
 
-    const items = storageBackend() === "d1"
-      ? await readD1UseSoon(
-          {
-            userId: auth.user.id,
-            familyId: auth.user.family_id,
-            role: auth.user.role,
-            generation: auth.payload.tv ?? 0,
-          },
-          { today, days, limit },
-        )
-      : { refusal: null, items: await getUseSoonItems(prisma!, auth.user.family_id, { today, days, limit }) };
+    const items = await readD1UseSoon(
+              {
+                userId: auth.user.id,
+                familyId: auth.user.family_id,
+                role: auth.user.role,
+                generation: auth.payload.tv ?? 0,
+              },
+              { today, days, limit },
+            );
     if (items.refusal)
       return NextResponse.json(items.refusal.body, { status: items.refusal.status });
     return inventoryScopedResponse(inventoryJson({ days, items: items.items }), readScope);

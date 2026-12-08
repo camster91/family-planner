@@ -3,8 +3,6 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { refusePairedDevice } from "@/lib/device-route";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
 import { suggestD1FoodPlan } from "@/lib/cloudflare/food-planning";
 import { checkRateLimit } from "@/lib/rate-limit-db";
@@ -26,10 +24,6 @@ import {
   FoodAiRefused,
   foodAiLeaseCurrent,
 } from "@/lib/food-planning/ai-catalog";
-import {
-  foodAiFamilySelect,
-  suggestFoodPlan,
-} from "@/lib/food-planning/ai-server";
 import { FoodPlanningUnavailable } from "@/lib/food-planning/server";
 import { foodAiRequest } from "@/lib/food-planning/ai-contract";
 export const dynamic = "force-dynamic";
@@ -50,9 +44,8 @@ export async function POST(request: NextRequest) {
       return error;
     }
     if (!foodAiEnabled()) return failure(503, "FOOD_AI_PAUSED");
-    const backend = storageBackend();
-    const d1 = backend === "d1" ? await getD1Database() : null;
-    const database = backend === "d1" ? d1 : prisma;
+    const d1 = await getD1Database();
+    const database = d1;
     if (!database) return failure(503, "FOOD_AI_PAUSED");
     const actor = {
       userId: auth.user.id,
@@ -73,25 +66,20 @@ export async function POST(request: NextRequest) {
       JSON.parse(await boundedRequestText(request, 32768)),
     );
     const family =
-      backend === "d1"
-        ? await d1!
-            .withSession("first-primary")
-            .prepare(
-              `SELECT features,beta_metrics_enabled,capture_ai_key_enc,capture_ai_base_url,capture_ai_model
+      await d1!
+                    .withSession("first-primary")
+                    .prepare(
+                      `SELECT features,beta_metrics_enabled,capture_ai_key_enc,capture_ai_base_url,capture_ai_model
                  FROM "Family" WHERE id=?1`,
-            )
-            .bind(actor.familyId)
-            .first<{
-              features: unknown;
-              beta_metrics_enabled: number | boolean | null;
-              capture_ai_key_enc: string | null;
-              capture_ai_base_url: string | null;
-              capture_ai_model: string | null;
-            }>()
-        : await prisma!.family.findUnique({
-            where: { id: actor.familyId },
-            select: foodAiFamilySelect,
-          });
+                    )
+                    .bind(actor.familyId)
+                    .first<{
+                      features: unknown;
+                      beta_metrics_enabled: number | boolean | null;
+                      capture_ai_key_enc: string | null;
+                      capture_ai_base_url: string | null;
+                      capture_ai_model: string | null;
+                    }>();
     const config = resolveCaptureConfig(family);
     if (!family || !config) return failure(503, "AI_PROVIDER_NOT_CONFIGURED");
     // Deliberately the existing assistant usage bucket, with no new content log
@@ -121,25 +109,15 @@ export async function POST(request: NextRequest) {
         : rawFeatures,
     );
     const suggestion =
-      backend === "d1"
-        ? await suggestD1FoodPlan(
-            d1!,
-            actor,
-            input,
-            config,
-            features,
-            meter,
-            renewAuthentication,
-          )
-        : await suggestFoodPlan(
-            prisma!,
-            actor,
-            input,
-            config,
-            features,
-            meter,
-            renewAuthentication,
-          );
+      await suggestD1FoodPlan(
+                    d1!,
+                    actor,
+                    input,
+                    config,
+                    features,
+                    meter,
+                    renewAuthentication,
+                  );
     if (
       !foodAiEnabled() ||
       !foodAiLeaseCurrent(suggestion.original) ||

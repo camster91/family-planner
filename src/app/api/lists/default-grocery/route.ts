@@ -1,11 +1,8 @@
-import { storageBackend } from "@/lib/storage-backend";
 import { resolveD1DefaultGrocery } from "@/lib/cloudflare/list-write";
-import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { featureGate } from "@/lib/feature-gate-server";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { canCreateList } from "@/lib/role-capabilities";
-import { resolveDefaultGroceryList } from "@/lib/grocery-from-recipe";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
 
@@ -32,21 +29,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    if (storageBackend() === "d1") {
-      const result = await resolveD1DefaultGrocery({
-        userId: auth.user.id,
-        familyId: auth.user.family_id,
-        role: auth.user.role,
-        generation: auth.payload?.tv ?? 0,
-      });
-      return NextResponse.json(result.body, { status: result.status });
-    }
-    const { created, ...list } = await resolveDefaultGroceryList(
-      prisma!,
-      auth.user.family_id,
-      auth.user.id,
-    );
-    return NextResponse.json({ list, created });
+    const result = await resolveD1DefaultGrocery({
+      userId: auth.user.id,
+      familyId: auth.user.family_id,
+      role: auth.user.role,
+      generation: auth.payload?.tv ?? 0,
+    });
+    return NextResponse.json(result.body, { status: result.status });
   } catch (error) {
     logRouteError(
       "POST /api/lists/default-grocery",

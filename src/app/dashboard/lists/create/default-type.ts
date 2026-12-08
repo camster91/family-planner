@@ -1,5 +1,4 @@
 import { getServerActor } from "@/lib/supabase/server";
-import { prisma } from "@/lib/prisma";
 import { readListOverview } from "@/lib/list-overview";
 import { parseListPaging } from "@/lib/list-paging";
 
@@ -19,7 +18,6 @@ export async function readDefaultNewListType(): Promise<"todo" | undefined> {
     });
     if (!paging.ok || !paging.paged) return undefined;
     const overview = await readListOverview(
-      prisma!,
       {
         userId: actor.id,
         familyId: actor.family_id,

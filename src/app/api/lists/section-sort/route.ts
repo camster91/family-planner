@@ -1,17 +1,13 @@
 import { NextResponse } from "next/server";
-import { storageBackend } from "@/lib/storage-backend";
 import { setD1ListSectionSort } from "@/lib/cloudflare/list-sections";
 import { NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { featureGate } from "@/lib/feature-gate-server";
 import { refusePairedDevice } from "@/lib/device-route";
 import { canChangeListSectionSort } from "@/lib/role-capabilities";
-import { setListSectionSort } from "@/lib/grocery-section-store";
 import {
   readSectionJson,
   sectionError,
-  sectionJson,
   sectionSortSchema,
 } from "@/lib/grocery-section-http";
 import { logRouteError } from "@/lib/api-error";
@@ -56,33 +52,20 @@ export async function PATCH(request: NextRequest) {
         parsed.error.issues[0].message,
       );
 
-    if (storageBackend() === "d1") {
-      const result = await setD1ListSectionSort(
-        {
-          userId: auth.user.id,
-          familyId: auth.user.family_id,
-          role: auth.user.role,
-          generation: auth.payload?.tv ?? 0,
-        },
-        parsed.data,
-      );
-      return NextResponse.json(result.body, {
-        status: result.status,
-        headers: { "Cache-Control": "private, no-store" },
-      });
-    }
+    const result = await setD1ListSectionSort(
+      {
+        userId: auth.user.id,
+        familyId: auth.user.family_id,
+        role: auth.user.role,
+        generation: auth.payload?.tv ?? 0,
+      },
+      parsed.data,
+    );
+    return NextResponse.json(result.body, {
+      status: result.status,
+      headers: { "Cache-Control": "private, no-store" },
+    });
     // A foreign list and a missing one get the same 404.
-    const result = await setListSectionSort(prisma!, {
-      familyId: auth.user.family_id,
-      listId: parsed.data.listId,
-      sortBySection: parsed.data.sortBySection,
-    });
-    if (!result.ok)
-      return sectionError(result.status, result.code, result.message);
-    return sectionJson({
-      listId: result.listId,
-      sortBySection: result.sortBySection,
-    });
   } catch (err) {
     logRouteError("PATCH /api/lists/section-sort", err, getRequestId(request));
     return sectionError(500, "INTERNAL_ERROR", "Internal server error");

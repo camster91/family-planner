@@ -1,15 +1,10 @@
-import { storageBackend } from "@/lib/storage-backend";
 import { readD1ListVersion } from "@/lib/cloudflare/list-read";
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { featureGate } from "@/lib/feature-gate-server";
 import { checkRateLimit } from "@/lib/rate-limit-db";
-import { listVersion } from "@/lib/list-version";
 import {
-  parseListItemPaging,
-  afterListItemCursor,
-  LIST_ITEM_PAGE_ORDER,
+  parseListItemPaging
 } from "@/lib/list-item-paging";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
@@ -66,48 +61,20 @@ export async function GET(
         { error: paging.error },
         { status: 400, headers: HEADERS },
       );
-    if (storageBackend() === "d1") {
-      const result = await readD1ListVersion(
-        {
-          userId: auth.user.id,
-          familyId: auth.user.family_id,
-          role: auth.user.role,
-          generation: auth.payload?.tv ?? 0,
-        },
-        id,
-        paging,
-      );
-      return NextResponse.json(result.body, {
-        status: result.status,
-        headers: HEADERS,
-      });
-    }
-    const list = await prisma!.list.findFirst({
-      where: { id, family_id: auth.user.family_id },
-      select: {
-        id: true,
-        updated_at: true,
-        items: {
-          select: { id: true, updated_at: true },
-          ...(paging.paged
-            ? {
-                where: paging.cursor ? afterListItemCursor(paging.cursor) : {},
-                orderBy: LIST_ITEM_PAGE_ORDER,
-                take: paging.limit + 1,
-              }
-            : {}),
-        },
+    const result = await readD1ListVersion(
+      {
+        userId: auth.user.id,
+        familyId: auth.user.family_id,
+        role: auth.user.role,
+        generation: auth.payload?.tv ?? 0,
       },
-    });
-    if (!list)
-      return NextResponse.json(
-        { error: "List not found" },
-        { status: 404, headers: HEADERS },
-      );
-    return NextResponse.json(
-      { version: listVersion(list, list.items) },
-      { headers: HEADERS },
+      id,
+      paging,
     );
+    return NextResponse.json(result.body, {
+      status: result.status,
+      headers: HEADERS,
+    });
   } catch (error) {
     logRouteError("GET /api/lists/[id]/version", error, getRequestId(request));
     return NextResponse.json(

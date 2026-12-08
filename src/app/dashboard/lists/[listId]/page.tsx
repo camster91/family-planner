@@ -2,7 +2,6 @@ import { isTaskListType, listTasksReady, type ListItemTaskView } from "@/lib/lis
 import { readListItemTasksForPage } from "@/lib/list-tasks-server";
 import { redirect } from "next/navigation";
 import { getServerActor } from "@/lib/supabase/server";
-import { prisma } from "@/lib/prisma";
 import { readListDetailPage } from "@/lib/list-detail-reader";
 import {
   parseListItemPaging,
@@ -74,7 +73,6 @@ export default async function ListDetailPage({
   let snapshot: Awaited<ReturnType<typeof readListDetailPage>> | null = null;
   try {
     snapshot = await readListDetailPage(
-      prisma!,
       {
         userId: actor.id,
         familyId: actor.family_id,

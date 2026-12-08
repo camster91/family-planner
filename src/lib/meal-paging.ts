@@ -1,6 +1,5 @@
 /** Opt-in, range-bound keyset paging. Legacy meal callers retain their contract. */
 import { z } from "zod";
-import type { Prisma } from "@prisma/client";
 import { MEAL_PAGE_MAX } from "./meal-paging-contract";
 const iso = z.string().datetime();
 const cursorSchema = z.tuple([
@@ -78,17 +77,4 @@ export function parseMealPaging(
     }
   }
   return { ok: true, paged: true, limit: Number(rawLimit), cursor };
-}
-export function afterMealCursor(cursor: Cursor): Prisma.FamilyMealWhereInput {
-  return {
-    OR: [
-      { date: { gt: cursor.date } },
-      { date: cursor.date, created_at: { gt: cursor.createdAt } },
-      {
-        date: cursor.date,
-        created_at: cursor.createdAt,
-        id: { gt: cursor.id },
-      },
-    ],
-  };
 }

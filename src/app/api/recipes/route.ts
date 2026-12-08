@@ -1,5 +1,4 @@
 import { recipeCreateCommandTimeRefusal } from "@/lib/recipe-create-command-window";
-import { readRecipeCreateReceiptIdentity } from "@/lib/recipe-create-receipt-identity";
 import {
   RECIPE_OWNER_HEADER,
   RECIPE_OWNER_PROTOCOL,
@@ -7,20 +6,15 @@ import {
   sameRecipeOwner,
 } from "@/lib/recipe-owner-contract";
 import {
-  recipeExpectedReadOwnerRefusal,
-  recipeReadOwnerHeaders,
-  renewRecipeReadAuthority,
+  recipeExpectedReadOwnerRefusal
 } from "@/lib/recipe-read-authority";
 import { readBoundedJson, RequestBodyTooLargeError } from "@/lib/bounded-body";
 import { RECIPE_WRITE_MAX_BYTES } from "@/lib/recipe-input-contract";
-import { REVIEW_SUBMIT_HEADERS } from "@/lib/review-document-submit-contract";
 import { guardReviewDocumentSubmission } from "@/lib/review-document-submit-server";
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { featureGate } from "@/lib/feature-gate-server";
 import {
-  RECIPE_SUMMARY_SELECT,
   RecipeInputError,
   canEditRecipe,
   createRecipeSchema,
@@ -29,17 +23,9 @@ import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
 import {
   idempotencyError,
-  readIdempotencyKey,
-  withIdempotency,
+  readIdempotencyKey
 } from "@/lib/idempotency";
-import {
-  RECIPE_CREATE_ACTION,
-  authorizeRecipeCreation,
-  createRecipeWithReceipt,
-  readCreatedRecipe,
-} from "@/lib/recipe-write";
-import { recipeSearchSchema, recipeSearchWhere } from "@/lib/recipe-search";
-import { storageBackend } from "@/lib/storage-backend";
+import { recipeSearchSchema } from "@/lib/recipe-search";
 import { createD1Recipe, readD1Recipes } from "@/lib/cloudflare/recipe-library";
 import { D1PersonReceiptError } from "@/lib/cloudflare/person-effect";
 
@@ -120,50 +106,22 @@ export async function GET(request: NextRequest) {
         { error: "Invalid recipe search filters" },
         { status: 400 },
       );
-    if (storageBackend() === "d1") {
-      const native = await readD1Recipes(
-        {
-          userId: original.actorId,
-          familyId: original.familyId,
-          role: original.role,
-          generation: original.generation,
-        },
-        { limit, offset, search: search.data },
-      );
-      return NextResponse.json(native.body, {
-        status: native.status,
-        headers: {
-          "Cache-Control": "private, no-store",
-          [RECIPE_OWNER_HEADER]: JSON.stringify(owner),
-        },
-      });
-    }
-    const rows = await prisma!.recipe.findMany({
-      where: recipeSearchWhere(auth.user.family_id, search.data),
-      select: {
-        ...RECIPE_SUMMARY_SELECT,
-        _count: { select: { ingredients: true } },
-      },
-      orderBy: [{ title: "asc" }, { id: "asc" }],
-      skip: offset,
-      take: limit + 1,
-    });
-    const renewal = await renewRecipeReadAuthority(request, original);
-    if (renewal) {
-      renewal.headers.set("Cache-Control", "private, no-store");
-      return renewal;
-    }
-    const hasMore = rows.length > limit;
-    const recipes = hasMore ? rows.slice(0, limit) : rows;
-    return NextResponse.json(
-      { recipes, nextOffset: hasMore ? offset + limit : null },
+    const native = await readD1Recipes(
       {
-        headers: {
-          "Cache-Control": "private, no-store",
-          [RECIPE_OWNER_HEADER]: JSON.stringify(owner),
-        },
+        userId: original.actorId,
+        familyId: original.familyId,
+        role: original.role,
+        generation: original.generation,
       },
+      { limit, offset, search: search.data },
     );
+    return NextResponse.json(native.body, {
+      status: native.status,
+      headers: {
+        "Cache-Control": "private, no-store",
+        [RECIPE_OWNER_HEADER]: JSON.stringify(owner),
+      },
+    });
   } catch (err) {
     logRouteError("GET /api/recipes", err, getRequestId(request));
     return NextResponse.json(
@@ -250,113 +208,52 @@ export async function POST(request: NextRequest) {
       tokenVersion: original.generation,
       originalRole: original.role,
     };
-    if (storageBackend() === "d1") {
-      const result = await createD1Recipe(
-        {
-          userId: actor.userId,
-          familyId: actor.familyId,
-          role: actor.originalRole,
-          generation: actor.tokenVersion,
-        },
-        data,
-        key,
-      );
-      if (result.status !== 201)
-        return NextResponse.json(result.body, {
-          status: result.status,
-          headers: { "Cache-Control": "private, no-store" },
-        });
-      const identity = result.body as { recipeId?: string };
-      if (!identity.recipeId)
-        return NextResponse.json(
-          { error: "Recipe confirmation unavailable" },
-          { status: 409, headers: { "Cache-Control": "private, no-store" } },
-        );
-      const { readD1Recipe } = await import("@/lib/cloudflare/recipe-library");
-      const detail = await readD1Recipe(
-        {
-          userId: actor.userId,
-          familyId: actor.familyId,
-          role: actor.originalRole,
-          generation: actor.tokenVersion,
-        },
-        identity.recipeId,
-      );
-      if (detail.status !== 200)
-        return NextResponse.json(
-          { error: { code: "RECIPE_NO_LONGER_AVAILABLE" } },
-          { status: 409, headers: { "Cache-Control": "private, no-store" } },
-        );
-      return NextResponse.json(detail.body, {
-        status: 201,
-        headers: {
-          "Cache-Control": "private, no-store",
-          [RECIPE_OWNER_HEADER]: JSON.stringify({
-            protocol: RECIPE_OWNER_PROTOCOL,
-            ...original,
-          }),
-          ...(result.replayed ? { "Idempotency-Replayed": "true" } : {}),
-        },
-      });
-    }
-    const response = await withIdempotency(
-      prisma!,
-      key,
+    const result = await createD1Recipe(
       {
-        scope: `user:${actor.userId}`,
-        familyId: actor.familyId,
         userId: actor.userId,
-        action: RECIPE_CREATE_ACTION,
+        familyId: actor.familyId,
+        role: actor.originalRole,
+        generation: actor.tokenVersion,
       },
       data,
-      ({ recordId }) =>
-        createRecipeWithReceipt(
-          prisma!,
-          actor,
-          data,
-          recordId,
-          request.headers.has(REVIEW_SUBMIT_HEADERS.contract),
-        ),
-      {
-        beforeReplay: async () =>
-          (await authorizeRecipeCreation(prisma!, actor)) ??
-          recipeCreateCommandTimeRefusal(data),
-      },
+      key,
     );
-    response.headers.set("Cache-Control", "private, no-store");
-    if (!response.ok) return response;
-    const receipt = readRecipeCreateReceiptIdentity(await response.json());
-    if (!receipt)
+    if (result.status !== 201)
+      return NextResponse.json(result.body, {
+        status: result.status,
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    const identity = result.body as { recipeId?: string };
+    if (!identity.recipeId)
       return NextResponse.json(
         { error: "Recipe confirmation unavailable" },
         { status: 409, headers: { "Cache-Control": "private, no-store" } },
       );
-    const detail = await readCreatedRecipe(
-      prisma!,
-      actor,
-      receipt.recipeId,
-      receipt.recipeGeneration,
+    const { readD1Recipe } = await import("@/lib/cloudflare/recipe-library");
+    const detail = await readD1Recipe(
+      {
+        userId: actor.userId,
+        familyId: actor.familyId,
+        role: actor.originalRole,
+        generation: actor.tokenVersion,
+      },
+      identity.recipeId,
     );
-    const finalRefusal = await authorizeRecipeCreation(prisma!, actor);
-    if (finalRefusal)
-      return NextResponse.json(finalRefusal.body, {
-        status: finalRefusal.status,
-        headers: { "Cache-Control": "private, no-store" },
-      });
-    const lateTimeRefusal = recipeCreateCommandTimeRefusal(data);
-    if (lateTimeRefusal)
-      return NextResponse.json(lateTimeRefusal.body, {
-        status: lateTimeRefusal.status,
-        headers: { "Cache-Control": "private, no-store" },
-      });
-    if (detail.status === 200)
-      for (const [name, value] of Object.entries(
-        recipeReadOwnerHeaders(original),
-      ))
-        response.headers.set(name, value);
+    if (detail.status !== 200)
+      return NextResponse.json(
+        { error: { code: "RECIPE_NO_LONGER_AVAILABLE" } },
+        { status: 409, headers: { "Cache-Control": "private, no-store" } },
+      );
     return NextResponse.json(detail.body, {
-      status: detail.status === 200 ? response.status : detail.status,
-      headers: response.headers,
+      status: 201,
+      headers: {
+        "Cache-Control": "private, no-store",
+        [RECIPE_OWNER_HEADER]: JSON.stringify({
+          protocol: RECIPE_OWNER_PROTOCOL,
+          ...original,
+        }),
+        ...(result.replayed ? { "Idempotency-Replayed": "true" } : {}),
+      },
     });
   } catch (err) {
     if (err instanceof D1PersonReceiptError) return idempotencyError(err.code);

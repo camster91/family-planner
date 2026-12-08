@@ -3,18 +3,15 @@ import {
   inventoryScopedResponse,
 } from "@/lib/inventory-read-http";
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { featureGate } from "@/lib/feature-gate-server";
 import {
   COOK_DEFAULT_LIMIT,
-  COOK_MAX_LIMIT,
-  getCookSuggestions,
+  COOK_MAX_LIMIT
 } from "@/lib/inventory";
 import { inventoryError, inventoryJson, todayFrom } from "@/lib/inventory-http";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
-import { storageBackend } from "@/lib/storage-backend";
 import { readD1CookSuggestions } from "@/lib/cloudflare/inventory";
 
 export const dynamic = "force-dynamic";
@@ -53,17 +50,15 @@ async function handle(request: NextRequest) {
       );
     }
 
-    const result = storageBackend() === "d1"
-      ? await readD1CookSuggestions(
-          {
-            userId: auth.user.id,
-            familyId: auth.user.family_id,
-            role: auth.user.role,
-            generation: auth.payload.tv ?? 0,
-          },
-          { today, limit },
-        )
-      : { refusal: null, result: await getCookSuggestions(prisma!, auth.user.family_id, { today, limit }) };
+    const result = await readD1CookSuggestions(
+              {
+                userId: auth.user.id,
+                familyId: auth.user.family_id,
+                role: auth.user.role,
+                generation: auth.payload.tv ?? 0,
+              },
+              { today, limit },
+            );
     if (result.refusal)
       return NextResponse.json(result.refusal.body, { status: result.refusal.status });
     return inventoryScopedResponse(inventoryJson(result.result), readScope);

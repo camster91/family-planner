@@ -2,8 +2,6 @@
  * after sending a private photo; household settings take precedence. */
 import { resolveCaptureConfig, type CaptureConfig } from "./capture";
 import { decryptSecret } from "./secret-box";
-import { prisma } from "./prisma";
-import { storageBackend } from "./storage-backend";
 import { withD1ReadClient } from "./cloudflare/read-client";
 import { inventoryScanDailyLimit, resolveInventoryScanConfig, type InventoryScanConfig } from "./inventory-scan";
 
@@ -16,9 +14,7 @@ export async function readInventoryPhotoProvider(familyId: string): Promise<Inve
   const query = { where: { id: familyId }, select: {
     capture_ai_key_enc: true, capture_ai_base_url: true, capture_ai_model: true,
   } } as const;
-  const row = storageBackend() === "d1"
-    ? await withD1ReadClient(db => db.family.findUnique(query))
-    : await prisma!.family.findUnique(query);
+  const row = await withD1ReadClient(db => db.family.findUnique(query));
   // A deployment capture key does not implicitly authorize inventory photos.
   if (row?.capture_ai_key_enc) {
     if (!decryptSecret(row.capture_ai_key_enc)) return null;

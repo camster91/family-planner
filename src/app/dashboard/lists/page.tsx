@@ -1,7 +1,6 @@
 import { getServerActor } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { readListOverview, type ListOverview } from "@/lib/list-overview";
-import { prisma } from "@/lib/prisma";
 import ListsClient from "./ListsClient";
 import PendingTickRecovery from "./PendingTickRecovery";
 import {
@@ -49,7 +48,6 @@ export default async function ListsPage({
   let loadFailed = false;
   try {
     overview = await readListOverview(
-      prisma!,
       {
         userId: actor.id,
         familyId: actor.family_id,
