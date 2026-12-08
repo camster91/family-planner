@@ -120,6 +120,15 @@ describe("lean feature defaults on D1 (O-38)", () => {
     expect(onKeys(effective)).toEqual([...LEAN_ON, "gamification", "rewards"].sort());
   });
 
+  it.each(["teen", "child"] as const)("a %s cannot turn sections on", async (role) => {
+    household(`lean-kid-${role}`, {});
+    d1.seed.user({ id: `lean-kid-${role}-${role}`, role, family_id: `lean-kid-${role}` });
+    sessionAs = `lean-kid-${role}-${role}`;
+    const res = await patch({ budget: true });
+    expect(res.status).toBe(403);
+    expect(storedFeatures(`lean-kid-${role}`)).toEqual({});
+  });
+
   it("keeps each household's flags to itself", async () => {
     household("lean-mine", defaultFeatures());
     household("lean-theirs", defaultFeatures());
