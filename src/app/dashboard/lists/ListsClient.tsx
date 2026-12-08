@@ -167,9 +167,12 @@ export default function ListsClient({
   const [typeFilter, setTypeFilter] = React.useState<ListTypeKey | null>(() =>
     listTypeFilter(initialType),
   );
-  React.useEffect(() => {
+  // A new ?type= from the server wins (previous-value pattern).
+  const [shownInitialType, setShownInitialType] = React.useState(initialType);
+  if (shownInitialType !== initialType) {
+    setShownInitialType(initialType);
     setTypeFilter(listTypeFilter(initialType));
-  }, [initialType]);
+  }
   const applyFilter = (next: ListTypeKey | null) => {
     // Paged filters are server-owned: never show a new chip/empty state over
     // the previous filter's page while navigation is pending or refused.

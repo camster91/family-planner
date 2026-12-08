@@ -6,7 +6,7 @@ import type { GroceryMessage } from "@/i18n/grocery-controls";
 import { Dialog } from "@/components/ui/dialog";
 import { QueueStorageRecovery } from "@/components/ui/queue-storage-recovery";
 import { RecoveredQueueChanges } from "@/components/ui/recovered-queue-changes";
-import { getPersonQueue } from "@/lib/person-queue-browser";
+import { usePersonQueue } from "./use-person-queue";
 import { cn } from "@/lib/utils";
 import {
   isCheckedOperation,
@@ -52,22 +52,26 @@ export default function PendingTickRecovery({
   const [busy, setBusy] = React.useState(false);
   const [message, setMessage] = React.useState<GroceryMessage | null>(null);
   const queueRef = React.useRef<OfflineQueue | null>(null);
-  const [recoveryQueue, setRecoveryQueue] = React.useState<{
-    userId: string;
-    queue: OfflineQueue;
-  } | null>(null);
+  const personQueue = usePersonQueue(userId);
   const busyRef = React.useRef(false);
   const generation = React.useRef(0);
 
-  React.useEffect(() => {
+  // Another person starts from an unread, empty card (previous-value
+  // pattern: reset while rendering).
+  const [shownUserId, setShownUserId] = React.useState(userId);
+  if (shownUserId !== userId) {
+    setShownUserId(userId);
     setOps([]);
     setLoaded(false);
     setHasWork(false);
     setConfirm(null);
     setMessage(null);
-    const queue = getPersonQueue(userId);
+  }
+
+  React.useEffect(() => {
+    if (!personQueue) return;
+    const queue = personQueue;
     queueRef.current = queue;
-    setRecoveryQueue({ userId, queue });
     let active = true;
     const current = ++generation.current;
     const update = () => {
@@ -105,7 +109,7 @@ export default function PendingTickRecovery({
       queueRef.current = null;
       unsubscribe();
     };
-  }, [userId]);
+  }, [personQueue]);
 
   const run = async (id: string, discard: boolean) => {
     const queue = queueRef.current;
@@ -140,8 +144,7 @@ export default function PendingTickRecovery({
     return Boolean(current && current.state !== "syncing");
   };
 
-  const namedQueue =
-    recoveryQueue?.userId === userId ? recoveryQueue.queue : null;
+  const namedQueue = personQueue;
   if (!open && !opened && !(loaded && hasWork)) return null;
   if (namedQueue?.usesOwnerRecovery?.())
     return (
@@ -214,7 +217,7 @@ export default function PendingTickRecovery({
         title={t("groceries.tickTitle")}
         description={t("groceries.tickDescription")}
       >
-        <QueueStorageRecovery queue={queueRef.current} />
+        <QueueStorageRecovery queue={personQueue} />
         {!loaded ? (
           <p role="status">{t("groceries.ticksLoading")}</p>
         ) : storageBlocked ? null : ops.length === 0 ? (

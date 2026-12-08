@@ -2,6 +2,7 @@
 
 import { ListImagePicker } from "@/components/lists/ListImagePicker";
 import * as React from "react";
+import { useClientValue } from "@/components/ui/use-hydrated";
 import { useDraftAwareRouter as useRouter } from "@/components/layout/owned-draft-navigation";
 import { Plus, ChevronLeft } from "lucide-react";
 import Link from "next/link";
@@ -35,6 +36,8 @@ class CreateListFailure extends Error {
     super(messageKey);
   }
 }
+
+const readLocationSearch = () => window.location.search;
 
 function isAmbiguousCreate(status: number): boolean {
   return status === 408 || status === 409 || status >= 500;
@@ -97,7 +100,8 @@ export default function CreateListForm({
     createdAt: number;
     expired?: boolean;
   } | null>(null);
-  const expiredIntent = saveIntent.current?.expired === true;
+  // Set with saveIntent's expired flag; the form stays locked after that.
+  const [expiredIntent, setExpiredIntent] = React.useState(false);
   const busy = loading || !!success || imageUploading || unknown;
   const directNavigation = usePendingFormNavigationController(busy && !inSheet);
   const sheetNavigation = usePendingFormNavigation();
@@ -105,14 +109,24 @@ export default function CreateListForm({
   React.useEffect(() => {
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
-  React.useEffect(() => {
-    if (initialType !== undefined) return;
-    const requested = listTypeFilter(
-      new URLSearchParams(window.location.search).get("type"),
-    );
-    setReturnFilter(requested);
-    if (requested && requested !== "meal_plan") setType(requested);
-  }, [initialType]);
+  // Without a type from the page, the ?type= the person came from picks the
+  // type and the filter to return to. Read on the client only, and applied
+  // while rendering once (again if the page's type changes).
+  const search = useClientValue(readLocationSearch, null);
+  const [typeLinkFor, setTypeLinkFor] = React.useState<{
+    initialType: ListFilterKey | null | undefined;
+  } | null>(null);
+  if (
+    search !== null &&
+    (typeLinkFor === null || typeLinkFor.initialType !== initialType)
+  ) {
+    setTypeLinkFor({ initialType });
+    if (initialType === undefined) {
+      const requested = listTypeFilter(new URLSearchParams(search).get("type"));
+      setReturnFilter(requested);
+      if (requested && requested !== "meal_plan") setType(requested);
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,6 +152,7 @@ export default function CreateListForm({
         Date.now() - existingIntent.createdAt >= IDEMPOTENCY_TTL_MS;
       if (expired) {
         saveIntent.current = { ...existingIntent, expired: true };
+        setExpiredIntent(true);
         setUnknown(false);
         setError(copy.unknownExpired);
         return;
