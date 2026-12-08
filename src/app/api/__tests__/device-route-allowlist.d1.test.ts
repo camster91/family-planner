@@ -13,26 +13,27 @@
 // Also covers §14.6 item 42: with the kill switch off every device and
 // device-management route is 404, even for a parent session.
 
-jest.mock(
-  "next/server",
-  () => require("@/__tests__/helpers/two-household").nextServerMock,
-);
-jest.mock(
-  "next/headers",
-  () => require("@/__tests__/helpers/two-household").nextHeadersMock,
-);
-jest.mock(
-  "@/lib/session",
-  () => require("@/__tests__/helpers/two-household").sessionMock,
-);
+// Runs on the D1 harness: real route handlers, real NextResponse, real signed
+// person sessions and device sessions seeded into D1 (helpers/device).
+
+// Routes that read the person session through next/headers
+// (getServerUser/getServerActor) see the cookie of the request being made.
+let mockSessionCookie: string | undefined;
+jest.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => (name === "session_token" && mockSessionCookie ? { value: mockSessionCookie } : undefined),
+  }),
+  headers: async () => new Headers(),
+}));
 
 import fs from "fs";
-import { FAMILY_A, FOREIGN } from "@/__tests__/helpers/two-household";
+import { FOREIGN } from "@/__tests__/helpers/two-household";
 import path from "path";
+import { snapshotRows, useD1 } from "@/__tests__/helpers/d1-harness";
 import {
+  FAMILY_A,
   H1_CANARIES,
-  db,
-  deviceReq,
+  deviceRequest,
   clearsDeviceCookies,
   disableSharedDevice,
   enableSharedDevice,
@@ -42,6 +43,8 @@ import {
   setPassword,
   setPin,
 } from "@/__tests__/helpers/device";
+
+void [FOREIGN, H1_CANARIES];
 
 const API_ROOT = path.join(__dirname, "..");
 const METHODS = [
@@ -839,19 +842,23 @@ for (const route of CALENDAR_SYNC_ROUTES) {
   DEVICE_REFUSED_ROUTES[route] = [403, 404];
 }
 
-function enableAuditedPrivateFeatures() {
-  const family = db.find("family", FAMILY_A)!;
-  family.features = {
-    budget: true,
-    messages: true,
-    analytics: true,
-    gamification: true,
-    locations: true,
-    handoff: true,
-    emergency: true,
-    "sick-days": true,
-  };
+function enableAuditedPrivateFeatures(d1: ReturnType<typeof useD1>) {
+  d1.run(
+    'UPDATE "Family" SET features = ? WHERE id = ?',
+    JSON.stringify({
+      budget: true,
+      messages: true,
+      analytics: true,
+      gamification: true,
+      locations: true,
+      handoff: true,
+      emergency: true,
+      "sick-days": true,
+    }),
+    FAMILY_A,
+  );
 }
+void enableAuditedPrivateFeatures;
 
 function routeFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -888,12 +895,13 @@ async function bodyText(res: any): Promise<string> {
 const files = routeFiles(API_ROOT).sort();
 
 describe("device cookie route allowlist", () => {
+  const d1 = useD1();
   beforeAll(() => {
     for (const level of ["log", "warn", "error", "info"] as const)
       jest.spyOn(console, level).mockImplementation(() => undefined);
   });
   beforeEach(() => {
-    db.reset();
+    mockSessionCookie = undefined;
     enableSharedDevice();
     setNow(new Date());
   });
@@ -913,36 +921,40 @@ describe("device cookie route allowlist", () => {
         urlPath(f) === "/api/users/elevation-pin",
     );
     expect(deviceFiles.length).toBe(25);
+    // One fixture for the whole walk: a refused call must change nothing, so
+    // the database is compared row for row before and after every call.
+    const fx = seedDevices();
+    setPassword("parentA", "parent-a-password");
+    setPin("parentA", "482913");
+    expect(d1.count("DeviceSession", "device_id = ?", fx.d1.deviceId)).toBe(1);
+    let calls = 0;
     for (const file of deviceFiles) {
       const mod = require(file);
       for (const method of METHODS) {
         if (typeof mod[method] !== "function") continue;
         for (const as of [null, "parentA"] as const) {
-          db.reset();
-          const fx = seedDevices();
-          setPassword("parentA", "parent-a-password");
-          setPin("parentA", "482913");
-          const res = await mod[method](
-            deviceReq({
-              method,
-              as,
-              cookies: fx.d1.cookies,
-              body: {
-                label: "x",
-                code: "ABCD-EFGH",
-                platform: "web",
-                userId: "parent-a",
-                method: "pin",
-                secret: "482913",
-              },
-            }),
-            { params: Promise.resolve(anyParam) },
-          );
+          const before = snapshotRows(d1);
+          const request = deviceRequest({
+            method,
+            as,
+            cookies: fx.d1.cookies,
+            body: method === "GET" || method === "HEAD" ? undefined : {
+              label: "x",
+              code: "ABCD-EFGH",
+              platform: "web",
+              userId: "parent-a",
+              method: "pin",
+              secret: "482913",
+            },
+          });
+          mockSessionCookie = request.cookies.get("session_token")?.value;
+          const res = await mod[method](request, { params: Promise.resolve(anyParam) });
+          calls += 1;
           expect([`${method} ${urlPath(file)}`, res.status]).toEqual([
             `${method} ${urlPath(file)}`,
             404,
           ]);
-          expect(db.writes).toEqual([]);
+          expect([`${method} ${urlPath(file)}`, snapshotRows(d1)]).toEqual([`${method} ${urlPath(file)}`, before]);
           // HttpOnly device cookies are expired server-side (the tablet's JS cannot).
           expect([
             `${method} ${urlPath(file)}`,
@@ -951,5 +963,6 @@ describe("device cookie route allowlist", () => {
         }
       }
     }
+    expect(calls).toBeGreaterThan(0);
   });
 });
