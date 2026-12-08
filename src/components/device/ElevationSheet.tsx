@@ -60,7 +60,10 @@ export default function ElevationSheet({
   const passwordRef = React.useRef<HTMLInputElement>(null)
   const padRef = React.useRef<HTMLDivElement>(null)
 
-  React.useEffect(() => {
+  // Closing the sheet forgets the step, the digits and any message.
+  const [wasOpen, setWasOpen] = React.useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
     if (!open) {
       setStep({ kind: 'pick' })
       setPin('')
@@ -69,7 +72,7 @@ export default function ElevationSheet({
       setNotice(null)
       setBusy(false)
     }
-  }, [open])
+  }
 
   React.useEffect(() => {
     // Keep focus inside the sheet as the step changes.

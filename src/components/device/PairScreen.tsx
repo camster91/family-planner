@@ -141,7 +141,6 @@ export default function PairScreen() {
   // Countdown clock for the waiting step.
   React.useEffect(() => {
     if (!waiting) return
-    setNow(Date.now())
     const id = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(id)
   }, [waiting])
@@ -160,6 +159,7 @@ export default function PairScreen() {
     try {
       const metadata = await getPairingMetadata()
       const claimed = await client.claim(code, metadata.platform, metadata.appVersion)
+      setNow(Date.now())
       setState({ kind: 'waiting', digits: claimed.confirmDigits, expiresAt: claimed.expiresAt })
     } catch (err) {
       if (err instanceof DeviceApiError && err.code === 'PAIRING_CODE_INVALID') {

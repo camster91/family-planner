@@ -36,6 +36,18 @@ import {
   type DeviceMessage,
 } from "@/i18n/device-management";
 
+/** This family's devices, or null when they could not be read. */
+async function readDevices(): Promise<ManagedDevice[] | null> {
+  try {
+    const res = await fetch("/api/family/devices", { cache: "no-store" });
+    if (!res.ok) throw new Error(String(res.status));
+    const body = (await res.json()) as { devices: ManagedDevice[] };
+    return body.devices;
+  } catch {
+    return null;
+  }
+}
+
 export interface ManagedDevice {
   id: string;
   label: string;
@@ -434,22 +446,23 @@ export default function DevicesManager() {
   // A pairing may turn tapping on, so the switch re-reads after one.
   const [tappingKey, setTappingKey] = React.useState(0);
 
-  const load = React.useCallback(async () => {
-    try {
-      const res = await fetch("/api/family/devices", { cache: "no-store" });
-      if (!res.ok) throw new Error(String(res.status));
-      const body = (await res.json()) as { devices: ManagedDevice[] };
-      setDevices(body.devices);
-      setNow(Date.now());
-      setLoadError(false);
-    } catch {
+  const show = React.useCallback((devices: ManagedDevice[] | null) => {
+    if (!devices) {
       setLoadError(true);
+      return;
     }
+    setDevices(devices);
+    setNow(Date.now());
+    setLoadError(false);
   }, []);
+  const load = React.useCallback(
+    () => readDevices().then(show),
+    [show],
+  );
 
   React.useEffect(() => {
-    void load();
-  }, [load]);
+    void readDevices().then(show);
+  }, [show]);
 
   const replace = React.useMemo(
     () =>
@@ -607,18 +620,21 @@ function RenameDeviceDialog({
   onDone: (label: string) => void;
 }) {
   const text = useDeviceText();
-  const [label, setLabel] = React.useState("");
+  const [label, setLabel] = React.useState(device?.label ?? "");
   const [error, setError] = React.useState<DeviceFeedback | null>(null);
   const [busy, setBusy] = React.useState(false);
   const busyRef = React.useRef(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
-  React.useEffect(() => {
+  // Each device opened starts from its current name.
+  const [shown, setShown] = React.useState(device);
+  if (shown !== device) {
+    setShown(device);
     if (device) {
       setLabel(device.label);
       setError(null);
     }
-  }, [device]);
+  }
 
   return (
     <Dialog
@@ -734,12 +750,15 @@ function RemoveDeviceDialog({
   const [busy, setBusy] = React.useState(false);
   const busyRef = React.useRef(false);
 
-  React.useEffect(() => {
+  // Each device opened starts with no reason chosen.
+  const [shown, setShown] = React.useState(device);
+  if (shown !== device) {
+    setShown(device);
     if (device) {
       setReason("");
       setError(null);
     }
-  }, [device]);
+  }
 
   return (
     <Dialog
