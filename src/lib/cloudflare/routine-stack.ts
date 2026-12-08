@@ -24,6 +24,7 @@ import {
   profileRoleSchema,
   isProfileAgeAllowed,
 } from "@/lib/member-subject-contract";
+import { eligibleChoreAssigneeFromReads } from "@/lib/chore-member-subject";
 import { getD1Database, type D1Store } from "./database";
 import { captureD1Reads } from "./read-witness";
 import type { D1ReadClient, NativeD1 } from "./read-client";
@@ -598,19 +599,38 @@ export async function saveD1RoutineStack(
                 },
               })
             : [];
-          const assignmentValid = (await Promise.all(draft.steps.map(async (step) => {
+          // An account assignee takes its canonical household member, as a
+          // chore create does: the editor's account option carries no member
+          // id, and Chore triggers refuse clearing a canonical subject.
+          const accountMembers = new Map<string, Promise<string | null | undefined>>();
+          const accountMember = (userId: string) => {
+            if (!accountMembers.has(userId))
+              accountMembers.set(userId, eligibleChoreAssigneeFromReads(db as never, actor.familyId, userId)
+                .then((assignee) => (assignee ? assignee.assigned_member_id ?? null : undefined), () => undefined));
+            return accountMembers.get(userId)!;
+          };
+          const assignments = await Promise.all(draft.steps.map(async (step) => {
             const current = rows.find((row) => row.id === step.chore_id);
             const unchanged = Boolean(current && current.assigned_to === step.assigned_to && (current.assigned_member_id ?? null) === (step.assigned_member_id ?? null));
-            return unchanged || assignmentAllowed(db, actor, step);
-          }))).every(Boolean);
+            if (unchanged) return { ok: true, memberId: step.assigned_member_id ?? null };
+            if (!(await assignmentAllowed(db, actor, step))) return { ok: false, memberId: null };
+            if (!step.assigned_to) return { ok: true, memberId: step.assigned_member_id ?? null };
+            const resolved = await accountMember(step.assigned_to);
+            if (resolved === undefined || (step.assigned_member_id && step.assigned_member_id !== resolved)) return { ok: false, memberId: null };
+            return { ok: true, memberId: resolved };
+          }));
+          const assignmentValid = assignments.every((assignment) => assignment.ok);
           const recurrenceIds = [...new Set(rows.flatMap((row) => typeof row.recurrence_id === "string" ? [row.recurrence_id] : []))];
           const anchors = recurrenceIds.length ? await db.chore.findMany({ where: { family_id: actor.familyId, id: { in: recurrenceIds } }, select: { id: true, family_id: true, recurrence_id: true, is_template: true, frequency: true } }) : [];
-          return { user, stack, rows, anchors, assignmentValid };
+          return { user, stack, rows, anchors, assignmentValid, assignments };
         },
         store as unknown as NativeD1,
       );
       if (!capture.value) return fail(403, "FORBIDDEN");
       if (!capture.value.assignmentValid) return fail(409, "ROUTINE_SUBJECT_UNAVAILABLE");
+      capture.value.assignments.forEach((assignment, index) => {
+        draft.steps[index].assigned_member_id = assignment.memberId;
+      });
       const currentRows = capture.value.rows as any[],
         currentStackRows = draft.stack_id ? currentRows.filter((row) => row.routine_stack_id === draft.stack_id) : [],
         selectedIds = new Set([
@@ -620,6 +640,10 @@ export async function saveD1RoutineStack(
         selectedRows = currentRows.filter((row) => selectedIds.has(row.id)),
         snapshot = currentStackRows.map(rowSnapshot),
         oldFingerprint = fingerprintRoutineStackSnapshot(snapshot);
+      // Like the read: a client without member protocol 2 never edits a
+      // routine that has profile-owned steps.
+      if (actor.memberProtocol !== 2 && currentStackRows.some((row) => row.assigned_to === null))
+        return fail(409, "MEMBER_PROTOCOL_UNAVAILABLE", "Profile-assigned routines require member protocol 2.");
       if (draft.stack_id && oldFingerprint !== draft.expected_fingerprint)
         return fail(
           409,
