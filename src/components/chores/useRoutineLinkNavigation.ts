@@ -9,7 +9,9 @@ export function useRoutineLinkNavigation(
   navigate: (href: string) => Promise<void>,
 ) {
   const latest = React.useRef({ active, navigate });
-  latest.current = { active, navigate };
+  React.useLayoutEffect(() => {
+    latest.current = { active, navigate };
+  });
   React.useEffect(() => {
     let pending = false;
     const click = (event: MouseEvent) => {

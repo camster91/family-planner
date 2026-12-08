@@ -4,7 +4,7 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 const globLiteral = (path) => path.replace(/[[\]]/g, '\\$&')
 
 // React Compiler lint backlog: files not yet reviewed for these rules.
-// react-hooks/set-state-in-effect: 29 findings left in 21 files (count per file).
+// react-hooks/set-state-in-effect: 26 findings left in 19 files (count per file).
 const SET_STATE_IN_EFFECT_TODO = [
   'src/app/dashboard/inventory/InventoryClient.tsx', // 1
   'src/app/dashboard/settings/CalendarFeedReview.tsx', // 1
@@ -13,8 +13,6 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/app/dashboard/settings/SettingsClient.tsx', // 3
   'src/components/assistant/AssistantHost.tsx', // 2
   'src/components/budget/BudgetDashboard.tsx', // 1
-  'src/components/chores/RoutineStackEditor.tsx', // 2
-  'src/components/chores/useChorePreparationContext.ts', // 1
   'src/components/meals/BulkCookingPanel.tsx', // 3
   'src/components/meals/PreparedRecipe.tsx', // 1
   'src/components/meals/RecipeCollections.tsx', // 1
@@ -29,15 +27,10 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/components/meals/use-meal-week.ts', // 2
 ]
 
-// react-hooks/refs: 141 findings left in 23 files (count per file).
+// react-hooks/refs: 123 findings left in 18 files (count per file).
 const REFS_TODO = [
   'src/components/chores/IndependentRoutineManager.tsx', // 18
-  'src/components/chores/OwnedChoreReview.tsx', // 1
-  'src/components/chores/RoutineScheduleEditor.tsx', // 1
   'src/components/chores/RoutineScheduleManager.tsx', // 18
-  'src/components/chores/RoutineStackEditor.tsx', // 2
-  'src/components/chores/useChorePreparationContext.ts', // 13
-  'src/components/chores/useRoutineLinkNavigation.ts', // 1
   'src/components/meals/AddToGroceriesButton.tsx', // 1
   'src/components/meals/BulkCookingPanel.tsx', // 5
   'src/components/meals/MealPrepActionSheet.tsx', // 6

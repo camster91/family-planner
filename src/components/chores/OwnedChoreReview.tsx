@@ -52,11 +52,13 @@ export function OwnedChoreReview({ owner, choreId, initialDecision, onSaved, onC
     if (busyRef.current) return;
     if (await navigation.releaseBeforeNavigation() && live.current) onClose();
   };
-  closeRequest.current = () => {
-    if (busyRef.current) return;
-    if (!saved && (notes || intentRef.current)) setLeaving(true);
-    else void finish();
-  };
+  React.useLayoutEffect(() => {
+    closeRequest.current = () => {
+      if (busyRef.current) return;
+      if (!saved && (notes || intentRef.current)) setLeaving(true);
+      else void finish();
+    };
+  });
   React.useEffect(() => {
     live.current = true;
     return () => { live.current = false; sequence.current++; request.current?.abort(); busyRef.current = false; };
