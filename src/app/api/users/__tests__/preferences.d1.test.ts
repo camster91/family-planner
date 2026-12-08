@@ -7,7 +7,7 @@
  * the one delivery helper creates nothing for a muted category.
  */
 import { json, routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import { deliverNotification } from "@/lib/notification-delivery";
 import { GET, PATCH } from "../preferences/route";
 
@@ -47,10 +47,10 @@ describe("notification preferences on D1", () => {
 
   // Folded in from the fake-Prisma preferences.test.ts.
   it("401 without a session, reading and writing nothing", async () => {
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     expect((await GET(routeRequest("/api/users/preferences"))).status).toBe(401);
     expect((await PATCH(routeRequest("/api/users/preferences", { method: "PATCH", body: { chores: false } }))).status).toBe(401);
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it("an old row, written without the columns, reads as all on", async () => {

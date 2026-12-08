@@ -2,7 +2,7 @@
 // (route inventory F-6, #289) on D1: two households, one shared helper, same
 // answers. Also: the deprecation date (F-5) and the delete reconciliation read.
 import { routeRequest, params, useD1 } from '@/__tests__/helpers/d1-harness'
-import { d1Snapshot } from '@/__tests__/helpers/d1-rows'
+import { snapshotRows } from '@/__tests__/helpers/d1-harness'
 import { DELETE as deleteRest, GET as getDeleteStatus } from '../items/[id]/route'
 import { DELETE as deleteLegacy } from '../items/delete/route'
 import { DEPRECATED_SINCE_289 } from '@/lib/deprecation'
@@ -44,9 +44,9 @@ describe('list item delete on D1', () => {
 
   describe('DELETE /api/lists/items/[id] — two households', () => {
     it('401 without a session, and writes nothing', async () => {
-      const before = d1Snapshot(d1)
+      const before = snapshotRows(d1)
       expect((await rest(null, ITEM)).status).toBe(401)
-      expect(d1Snapshot(d1)).toEqual(before)
+      expect(snapshotRows(d1)).toEqual(before)
     })
 
     it('never carries a Deprecation header', async () => {
@@ -57,9 +57,9 @@ describe('list item delete on D1', () => {
     })
 
     it('a foreign item answers like a missing one and stays', async () => {
-      const before = d1Snapshot(d1)
+      const before = snapshotRows(d1)
       expect((await rest(PARENT, FOREIGN_ITEM)).status).toBe(404)
-      expect(d1Snapshot(d1)).toEqual(before)
+      expect(snapshotRows(d1)).toEqual(before)
     })
   })
 
@@ -90,11 +90,11 @@ describe('list item delete on D1', () => {
 
   describe('GET /api/lists/items/[id] — exact delete reconciliation', () => {
     it('requires the current household session', async () => {
-      const before = d1Snapshot(d1)
+      const before = snapshotRows(d1)
       const response = await status(null, ITEM, LIST)
       expect(response.status).toBe(401)
       expect(await response.text()).not.toContain('FOREIGN')
-      expect(d1Snapshot(d1)).toEqual(before)
+      expect(snapshotRows(d1)).toEqual(before)
     })
   })
 })

@@ -2,7 +2,7 @@
 // An unauthenticated call on every handler is a 401 and leaves every table
 // unchanged.
 import { routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import * as meals from "../route";
 import * as meal from "../[id]/route";
 
@@ -29,13 +29,13 @@ describe("meals — two households on D1", () => {
   });
 
   it("returns 401 to an unauthenticated caller on every handler and writes nothing", async () => {
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     expect((await meals.GET(routeRequest("/api/meals"))).status).toBe(401);
     expect((await meals.POST(routeRequest("/api/meals", { body: newMeal }))).status).toBe(401);
     expect((await meal.GET(routeRequest("/api/meals/x", { query: { id: MEAL } }))).status).toBe(401);
     expect((await meal.PATCH(routeRequest("/api/meals/x", { method: "PATCH", body: { id: MEAL, notes: "x" } }))).status).toBe(401);
     expect((await meal.DELETE(routeRequest("/api/meals/x", { method: "DELETE", query: { id: MEAL } }))).status).toBe(401);
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it("a signed-in parent reads only their own household's meals", async () => {

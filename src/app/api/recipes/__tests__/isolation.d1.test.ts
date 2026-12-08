@@ -2,7 +2,7 @@
 // roles (O-7) and the `meals` feature gate. An unauthenticated call on every
 // handler is a 401 and leaves every table unchanged.
 import { routeRequest, params, useD1 } from "@/__tests__/helpers/d1-harness";
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import * as recipes from "../route";
 import * as recipe from "../[id]/route";
 
@@ -25,7 +25,7 @@ describe("recipes — two households, roles and gate on D1", () => {
   });
 
   it("returns 401 to an unauthenticated caller on every handler and writes nothing", async () => {
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     const path = `/api/recipes/${RECIPE}`;
     const P = params({ id: RECIPE });
     const statuses = [
@@ -36,7 +36,7 @@ describe("recipes — two households, roles and gate on D1", () => {
       (await recipe.DELETE(routeRequest(path, { method: "DELETE" }), P)).status,
     ];
     expect(new Set(statuses)).toEqual(new Set([401]));
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it("a signed-in parent reads only their own household's recipes", async () => {

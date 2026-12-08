@@ -2,7 +2,7 @@
 // The notes feature is enabled on both households through the real gate, so
 // a 401 here is the session check.
 import { routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import * as notes from "../route";
 import * as note from "../[id]/route";
 
@@ -25,12 +25,12 @@ describe("notes — two households on D1", () => {
   });
 
   it("returns 401 to an unauthenticated caller on every handler and writes nothing", async () => {
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     expect((await notes.GET(routeRequest("/api/notes"))).status).toBe(401);
     expect((await notes.POST(routeRequest("/api/notes", { body: { title: "x" } }))).status).toBe(401);
     expect((await note.PATCH(routeRequest("/api/notes/x", { method: "PATCH", body: { id: NOTE, title: "x" } }))).status).toBe(401);
     expect((await note.DELETE(routeRequest("/api/notes/x", { method: "DELETE", body: { id: NOTE } }))).status).toBe(401);
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it("a signed-in parent reads only their own household's notes", async () => {

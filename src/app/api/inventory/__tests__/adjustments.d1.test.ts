@@ -9,7 +9,7 @@
  * concurrent finishers, and the cascades.
  */
 import { json, params, routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import { GET as listGET, POST as createPOST } from "../route";
 import { DELETE as itemDELETE, GET as itemGET, PATCH as itemPATCH } from "../[id]/route";
 import { POST as consumePOST } from "../[id]/consume/route";
@@ -61,7 +61,7 @@ describe("inventory consume / discard / undo on D1", () => {
     expect((await consume(PARENT, item.id, { amount: 1 })).status).toBe(200);
     const adjustment = d1.get<{ id: string }>('SELECT id FROM "InventoryAdjustment" WHERE item_id = ?', item.id)!;
     const anonymous = (path: string, method = "POST") => routeRequest(path, { method });
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     const statuses = [
       (await consumePOST(anonymous(`/api/inventory/${item.id}/consume`), P(item.id))).status,
       (await discardPOST(anonymous(`/api/inventory/${item.id}/discard`), P(item.id))).status,
@@ -69,7 +69,7 @@ describe("inventory consume / discard / undo on D1", () => {
       (await historyGET(anonymous("/api/inventory/adjustments", "GET"))).status,
     ];
     expect(new Set(statuses)).toEqual(new Set([401]));
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it("a row written without the #158 columns reads as an active best-before item", async () => {

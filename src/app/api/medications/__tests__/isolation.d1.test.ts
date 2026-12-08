@@ -16,7 +16,7 @@ jest.mock("next/headers", () => ({
   headers: async () => new Headers(),
 }));
 
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import { GET } from "../route";
 import * as medication from "../[id]/route";
 
@@ -41,12 +41,12 @@ describe("medications — two households on D1", () => {
   });
 
   it("returns 401 to an unauthenticated caller on every handler and writes nothing", async () => {
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     const path = `/api/medications/${MED}`;
     expect((await GET(routeRequest("/api/medications"))).status).toBe(401);
     expect((await medication.PATCH(routeRequest(path, { method: "PATCH", body: { markDoseTaken: true } }), params({ id: MED }))).status).toBe(401);
     expect((await medication.DELETE(routeRequest(path, { method: "DELETE" }), params({ id: MED }))).status).toBe(401);
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it("a signed-in parent reads only their own household's medications", async () => {

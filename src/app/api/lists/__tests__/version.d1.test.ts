@@ -1,7 +1,7 @@
 // GET /api/lists/[id]/version on D1: a person session is required before any
 // version read or rate-limit operation (no RateLimitEntry row is created).
 import { routeRequest, params, useD1 } from "@/__tests__/helpers/d1-harness";
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import { GET } from "../[id]/version/route";
 
 const FAM = "lverd1-family";
@@ -18,9 +18,9 @@ describe("list version on D1", () => {
   });
 
   it("requires a person session before any version read or rate-limit operation", async () => {
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     expect((await call(null)).status).toBe(401);
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
     expect(d1.count("RateLimitEntry")).toBe(0);
   });
 

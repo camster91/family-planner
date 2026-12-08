@@ -2,7 +2,7 @@
 // an Idempotency-Key. A signed-out caller presenting a key a member already
 // used cannot replay the stored response or touch the receipt.
 import { routeRequest, useD1 } from '@/__tests__/helpers/d1-harness'
-import { d1Snapshot } from '@/__tests__/helpers/d1-rows'
+import { snapshotRows } from '@/__tests__/helpers/d1-harness'
 import { PATCH as updateItem } from '../items/update/route'
 
 const K1 = '11111111-1111-4111-8111-111111111111'
@@ -30,10 +30,10 @@ describe('list item tick with Idempotency-Key on D1', () => {
     expect(d1.count('IdempotencyRecord', 'key = ?', K1)).toBe(1)
     expect(d1.get('SELECT checked FROM "ListItem" WHERE id = ?', ITEM)).toEqual({ checked: 1 })
 
-    const before = d1Snapshot(d1)
+    const before = snapshotRows(d1)
     const res = await tick(null, { itemId: ITEM, checked: true }, K1)
     expect(res.status).toBe(401)
     expect(res.headers.get('Idempotency-Replayed')).toBeNull()
-    expect(d1Snapshot(d1)).toEqual(before)
+    expect(snapshotRows(d1)).toEqual(before)
   })
 })

@@ -1,7 +1,7 @@
 // Two-household isolation for /api/wishlist (#102) on D1. An unauthenticated
 // call on every handler is a 401 and leaves every table unchanged.
 import { routeRequest, params, useD1 } from "@/__tests__/helpers/d1-harness";
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import * as wishlist from "../route";
 import * as item from "../[id]/route";
 import { PATCH as setStatus } from "../[id]/status/route";
@@ -25,7 +25,7 @@ describe("wishlist — two households on D1", () => {
   });
 
   it("returns 401 to an unauthenticated caller on every handler and writes nothing", async () => {
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     const path = `/api/wishlist/${WISH}`;
     const statuses = [
       (await wishlist.GET(routeRequest("/api/wishlist"))).status,
@@ -36,7 +36,7 @@ describe("wishlist — two households on D1", () => {
       (await setStatus(routeRequest(`${path}/status`, { method: "PATCH", body: { status: "received" } }), params({ id: WISH }))).status,
     ];
     expect(new Set(statuses)).toEqual(new Set([401]));
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it("a signed-in parent reads only their own household's wishlist", async () => {

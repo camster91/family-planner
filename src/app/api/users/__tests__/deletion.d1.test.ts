@@ -6,7 +6,7 @@
 // household is never touched.
 import bcrypt from "bcryptjs";
 import { routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 
 jest.mock("@/lib/calendar-sync/sync", () => ({
   ...jest.requireActual("@/lib/calendar-sync/sync"),
@@ -62,9 +62,9 @@ describe("account and household deletion on D1", () => {
 
   describe("DELETE /api/users (own account)", () => {
     it("401 without a session; nothing written", async () => {
-      const before = d1Snapshot(d1);
+      const before = snapshotRows(d1);
       expect((await account(null, { password: PW, confirmation: "DELETE" })).status).toBe(401);
-      expect(d1Snapshot(d1)).toEqual(before);
+      expect(snapshotRows(d1)).toEqual(before);
     });
 
     it("is rate limited per member", async () => {
@@ -82,10 +82,10 @@ describe("account and household deletion on D1", () => {
     });
 
     it("an invalid Idempotency-Key is a 400 before anything runs", async () => {
-      const before = d1Snapshot(d1);
+      const before = snapshotRows(d1);
       const res = await account(TEEN, { password: PW, confirmation: "DELETE" }, { "Idempotency-Key": "short" });
       expect(res.status).toBe(400);
-      expect(d1Snapshot(d1)).toEqual(before);
+      expect(snapshotRows(d1)).toEqual(before);
     });
 
     it("a valid request deletes only the caller (the refusals above guard a real delete)", async () => {
@@ -99,17 +99,17 @@ describe("account and household deletion on D1", () => {
 
   describe("DELETE /api/family (whole household)", () => {
     it("401 without a session; nothing written", async () => {
-      const before = d1Snapshot(d1);
+      const before = snapshotRows(d1);
       expect((await household(null, { familyId: FAM, password: PW, confirmation: "household a" })).status).toBe(401);
-      expect(d1Snapshot(d1)).toEqual(before);
+      expect(snapshotRows(d1)).toEqual(before);
     });
   });
 
   describe("GET /api/users/deletion", () => {
     it("401 without a session", async () => {
-      const before = d1Snapshot(d1);
+      const before = snapshotRows(d1);
       expect((await deletionOptions(routeRequest("/api/users/deletion"))).status).toBe(401);
-      expect(d1Snapshot(d1)).toEqual(before);
+      expect(snapshotRows(d1)).toEqual(before);
     });
   });
 });
