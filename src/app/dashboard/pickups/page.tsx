@@ -88,6 +88,33 @@ type PickupHistoryEntry = {
   baseStateFingerprint: string;
 };
 
+/** Reads pickups and family members; `null` marks a part that failed. */
+async function fetchPickupData(): Promise<{
+  members: FamilyMember[] | null;
+  pickups: Pickup[] | null;
+  canWrite: boolean;
+}> {
+  const [pickupResponse, membersResponse] = await Promise.all([
+    fetch("/api/pickups", { cache: "no-store" }).catch(() => null),
+    fetch("/api/family/members", { cache: "no-store" }).catch(() => null),
+  ]);
+  const memberData = membersResponse?.ok
+    ? await membersResponse.json().catch(() => null)
+    : null;
+  const members: FamilyMember[] | null = Array.isArray(memberData?.members)
+    ? memberData.members
+    : null;
+  if (!pickupResponse?.ok) return { members, pickups: null, canWrite: true };
+  const pickupData = await pickupResponse.json().catch(() => null);
+  if (!Array.isArray(pickupData?.pickups))
+    return { members, pickups: null, canWrite: true };
+  return {
+    members,
+    pickups: pickupData.pickups,
+    canWrite: pickupData.can_write !== false,
+  };
+}
+
 export default function PickupsPage() {
   return (
     <FeatureGate featureKey="pickups">
@@ -120,9 +147,11 @@ function PickupsPageInner() {
   const formId = React.useId();
   const [saving, setSaving] = React.useState(false);
   const savingRef = React.useRef(saving);
-  savingRef.current = saving;
   const addingRef = React.useRef(adding);
-  addingRef.current = adding;
+  React.useLayoutEffect(() => {
+    savingRef.current = saving;
+    addingRef.current = adding;
+  }, [saving, adding]);
   const [pendingToggles, setPendingToggles] = React.useState<
     Record<string, boolean>
   >({});
@@ -142,7 +171,9 @@ function PickupsPageInner() {
   const { addToast } = useToast();
   const text = usePickupsText();
   const textRef = React.useRef(text);
-  textRef.current = text;
+  React.useLayoutEffect(() => {
+    textRef.current = text;
+  }, [text]);
   const displayLocale = useDisplayLocale();
 
   const notifyFailure = React.useCallback(
@@ -382,43 +413,43 @@ function PickupsPageInner() {
     };
   }, [adding, lockBackground, unlockBackground]);
 
+  // The caller claims loadInFlightRef and shows the loading state; the page
+  // opens already loading.
+  const readPickups = React.useCallback(
+    () =>
+      fetchPickupData()
+        .then((data) => {
+          setMembersError(!data.members);
+          if (data.members) setMembers(data.members);
+          if (!data.pickups) {
+            // Keep existing rows visible during a refresh; an empty list is
+            // only truthful after a successful response.
+            setLoadError(true);
+            return false;
+          }
+          setPickups(data.pickups);
+          setCanWrite(data.canWrite);
+          return true;
+        })
+        .finally(() => {
+          loadInFlightRef.current = false;
+          setLoading(false);
+        }),
+    [],
+  );
   const load = React.useCallback(async () => {
     if (loadInFlightRef.current) return;
     loadInFlightRef.current = true;
     setLoading(true);
     setLoadError(false);
-    try {
-      const [pickupResponse, membersResponse] = await Promise.all([
-        fetch("/api/pickups", { cache: "no-store" }).catch(() => null),
-        fetch("/api/family/members", { cache: "no-store" }).catch(() => null),
-      ]);
-      const memberData = membersResponse?.ok
-        ? await membersResponse.json().catch(() => null)
-        : null;
-      const membersAvailable = Array.isArray(memberData?.members);
-      setMembersError(!membersAvailable);
-      if (membersAvailable) setMembers(memberData.members);
-      if (!pickupResponse?.ok) throw new Error("pickups load failed");
-      const pickupData = await pickupResponse.json();
-      if (!Array.isArray(pickupData?.pickups))
-        throw new Error("Invalid pickups response");
-      setPickups(pickupData.pickups);
-      setCanWrite(pickupData.can_write !== false);
-      return true;
-    } catch {
-      // Keep existing rows visible during a refresh; an empty list is only
-      // truthful after a successful response.
-      setLoadError(true);
-      return false;
-    } finally {
-      loadInFlightRef.current = false;
-      setLoading(false);
-    }
-  }, []);
+    return readPickups();
+  }, [readPickups]);
 
   React.useEffect(() => {
-    void load();
-  }, [load]);
+    if (loadInFlightRef.current) return;
+    loadInFlightRef.current = true;
+    void readPickups();
+  }, [readPickups]);
 
   async function add(e: React.FormEvent) {
     e.preventDefault();

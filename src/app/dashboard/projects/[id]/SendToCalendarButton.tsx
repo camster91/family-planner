@@ -28,10 +28,15 @@ export function SendToCalendarButton({ projectId }: { projectId: string }) {
   const [sending, setSending] = useState(false);
   const generation = useRef(0);
   const pending = useRef(false);
+  // Another project starts idle; the effect retires the previous send.
+  const [shownProjectId, setShownProjectId] = useState(projectId);
+  if (shownProjectId !== projectId) {
+    setShownProjectId(projectId);
+    setSending(false);
+  }
   useEffect(() => {
     generation.current++;
     pending.current = false;
-    setSending(false);
     return () => { generation.current++; };
   }, [projectId]);
 

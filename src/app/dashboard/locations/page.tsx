@@ -80,7 +80,9 @@ function LocationsPageInner() {
   const { t } = useTranslation()
   const locationText = useLocationsText()
   const locationTextRef = React.useRef(locationText)
-  locationTextRef.current = locationText
+  React.useLayoutEffect(() => {
+    locationTextRef.current = locationText
+  }, [locationText])
   usePendingFormNavigationController(editorSaving || removing)
 
   // KidHome pattern: a refused or failed request says so in a toast instead
@@ -93,9 +95,8 @@ function LocationsPageInner() {
     [addToast]
   )
 
-  const load = React.useCallback(async () => {
-    const generation = ++loadGenerationRef.current
-    setLoading(true)
+  // The caller shows the loading state; the page opens already loading.
+  const readLocations = React.useCallback(async (generation: number) => {
     try {
       const res = await fetch('/api/locations', { cache: 'no-store' })
       if (res.ok) {
@@ -122,10 +123,14 @@ function LocationsPageInner() {
       if (generation === loadGenerationRef.current) setLoading(false)
     }
   }, [failed])
+  const load = React.useCallback(() => {
+    setLoading(true)
+    return readLocations(++loadGenerationRef.current)
+  }, [readLocations])
 
   React.useEffect(() => {
-    load()
-  }, [load])
+    void readLocations(++loadGenerationRef.current)
+  }, [readLocations])
 
   const openEditor = (location?: Location) => {
     // Each opened editor is a new intent. A failed create keeps its key in
