@@ -200,10 +200,14 @@ describe("anniversaries routes on D1", () => {
     expect(mine.body.dates.map((d: { id: string }) => d.id)).toEqual(["ann-own"]);
     expect(theirs.body.dates).toEqual([]);
 
+    // Another household's date is 403 (as on PostgreSQL); a missing one 404.
     const foreignEdit = await PATCH(patch(OTHER_PARENT, { name: "Hijack" }), params({ id: "ann-own" }));
-    expect(foreignEdit.status).toBe(404);
+    expect(foreignEdit.status).toBe(403);
     const foreignDelete = await DELETE(req(OTHER_PARENT), params({ id: "ann-own" }));
-    expect(foreignDelete.status).toBe(404);
+    expect(foreignDelete.status).toBe(403);
+    expect((await json(foreignDelete)).body).toEqual({ error: "Forbidden" });
     expect(row("ann-own")).toMatchObject({ name: "Own date" });
+    expect((await PATCH(patch(OTHER_PARENT, { name: "Hijack" }), params({ id: "ann-missing" }))).status).toBe(404);
+    expect((await DELETE(req(OTHER_PARENT), params({ id: "ann-missing" }))).status).toBe(404);
   });
 });

@@ -75,6 +75,13 @@ function actorCheck(db: Pick<D1Store, 'prepare'>, actor: D1AnniversaryActor, par
   return d1WriteCheck(db, `EXISTS (SELECT 1 FROM "User" WHERE id=?1 AND family_id=?2 AND role=?4 AND token_version=?3)`, [actor.userId, actor.familyId, actor.generation, parentOnly ? 'parent' : actor.role])
 }
 
+/** As on PostgreSQL (anniversary-write.ts): another household's date is 403
+ * "Forbidden"; a date that does not exist is 404. */
+async function missing(db: D1ReadClient, id: string) {
+  const elsewhere = await db.anniversary.findFirst({ where: { id }, select: { id: true } })
+  return elsewhere ? failure(403, 'Forbidden') : failure(404, 'Not found')
+}
+
 async function currentPerson(db: D1ReadClient, actor: D1AnniversaryActor, id: string) {
   return db.anniversary.findFirst({ where: { id, family_id: actor.familyId }, select: { id: true, family_id: true, name: true, type: true, date: true, notes: true, person_id: true, created_by: true, created_at: true } })
 }
@@ -139,13 +146,13 @@ export function updateD1Anniversary(actor: D1AnniversaryActor, id: string, input
       const existing = await currentPerson(db, actor, id)
       if (!existing) {
         const receipt = key ? await db.idempotencyRecord.findFirst({ where: { scope: `user:${actor.userId}`, key, family_id: actor.familyId, user_id: actor.userId, action: 'anniversary.update' }, select: { response_status: true } }) : null
-        return receipt?.response_status != null ? null : failure(404, 'Not found')
+        return receipt?.response_status != null ? null : missing(db, id)
       }
       return canEditOwnedRecord(actor.role, actor.userId, existing.created_by) ? null : failure(403, 'You can only edit dates you added')
     },
     plan: async (db) => {
       const existing = await currentPerson(db, actor, id)
-      if (!existing) return failure(404, 'Not found')
+      if (!existing) return missing(db, id)
       if (!canEditOwnedRecord(actor.role, actor.userId, existing.created_by)) return failure(403, 'You can only edit dates you added')
       if (input.person_id && !(await db.user.findFirst({ where: { id: input.person_id, family_id: actor.familyId }, select: { id: true } }))) return failure(400, 'Person not in your family')
       const next = {
@@ -181,7 +188,7 @@ export function deleteD1Anniversary(actor: D1AnniversaryActor, id: string, key: 
     authorize: db => authority(db, actor),
     plan: async (db) => {
       if (actor.role !== 'parent') return failure(403, 'Only parents can perform this action')
-      if (!(await currentPerson(db, actor, id))) return failure(404, 'Not found')
+      if (!(await currentPerson(db, actor, id))) return missing(db, id)
       return {
         status: 200,
         body: { success: true },
