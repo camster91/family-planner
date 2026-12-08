@@ -1,5 +1,4 @@
 /** Private read/action guards survive rollout rollback; never a public DTO. */
-import type { Prisma } from "@prisma/client";
 import { routineStepSeriesConfig } from "@/lib/routine-schedule";
 
 export type RoutineOccurrenceSnapshot = {
@@ -85,23 +84,6 @@ export async function hiddenRoutineOccurrenceIds(
   const { hiddenD1RoutineOccurrenceIds } = await import("@/lib/cloudflare/chore-read-policy");
   return hiddenD1RoutineOccurrenceIds(familyId, scope);
 }
-/** Caller holds the household lock; matching raw row is re-read inside the effect. */
-export async function routineOccurrencePolicyInTx(
-  tx: Prisma.TransactionClient,
-  familyId: string,
-  choreId: string,
-): Promise<RoutineOccurrencePolicy> {
-  const rows = await tx.$queryRaw<RoutineOccurrenceSnapshot[]>`
-    SELECT c."id", c."recurrence_id", r."id" AS root_id, r."recurrence_id" AS root_recurrence_id,
-      c."routine_series_config" AS own_config, r."routine_series_config" AS series_config,
-      c."due_date", c."status", c."photo_url", c."photo_verified", c."verified_at", c."verified_notes",
-      c."completed_at", c."successor_id", c."member_subject_erased"
-    FROM "Chore" c LEFT JOIN "Chore" r ON r."id" = c."recurrence_id" AND r."family_id" = c."family_id"
-    WHERE c."family_id" = ${familyId} AND c."id" = ${choreId}`;
-  // A disappeared occurrence cannot become an available legacy chore.
-  return rows.length === 1 ? routineOccurrencePolicy(rows[0]) : "unsupported";
-}
-
 /**
  * Read only the rows already selected for a response. A recurrence ID alone is
  * not evidence that a scheduled step repeats: a routine can run just once.
