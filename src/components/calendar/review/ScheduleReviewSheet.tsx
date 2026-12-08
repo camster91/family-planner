@@ -87,7 +87,21 @@ export default function ScheduleReviewSheet({
   React.useEffect(() => {
     heading.current?.focus();
   }, [step]);
-  React.useEffect(() => {
+  const resetWatch = {
+    notice: session.notice,
+    ownerHeld: session.ownerHeld,
+    token: snapshot?.snapshotToken,
+    result,
+  };
+  const [watched, setWatched] = React.useState<typeof resetWatch | null>(null);
+  if (
+    !watched ||
+    watched.notice !== resetWatch.notice ||
+    watched.ownerHeld !== resetWatch.ownerHeld ||
+    watched.token !== resetWatch.token ||
+    watched.result !== resetWatch.result
+  ) {
+    setWatched(resetWatch);
     if (
       session.notice === "proof" ||
       session.ownerHeld ||
@@ -96,7 +110,7 @@ export default function ScheduleReviewSheet({
         result.snapshot.snapshotToken !== snapshot.snapshotToken)
     )
       reset();
-  }, [session.notice, session.ownerHeld, snapshot?.snapshotToken, result]);
+  }
   function date(value: string) {
     return formatScheduleInstant(value, locale, zone);
   }

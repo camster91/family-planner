@@ -15,33 +15,40 @@ export type CalendarReadScope = {
  * This is not a mutation receipt or a session credential. */
 export function useCalendarReadScope(initialOwner?: CalendarReadOwner): CalendarReadScope {
   const [, redraw] = React.useReducer((n: number) => n + 1, 0);
-  const bootstrapped = React.useRef(initialOwner !== undefined);
-  const ref = React.useRef<CalendarReadScope | null>(null);
-  if (!ref.current) {
-    const parsed = calendarOwnerSchema.safeParse(initialOwner);
-    const scope: CalendarReadScope = {
-      owner: parsed.success ? Object.freeze(parsed.data) : null,
-      held: initialOwner !== undefined && !parsed.success,
-      hold() { if (!scope.held) { scope.held = true; redraw(); } },
-      admit(owner) {
-        if (scope.held) return false;
-        if (scope.owner && !sameCalendarOwner(scope.owner, owner)) { scope.hold(); return false; }
-        scope.owner ??= Object.freeze({ ...owner });
-        return true;
-      },
-    };
-    ref.current = scope;
-  }
+  const [scope] = React.useState(() => createReadScope(initialOwner, redraw));
   // Server navigation/refresh may replace props while keeping this client
   // instance. Mask the old page in this render, before effects or a new fetch.
-  if (bootstrapped.current || initialOwner !== undefined) {
-    const parsed = calendarOwnerSchema.safeParse(initialOwner);
-    if (!parsed.success || (ref.current.owner && !sameCalendarOwner(ref.current.owner, parsed.data)))
-      ref.current.held = true;
-    else ref.current.owner ??= Object.freeze(parsed.data);
-    bootstrapped.current = true;
-  }
-  return ref.current;
+  scope.observe(initialOwner);
+  return scope;
+}
+
+function createReadScope(
+  initialOwner: CalendarReadOwner | undefined,
+  redraw: () => void,
+): CalendarReadScope & { observe: (owner?: CalendarReadOwner) => void } {
+  const parsed = calendarOwnerSchema.safeParse(initialOwner);
+  let owner: CalendarReadOwner | null = parsed.success ? Object.freeze(parsed.data) : null;
+  let held = initialOwner !== undefined && !parsed.success;
+  let bootstrapped = initialOwner !== undefined;
+  const scope = {
+    get owner() { return owner; },
+    get held() { return held; },
+    hold() { if (!held) { held = true; redraw(); } },
+    admit(next: CalendarReadOwner) {
+      if (held) return false;
+      if (owner && !sameCalendarOwner(owner, next)) { scope.hold(); return false; }
+      owner ??= Object.freeze({ ...next });
+      return true;
+    },
+    observe(next?: CalendarReadOwner) {
+      if (!bootstrapped && next === undefined) return;
+      const read = calendarOwnerSchema.safeParse(next);
+      if (!read.success || (owner && !sameCalendarOwner(owner, read.data))) held = true;
+      else owner ??= Object.freeze(read.data);
+      bootstrapped = true;
+    },
+  };
+  return scope;
 }
 
 export function CalendarReadHeld() {
