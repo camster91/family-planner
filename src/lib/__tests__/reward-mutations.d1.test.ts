@@ -227,6 +227,12 @@ describe('Rewards mutations on D1', () => {
     expect(createdReplay.headers.get('Idempotency-Replayed')).toBe('true')
     expect(notifications()).toBe(2)
 
+    // Another household's parent: 403 as on PostgreSQL (requireFamilyMatch);
+    // an unknown reward stays 404. Neither writes anything.
+    expect((await claim(PARENT_B, rewardId, crypto.randomUUID())).status).toBe(403)
+    expect((await claim(PARENT_B, 'missing-reward', crypto.randomUUID())).status).toBe(404)
+    expect(d1.count('IdempotencyRecord', 'family_id = ?', FAMILY_B)).toBe(0)
+
     const claimKey = crypto.randomUUID()
     const claimed = await json(await claim(CHILD_A, rewardId, claimKey))
     expect(claimed.status).toBe(200)
