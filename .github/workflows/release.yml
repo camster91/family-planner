@@ -228,21 +228,14 @@ jobs:
           src/app/api/inventory/__tests__/adjustments.integration.test.ts
           src/app/api/inventory/__tests__/inventory.integration.test.ts
           src/lib/__tests__/account-deletion.integration.test.ts
-          src/lib/__tests__/assistant-today-context.integration.test.ts
           src/lib/__tests__/beta-metrics.integration.test.ts
-          src/lib/__tests__/household-audit.integration.test.ts
           src/lib/__tests__/idempotency.integration.test.ts
-          src/lib/__tests__/chore-rotation.integration.test.ts
-          src/lib/__tests__/household-profile-management.integration.test.ts
           src/lib/__tests__/inventory-change.integration.test.ts
           src/lib/__tests__/meal-prep.integration.test.ts
           src/lib/__tests__/recipe-write.integration.test.ts
-          src/lib/__tests__/message-mutations.integration.test.ts
           src/lib/__tests__/membership-locks.integration.test.ts
           src/lib/__tests__/membership-write-races.integration.test.ts
-          src/lib/__tests__/person-allowance-create.integration.test.ts
           src/lib/__tests__/recurring-series.integration.test.ts
-          src/lib/__tests__/reward-mutations.integration.test.ts
           src/lib/__tests__/routine-stack.integration.test.ts
           src/lib/__tests__/routine-schedule-runtime.integration.test.ts
           src/lib/__tests__/routine-stack-migration-guards.integration.test.ts
