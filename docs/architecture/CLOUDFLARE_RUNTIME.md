@@ -16,10 +16,11 @@ flowchart LR
   Pool --> Password[Private password Worker and compute DO]
 ```
 
-Local development on the same storage: `npm run dev:d1` applies these D1
-migrations to a local Miniflare D1, seeds the fixture households and runs
-`next dev` with local D1/R2 and the private password Worker (`SETUP.md`,
-"Local D1"). Postgres retirement for dev/CI: `docs/plans/retire-postgres-dev-ci.md`.
+Local development on the same storage: `npm run dev` (same as `dev:d1`)
+applies these D1 migrations to a local Miniflare D1, seeds the fixture
+households and runs `next dev` with local D1/R2 and the private password
+Worker (`SETUP.md`). Jest and E2E also run on D1; PostgreSQL is fully retired
+(`docs/plans/retire-postgres-dev-ci.md`).
 
 ## Runtime boundaries
 

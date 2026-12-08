@@ -1,4 +1,4 @@
-# Current state — 2026-12-07
+# Current state — 2026-12-08
 
 One page. Update it when something here stops being true; put history in
 `git log` and pull requests, not here. The dated log this file used to hold
@@ -12,25 +12,67 @@ One page. Update it when something here stops being true; put history in
   The VPS, Docker image and Coolify route were removed in #679.
 - **Live deploy state** (deployed revision, domains, rollback) is recorded in
   rollout registry #604, not here. A merge to `main` is not a deploy.
-- **D1 schema:** 26 migrations in `database/cloudflare/` (latest
-  `0026_board_view.sql`). Apply a migration to production D1 **before**
-  deploying code that reads its columns.
+- **D1 schema:** 29 migrations in `database/cloudflare/` (latest
+  `0029_food_generation_fresh_insert.sql`). Apply a migration to production
+  D1 **before** deploying code that reads its columns. Before the next
+  deploy, apply in order: `0026_board_view` and `0027_calendar_sync_health`
+  (#683) if not applied yet, then `0028_family_features_assistant_default`
+  (a raw `Family` insert with the old default features gets `assistant` =
+  false) and `0029_food_generation_fresh_insert` (food tables refuse a
+  reused or retired `food_generation` on insert).
+- **D1 parity fixes (2026-12-08):** a keyed project / project-task create
+  replay answers 404 once its row is gone; inventory errors use the coded
+  `{ error: { code, message, retryable } }` body; assistant confirmations
+  of reviewed deletions work (before, every reviewed delete was refused);
+  the `meal_planned` beta metric is counted; another household's
+  anniversary or reward claim answers 403; routine stack candidates
+  read and fingerprint correctly; a saved routine reopens in the editor;
+  moving a routine step to an account keeps its household member.
+- **Daily cron:** a Cloudflare cron trigger in `wrangler.jsonc` (09:00 UTC)
+  calls `/api/cron/recurring-chores` through the Worker's `scheduled`
+  handler (`src/cloudflare/scheduled-jobs.ts`). It needs the `CRON_SECRET`
+  secret. It does not sync calendars.
 
 ## Local development and CI
 
-- `npm run dev` (same as `npm run dev:d1`) runs the app on local D1 + R2
-  with seeded fixture households (#678; see `SETUP.md`). Nothing touches
-  remote Cloudflare. The old Postgres dev server is `npm run dev:pg` until
-  step 5 of the retirement plan.
-- The Playwright E2E suite runs on local D1 + R2, like production
-  (`docs/testing/E2E.md`). PostgreSQL (`docker compose up`) still backs the
-  Jest integration tests that have not moved yet. The retirement plan is
-  [plans/retire-postgres-dev-ci.md](plans/retire-postgres-dev-ci.md); steps 1
-  (D1 is the local default) and 2 (E2E on D1) are done, no app code has been
-  removed yet.
-- CI on every PR: Build & Test, D1 read smoke, Cloudflare build and bundle
-  measurement, E2E viewport shards with screenshot baselines, Android tests,
-  GitGuardian. None of these are required checks yet (launch checklist row 8).
+- PostgreSQL is fully retired. Production, `npm run dev` (same as
+  `npm run dev:d1`), Jest and E2E all run on D1 + R2. There is no
+  `dev:pg`, `docker-compose.yml`, `scripts/migrate.js`, `fixtures:seed` or
+  `DATABASE_URL`. `prisma/schema.prisma` stays only as the type source for
+  the generated D1 read client. History:
+  [plans/retire-postgres-dev-ci.md](plans/retire-postgres-dev-ci.md).
+- `npm run dev` runs the app on local D1 + R2 with seeded fixture households
+  (`scripts/cloudflare/local-dev.mjs`; see `SETUP.md`). Nothing touches
+  remote Cloudflare. The E2E server seeds the same households into its own
+  local D1 on every start (`e2e/support/serve.mjs`; `docs/testing/E2E.md`).
+- Jest runs the unit suites plus the `*.d1.test.ts` suites on the in-memory
+  D1 harness (`src/__tests__/helpers/d1-harness.ts`).
+- `npm run beta:scorecard` reads the local dev D1 by default. It reads
+  production only with `--remote` plus `BETA_SCORECARD_ALLOW_REMOTE=1`, and
+  only with Cameron's approval.
+- CI on every PR: Build & Test (unit, D1 suites, D1 schema/identity smokes),
+  D1 read smoke, Cloudflare build and bundle measurement, E2E viewport
+  shards with screenshot baselines, Android tests, GitGuardian. No CI job
+  runs Postgres. None of these are required checks yet (launch checklist
+  row 8).
+- Lint: the React Compiler rules `static-components`, `immutability`,
+  `globals` and `purity` are on with no findings. `set-state-in-effect` and
+  `refs` are on with per-file backlog lists (`SET_STATE_IN_EFFECT_TODO` and
+  `REFS_TODO` in `eslint.config.mjs`).
+
+## Known gaps
+
+- The calendar page no longer starts an opportunistic two-way calendar
+  refresh (there is no D1 version). Connections sync with "Sync now" in
+  Settings; the daily cron does not sync them.
+- About 14 library files still hold unreachable Prisma-typed helper code
+  (household-lock, event-preparation runtime/storage/state-store, ai/meter,
+  ai/household-setting, recurringChores, routine-schedule-expansion,
+  routine-occurrence-policy, chore-complete, assistant-source-proof
+  authorize, calendar-planning/schedule-source, ai-usage-server). Delete it
+  in a follow-up.
+- The D1 read smoke and list smoke bundle React (lucide icons from
+  `src/lib/features.ts`), so they build with `NODE_ENV=production`.
 
 ## Feature switches that are off in `wrangler.jsonc`
 

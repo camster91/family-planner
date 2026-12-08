@@ -1,5 +1,14 @@
 # Legacy family import rehearsal — #104
 
+> **Partly retired (2026-12-08).** PostgreSQL is gone. Imports now run on D1
+> (`src/lib/cloudflare/family-import.ts`). These parts below are Postgres-only
+> history and no longer exist: the `*.integration.test.ts` import suites and
+> `RUN_DB_INTEGRATION`, the release.yml persisted-import/migration steps,
+> `persist-*.ts`, `scripts/recovery-rehearsal.sh`, `scripts/backup.sh`,
+> `scripts/restore.sh`, `DATABASE_URL` and the advisory/row-lock writer notes.
+> For D1 backup and restore use [BACKUPS.md](runbooks/BACKUPS.md). The
+> approval, evidence-packet and reconciliation rules still apply.
+
 Restored 2026-10-24 from current source inspection. **Procedure only: not run.**
 No approved export, identity map, restore, dry run, import, checksum calculation,
 QA or production action was performed while authoring this guide. Historic CI

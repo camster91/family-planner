@@ -106,17 +106,13 @@ Cadence: a daily five-minute check of the support inbox and `docker logs` for 5x
 
 Every Monday, for the four beta weeks (ISO weeks, Monday to Sunday, UTC):
 
-1. **Get approval** to read production for this run (Cameron). The script is read-only (one `READ ONLY` transaction).
-2. **Run it** from a machine that can reach the production database (for example through an SSH tunnel), with this Monday's date so the week just ended is the last complete week:
+1. **Get approval** to read production for this run (Cameron). The script is read-only (two `SELECT` statements through `wrangler d1 execute`).
+2. **Run it** from a machine where Wrangler is signed in to the production Cloudflare account, with this Monday's date so the week just ended is the last complete week. Without `--remote` it reads the local dev D1 (`npm run dev`), never production:
 
    ```bash
-   BETA_SCORECARD_ALLOW_REMOTE=1 DATABASE_URL='<production url, from the private store>' \
-     npm run beta:scorecard -- --as-of 2026-11-02
-   BETA_SCORECARD_ALLOW_REMOTE=1 DATABASE_URL='...' \
-     npm run beta:scorecard -- --as-of 2026-11-02 --json > scorecard-2026-11-02.json
+   BETA_SCORECARD_ALLOW_REMOTE=1 npm run beta:scorecard -- --remote --as-of 2026-11-02
+   BETA_SCORECARD_ALLOW_REMOTE=1 npm run beta:scorecard -- --remote --as-of 2026-11-02 --json > scorecard-2026-11-02.json
    ```
-
-   Do not keep the database URL in shell history (prefix the command with a space if `HISTCONTROL=ignorespace`, or use a private env file).
 
 3. **Reliability** is always "INSUFFICIENT DATA" in the scorecard (counts record successes only). Take it from the server logs: 5xx answers on core routes (chores, events, meals, rewards, family join) divided by all requests to them, for the week. Target: at least 99% success.
 4. **Interpret count statuses** as D-6 aggregate thresholds only. Independent consenting households and ordered linked-record journeys require the separate reviewed cohort/observation record. The report marks acceptance as not evaluated; do not use a count PASS to close #84/#108 or approve a release.

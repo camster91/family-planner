@@ -16,12 +16,13 @@ Family Planner is a private, role-aware household operations app. The fridge/wal
 
 ## Current baseline
 - Next.js App Router + TypeScript strict mode
-- Cloudflare D1 for production data; Prisma-generated types and compatibility checks
+- Cloudflare D1 for production, local development, Jest and E2E; schema changes are forward-only SQL migrations in `database/cloudflare/`
+- `prisma/schema.prisma` is only the type source for the generated D1 read client
 - Self-hosted JWT/session auth
 - Tailwind/design tokens and reusable React components
 - Capacitor Android shell
 - Cloudflare Workers + private R2, deployed from an immutable GitHub-built artifact
-- PostgreSQL remains only for local development and CI tests; the VPS, Docker and Coolify deployment and its container checks are removed (2026-12-07)
+- PostgreSQL is fully retired (2026-12-08): no `npm run dev:pg`, `scripts/migrate.js`, `fixtures:seed` or Postgres CI service. The VPS/Docker deployment and its container checks were removed on 2026-12-07
 - Figma-first for significant tablet/mobile flows
 
 Use `package.json`, `prisma/schema.prisma` and `docs/CURRENT_STATE.md` for exact current versions/state. Do not trust stale version numbers in old prose.

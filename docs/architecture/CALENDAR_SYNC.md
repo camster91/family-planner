@@ -15,7 +15,7 @@ calendars**, chooses one of their writable calendars, and events flow both ways:
 
 | Piece | Location |
 | --- | --- |
-| Schema | `prisma/schema.prisma` (`CalendarConnection`, `CalendarEventLink`, `CalendarOAuthState`, `Event.source_connection_id`, `Event.updated_at`) and the same objects in `scripts/migrate.js` (idempotent, additive) |
+| Schema | `prisma/schema.prisma` (`CalendarConnection`, `CalendarEventLink`, `CalendarOAuthState`, `Event.source_connection_id`, `Event.updated_at`) (type source) and the D1 migrations in `database/cloudflare/` (`0005_domain_tables.sql`, `0027_calendar_sync_health.sql`) |
 | Kill switch / config | `src/lib/calendar-sync/config.ts` |
 | Token encryption | `src/lib/calendar-sync/token-crypto.ts` |
 | OAuth state + PKCE | `src/lib/calendar-sync/oauth.ts` |
@@ -23,7 +23,7 @@ calendars**, chooses one of their writable calendars, and events flow both ways:
 | Provider adapters | `src/lib/calendar-sync/google.ts`, `microsoft.ts` (interface in `types.ts`) |
 | Sync engine | `src/lib/calendar-sync/sync.ts` |
 | API | `src/app/api/calendar/connections/**`, `src/app/api/calendar/sync-connections/**` |
-| UI | `src/app/dashboard/settings/CalendarSyncSection.tsx`; opportunistic sync in `src/app/dashboard/calendar/page.tsx` |
+| UI | `src/app/dashboard/settings/CalendarSyncSection.tsx` (Sync now). The calendar page no longer starts an opportunistic sync (removed with PostgreSQL; no D1 version yet) |
 | Tests | `src/lib/calendar-sync/__tests__/**`, `src/app/api/calendar/connections/__tests__/routes.test.ts`, `src/app/dashboard/settings/__tests__/calendar-sync-section.test.tsx`, `src/app/api/__tests__/device-route-allowlist.test.ts`, `src/lib/cloudflare/__tests__/calendar-two-way-sync.d1.test.ts` (D1 harness) |
 
 ## Kill switch
@@ -230,12 +230,10 @@ back as all-day while their times stay on local midnights.
 
 - `POST /api/calendar/sync-connections/[id]/sync` ("Sync now", any parent), rate-limited to 6 per 10 minutes per
   connection.
-- Opportunistic: when `/dashboard/calendar` renders, `after()` runs `refreshStaleConnections(familyId)` for ready
-  connections not synced in the last **5 minutes**, with a DB-backed `checkRateLimit('calsync-auto:<id>', 1, 5 min)`
-  lease against stampedes across tabs and replicas. Connections in `reauth_required` are skipped.
+- Opportunistic page-load refresh: **removed** with PostgreSQL on 2026-12-08 (`refreshStaleConnections` had no D1 version). Open gap; see `docs/CURRENT_STATE.md`.
 
-No cron job or scheduled workflow is added (AGENTS.md). Consequence: a provider change appears after the next
-calendar page load or Sync now; local edits are pushed at the same moments.
+No cron job or scheduled workflow is added (AGENTS.md). The daily Cloudflare cron trigger does not sync calendars. Consequence: a sync (both directions) runs only on Sync now
+or when a connection is connected or changed (`src/lib/cloudflare/calendar-two-way-sync.ts` callers).
 
 ## Disconnect
 

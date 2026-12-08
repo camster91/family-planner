@@ -22,6 +22,7 @@ Updated 2026-12-07 for the Cloudflare runtime.
 | 10 | Decide on shared fridge tablets | Owner | `SHARED_DEVICE_ENABLED` is unset, so pairing a tablet is off. Turn it on (`"1"` in `wrangler.jsonc`) only if beta families will use a fridge tablet; real-device checks are #242 | Open: decision |
 | 11 | Production D1 has every migration | Owner | Before each deploy, apply any new file in `database/cloudflare/` to production D1 first (`wrangler d1 migrations apply`); code that reads a new column fails on a database without it | Open: check before the first beta deploy |
 | 12 | Daily scheduled jobs run | Owner | Set the `CRON_SECRET` Worker secret (`wrangler secret put CRON_SECRET`, any long random value). The daily cron trigger in `wrangler.jsonc` (09:00 UTC) then calls `/api/cron/recurring-chores`, which creates recurring chores and does the clean-up the privacy page promises (old page-visit rows after 90 days, expired rate-limit rows). Without the secret the trigger logs `scheduled_jobs.skipped` and does nothing | Open |
+| 13 | Production D1 has migrations 0028 and 0029 | Owner | Before deploying the Postgres-retirement branch, apply `database/cloudflare/0028_family_features_assistant_default.sql` and then `0029_food_generation_fresh_insert.sql` to production D1 (`wrangler d1 migrations apply`), after `0026` and `0027` (#683) | Open |
 
 ## Ready in code (done)
 
@@ -29,7 +30,7 @@ Updated 2026-12-07 for the Cloudflare runtime.
 - Household isolation and role checks on every API route, with two-household tests.
 - Account and household deletion, data export, notification preferences, audit history.
 - Privacy: page views are not stored; beta usage counts are off per household by default and hold no content.
-- Security: rate limits on sign-in and password routes, same-origin redirects only, secret scanning in CI, the server refuses to start without `JWT_SECRET` or `DATABASE_URL`.
+- Security: rate limits on sign-in and password routes, same-origin redirects only, secret scanning in CI, the server refuses to start without `JWT_SECRET`.
 - Error, empty and offline states on the main pages; narrow screen and 200% zoom checks in CI.
 - Backup retention matches the privacy page (about five weeks).
 - In-app Help for parents and a support runbook (`runbooks/SUPPORT.md`); the support address is one constant in `src/lib/support.ts`.

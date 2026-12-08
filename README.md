@@ -49,7 +49,7 @@ Emergency contacts and their printable fridge card are on for new households. Ex
 |---|---|
 | Framework | Next.js 16 (App Router), React 18 |
 | Language | TypeScript (strict) |
-| Database | Cloudflare D1 in production, local development and E2E; PostgreSQL via Prisma 7 only for the Jest DB integration tests (being retired) |
+| Database | Cloudflare D1 in production, local development, Jest and E2E; Prisma 7 generates the typed D1 read client |
 | Auth | Self-hosted JWT session cookies (bcryptjs, jsonwebtoken) |
 | UI | Tailwind CSS with design tokens, lucide icons |
 | Validation | Zod |
@@ -70,7 +70,7 @@ npm ci
 npm run dev                  # migrates + seeds local D1 on first run, then http://localhost:3000
 ```
 
-Sign in as `parent.a@example.test` with the fake fixture password in [docs/testing/TEST_DATA.md](docs/testing/TEST_DATA.md). The full walkthrough, the Windows path note and the remaining PostgreSQL path (`npm run dev:pg`, needed only for the Jest DB integration tests) are in [SETUP.md](SETUP.md). Mailgun is the current email implementation; provider/sender approval and real verification/reset delivery remain gates (#103). Calendar OAuth, AI capture, analytics and weather have separate configuration and consent requirements. See [transactional email](docs/runbooks/TRANSACTIONAL_EMAIL.md) and [calendar sync](docs/runbooks/CALENDAR_SYNC.md); configuration alone is not production acceptance.
+Sign in as `parent.a@example.test` with the fake fixture password in [docs/testing/TEST_DATA.md](docs/testing/TEST_DATA.md). The full walkthrough and the Windows path note are in [SETUP.md](SETUP.md). Mailgun is the current email implementation; provider/sender approval and real verification/reset delivery remain gates (#103). Calendar OAuth, AI capture, analytics and weather have separate configuration and consent requirements. See [transactional email](docs/runbooks/TRANSACTIONAL_EMAIL.md) and [calendar sync](docs/runbooks/CALENDAR_SYNC.md); configuration alone is not production acceptance.
 
 All seven Hermes cron jobs remain paused. Do not enable notification schedules or replacement jobs without explicit owner approval.
 
@@ -78,20 +78,18 @@ All seven Hermes cron jobs remain paused. Do not enable notification schedules o
 
 ```bash
 npm run dev            # dev server on local D1 + R2 (same as dev:d1)
-npm run dev:pg         # old dev server on PostgreSQL (being retired)
 npm run build          # production build
 npm run start          # serve the production build
 npm run lint           # ESLint
 npm run typecheck      # tsc --noEmit
 npm run validate       # typecheck + prisma validate
-npm run fixtures:seed  # deterministic test households (guarded)
 ```
 
 ## Testing
 
 ```bash
 npx prisma generate    # once after a clean install
-npm test               # Jest unit and contract tests
+npm test               # Jest unit, contract and in-memory D1 suites
 npm run test:e2e       # Playwright end-to-end, accessibility and visual tests
 npm run verify:app     # generate, typecheck, lint, test, build and dependency audit
 ```
@@ -104,12 +102,12 @@ Pull-request CI includes `Build & Test` and Playwright end-to-end tests across p
 src/
   app/               App Router pages and REST API routes
   components/        UI primitives, dashboard features, layout
-  lib/               Auth, Prisma client, feature flags, domain logic, fixtures
+  lib/               Auth, D1 storage, feature flags, domain logic, fixtures
   i18n/              Messages (English, Spanish)
   middleware.ts      Session gate for the dashboard
-prisma/              Data model
-database/            Idempotent per-feature SQL migrations
-scripts/             Migration runner, fixtures and tooling
+prisma/              Type source for the generated D1 read client
+database/cloudflare/ D1 migrations (forward-only SQL)
+scripts/             Local D1 dev, smokes and tooling
 e2e/                 Playwright specs and visual baselines
 android/             Capacitor Android project
 docs/                Product, architecture and engineering docs
@@ -119,7 +117,7 @@ docs/                Product, architecture and engineering docs
 
 Production runs on Cloudflare Workers with D1 and private R2 at `https://herewoven.com`. Installed Android clients keep `family.ashbi.ca`, which a stateless alias Worker serves. Releases use an immutable Cloudflare CI artifact; current versions and acceptance evidence are tracked in [#604](https://github.com/camster91/family-planner/issues/604). A passing build or a merge is not deployment approval, and changes to deployment policy or infrastructure require owner approval.
 
-See [Cloudflare runtime](docs/architecture/CLOUDFLARE_RUNTIME.md). The earlier Coolify/VPS route and its Docker image were removed on 2026-12-07. `docker-compose.yml` only runs the PostgreSQL used by the Jest DB integration tests and `npm run dev:pg`.
+See [Cloudflare runtime](docs/architecture/CLOUDFLARE_RUNTIME.md). The earlier VPS route and its Docker image were removed on 2026-12-07. PostgreSQL is fully retired; there is no `docker-compose.yml`.
 
 ## License
 

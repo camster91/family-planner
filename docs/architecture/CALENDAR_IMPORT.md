@@ -30,7 +30,7 @@ A parent pastes an `https://` or `webcal://` calendar link in **Settings → Sub
 
 | Piece                 | Location                                                                                                              |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Schema                | `prisma/schema.prisma` (`CalendarSubscription`, `Event.source_*`) and `scripts/migrate.js` (same objects, idempotent) |
+| Schema                | `prisma/schema.prisma` (`CalendarSubscription`, `Event.source_*`) (type source) and the D1 migrations in `database/cloudflare/` (`0005_domain_tables.sql` onward) |
 | Guarded fetch         | `src/lib/calendar-import/fetch.ts`                                                                                    |
 | Parse + expand        | `src/lib/calendar-import/parse.ts`, `timezone.ts`                                                                     |
 | Reconcile / refresh   | `src/lib/calendar-import/sync.ts`                                                                                     |
