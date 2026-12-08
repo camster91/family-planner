@@ -261,11 +261,14 @@ export async function testChoreCreate(db: D1Store) {
   } finally {
     await db.prepare("DROP TRIGGER create_fail_receipt").run();
   }
+  // The failed create leaves no receipt of its own. (Other receipts are not
+  // compared: an earlier slice's expired lease may be reclaimed meanwhile on
+  // a slow runner.)
   check(
     failed &&
       (await count("Chore")) === before.chores &&
       (await count("Activity")) === before.facts &&
-      (await count("IdempotencyRecord")) === before.receipts,
+      (await count("IdempotencyRecord", "key='create-rollback-key'")) === 0,
     `receipt failure rolls back root all copies and activity: ${JSON.stringify({ failed, before, after: { chores: await count("Chore"), facts: await count("Activity"), receipts: await count("IdempotencyRecord") } })}`,
   );
   const racing = (sql: string, delay = 0): D1Store => ({
