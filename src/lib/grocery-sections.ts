@@ -57,7 +57,7 @@ export function grocerySectionLabel(section: GrocerySectionId): string {
 /**
  * The household key an override is stored under: NFC, trimmed, inner
  * whitespace collapsed, lower-cased. Same rule as `normalizeName`
- * (`src/lib/backfill/meals-groceries.ts`), repeated here so this module stays
+ * (`src/lib/meal-grocery-normalize.ts`), repeated here so this module stays
  * import-free for the client bundle; a test keeps the two in step.
  */
 export function sectionNameKey(raw: string | null | undefined): string {

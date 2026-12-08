@@ -2,9 +2,7 @@ import { assertProductionEnv, checkProductionEnv } from '@/lib/env-check'
 
 const GOOD = {
   NODE_ENV: 'production',
-  HEREWOVEN_STORAGE: 'postgres',
   JWT_SECRET: 'x'.repeat(64),
-  DATABASE_URL: 'postgresql://u@h:5432/db',
   MAILGUN_API_KEY: 'key',
   TRUSTED_PROXY_HOPS: '1',
 }
@@ -18,22 +16,10 @@ describe('checkProductionEnv', () => {
     expect(checkProductionEnv(GOOD)).toEqual({ errors: [], warnings: [] })
   })
 
-  it('a missing or short JWT_SECRET and a missing DATABASE_URL are errors', () => {
+  it('a missing or short JWT_SECRET is an error; no database URL or storage switch is needed', () => {
     expect(checkProductionEnv({ ...GOOD, JWT_SECRET: undefined }).errors).toHaveLength(1)
     expect(checkProductionEnv({ ...GOOD, JWT_SECRET: 'short' }).errors).toHaveLength(1)
-    expect(checkProductionEnv({ ...GOOD, DATABASE_URL: '' }).errors).toHaveLength(1)
-  })
-
-  it('D1 needs no PostgreSQL URL and an invalid storage choice never falls back', () => {
-    expect(checkProductionEnv({ ...GOOD, HEREWOVEN_STORAGE: 'd1', DATABASE_URL: undefined }).errors).toEqual([])
-    expect(checkProductionEnv({ ...GOOD, HEREWOVEN_STORAGE: 'typo' }).errors).toEqual(['HEREWOVEN_STORAGE must be postgres or d1.'])
-    expect(checkProductionEnv({ ...GOOD, HEREWOVEN_STORAGE: 'd1', JWT_SECRET: undefined }).errors).toHaveLength(1)
-  })
-
-  it('a production server must name its storage: unset is an error, not a PostgreSQL default', () => {
-    expect(checkProductionEnv({ ...GOOD, HEREWOVEN_STORAGE: undefined }).errors).toEqual([
-      'HEREWOVEN_STORAGE is not set: set it to postgres or d1.',
-    ])
+    expect(checkProductionEnv({ ...GOOD, DATABASE_URL: undefined, HEREWOVEN_STORAGE: undefined }).errors).toEqual([])
   })
 
   it('missing mail or proxy hops are warnings', () => {
@@ -88,7 +74,7 @@ describe('instrumentation register()', () => {
     const { register } = await import('@/instrumentation')
     process.env = { ...saved, NEXT_RUNTIME: 'edge', NODE_ENV: 'production', JWT_SECRET: '' }
     await expect(register()).resolves.toBeUndefined()
-    process.env = { ...saved, NEXT_RUNTIME: 'nodejs', NODE_ENV: 'production', JWT_SECRET: '', DATABASE_URL: '' }
+    process.env = { ...saved, NEXT_RUNTIME: 'nodejs', NODE_ENV: 'production', JWT_SECRET: '' }
     jest.spyOn(console, 'error').mockImplementation(() => undefined)
     jest.spyOn(console, 'warn').mockImplementation(() => undefined)
     await expect(register()).rejects.toThrow(/Refusing to start/)

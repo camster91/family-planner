@@ -22,7 +22,7 @@ import type {
   FromRecipeErrorCode,
   PossibleDuplicate,
 } from "@/lib/grocery-from-recipe";
-import { normalizeName } from "@/lib/backfill/meals-groceries";
+import { normalizeName } from "@/lib/meal-grocery-normalize";
 import {
   COOK_INVENTORY_SCAN_LIMIT,
   indexCookInventory,

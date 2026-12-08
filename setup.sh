@@ -38,8 +38,7 @@ if [ ! -f .env.local ]; then
     cp .env.example .env.local
     echo "✅ Created .env.local"
     echo ""
-    echo "   npm run dev (local D1) needs no edits. Only the Postgres appendix in SETUP.md"
-    echo "   (npm run dev:pg, Jest DB integration tests) needs DATABASE_URL and JWT_SECRET here."
+    echo "   npm run dev (local D1) needs no edits."
     echo ""
 else
     echo "✅ Environment file exists"

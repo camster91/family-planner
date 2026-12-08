@@ -81,9 +81,8 @@ export interface FeatureMeta {
   /**
    * Value assumed when a STORED feature blob lacks this key (an existing
    * household whose blob predates the key or the default change). Omitted =
-   * same as `defaultEnabled`. For `gamification` scripts/migrate.js also writes
-   * it explicitly; for the O-38 keys this read-time fallback is the mechanism
-   * (no data is rewritten).
+   * same as `defaultEnabled`. This read-time fallback is the mechanism (no
+   * stored data is rewritten).
    */
   legacyDefault?: boolean
   /** Another feature this one depends on. Off whenever that one is off. */
@@ -104,8 +103,7 @@ export const FEATURES: FeatureMeta[] = [
   // Food inventory (#263): what is in the fridge, freezer and pantry, what to
   // use soon, and which saved recipes it covers. Opt-in for new and existing
   // households alike (it needs data entry to be useful and adds a nav entry),
-  // so a stored blob without the key reads as off and scripts/migrate.js
-  // stamps nothing. "What can I cook" also needs Meal planning (recipes).
+  // so a stored blob without the key reads as off. "What can I cook" also needs Meal planning (recipes).
   { key: 'inventory', title: 'Food inventory', description: 'Track what is in the fridge, freezer and pantry, and what to use soon.', group: 'planning', icon: Refrigerator, glyphColor: 'meals', href: '/dashboard/inventory', defaultEnabled: false },
   // The assistant (simple mode, 2026-12): the "Ask" chat and photo import in
   // Add or ask. Both use the household AI connection. Off for a NEW household;
@@ -154,8 +152,8 @@ export function defaultFeatures(): FamilyFeatures {
  * existed before a feature shipped or a default changed keep their behavior,
  * including an empty `{}` or partial blob — and unknown keys are dropped. No
  * stored blob at all (null / not an object) means "use the brand-new family
- * defaults"; scripts/migrate.js turns a stored NULL into an object (#248), so
- * an existing household never reads as NULL.
+ * defaults"; a D1 insert without features gets the column's default
+ * object, so in practice only a row written with an explicit NULL reads so.
  */
 export function normalizeFeatures(raw: unknown): FamilyFeatures {
   const def = defaultFeatures()

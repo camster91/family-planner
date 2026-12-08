@@ -113,24 +113,6 @@ describe('stored defaults stay in sync with defaultFeatures()', () => {
     expect(m).not.toBeNull()
     expect(JSON.parse(m![1].replace(/\\"/g, '"'))).toEqual(defaultFeatures())
   })
-
-  it('database/migration-features.sql: new-row default has the key, the ADD COLUMN backfill does not', () => {
-    const sql = fs.readFileSync(path.join(ROOT, 'database', 'migration-features.sql'), 'utf8')
-    const setDefault = sql.match(/SET DEFAULT '([^']+)'::jsonb/)
-    expect(setDefault).not.toBeNull()
-    expect(JSON.parse(setDefault![1])).toEqual(defaultFeatures())
-    // ADD COLUMN writes its default into every EXISTING row: it must not stamp
-    // gamification=false on households that predate the flag.
-    const addColumn = sql.match(/ADD COLUMN IF NOT EXISTS "features" JSONB\s+DEFAULT '([^']+)'::jsonb/)
-    expect(addColumn).not.toBeNull()
-    expect(JSON.parse(addColumn![1])).not.toHaveProperty('gamification')
-  })
-
-  it('scripts/migrate.js stamps gamification=true only where the key is absent', () => {
-    const js = fs.readFileSync(path.join(ROOT, 'scripts', 'migrate.js'), 'utf8')
-    expect(js).toMatch(/'\{"gamification":true\}'::jsonb/)
-    expect(js).toMatch(/NOT \("features" \? 'gamification'\)/)
-  })
 })
 
 describe('inventory feature flag (#263)', () => {
@@ -147,11 +129,6 @@ describe('inventory feature flag (#263)', () => {
     expect(normalizeFeatures({}).inventory).toBe(false)
     expect(normalizeFeatures({ meals: true, gamification: true }).inventory).toBe(false)
     expect(isFeatureEnabled(normalizeFeatures({ inventory: true }), 'inventory')).toBe(true)
-  })
-
-  it('scripts/migrate.js stamps nothing for it (a missing key already reads as off)', () => {
-    const js = fs.readFileSync(path.join(ROOT, 'scripts', 'migrate.js'), 'utf8')
-    expect(js).not.toMatch(/"inventory":/)
   })
 })
 
@@ -243,12 +220,5 @@ describe('lean defaults for new households (O-38)', () => {
     expect(existingOff.rewards).toBe(true)
     expect(isFeatureEnabled(existingOff, 'rewards')).toBe(false)
     expect(isFeatureEnabled(existingOff, 'analytics')).toBe(false)
-  })
-
-  it('the ADD COLUMN backfill for existing rows still has every formerly-on section ON', () => {
-    const sql = fs.readFileSync(path.join(ROOT, 'database', 'migration-features.sql'), 'utf8')
-    const addColumn = sql.match(/ADD COLUMN IF NOT EXISTS "features" JSONB\s+DEFAULT '([^']+)'::jsonb/)
-    const blob = JSON.parse(addColumn![1])
-    for (const key of FORMERLY_ON) expect(blob[key]).toBe(true)
   })
 })

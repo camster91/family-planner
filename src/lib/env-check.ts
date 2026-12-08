@@ -27,15 +27,6 @@ export function checkProductionEnv(env: Env): EnvCheckResult {
   if (!jwt) errors.push('JWT_SECRET is not set: no one can sign in.')
   else if (jwt.length < 32) errors.push('JWT_SECRET is shorter than 32 characters.')
 
-  // Production must choose explicitly (src/lib/storage-backend.ts): a lost
-  // variable must not quietly switch a D1 deployment to PostgreSQL.
-  const backend = env.HEREWOVEN_STORAGE
-  if (backend === undefined) errors.push('HEREWOVEN_STORAGE is not set: set it to postgres or d1.')
-  else if (backend !== 'postgres' && backend !== 'd1') errors.push('HEREWOVEN_STORAGE must be postgres or d1.')
-  // D1 is a request-scoped Workers binding, checked by getD1Database. Requiring
-  // an unused PostgreSQL URL would conceal an incomplete native deployment.
-  if (backend === 'postgres' && !env.DATABASE_URL) errors.push('DATABASE_URL is not set.')
-
   if (!env.MAILGUN_API_KEY) {
     warnings.push(
       'MAILGUN_API_KEY is not set: verification, password-reset and invite emails cannot be sent, so a new parent cannot finish signing up.'

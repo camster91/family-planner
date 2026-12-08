@@ -5,7 +5,7 @@
  * identity and bearer credentials from exported rows, and never substitutes
  * an empty result when a scoped read fails.
  */
-import { BACKFILL_SOURCE_APP } from "@/lib/backfill/meals-groceries";
+import { BACKFILL_SOURCE_APP } from "@/lib/meal-grocery-normalize";
 import { isParentRole, shapeHandoffForRole } from "@/lib/role-capabilities";
 import {
   MORNING_SUMMARY_SELECT,

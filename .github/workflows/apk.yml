@@ -48,8 +48,6 @@ jobs:
 
       - name: Generate Prisma client
         run: npx prisma generate
-        env:
-          DATABASE_URL: postgresql://placeholder/placeholder
 
       # versionCode: this workflow's run number. It never repeats or goes down
       # (a re-run of the same run keeps it), and is above the 1 shipped before.

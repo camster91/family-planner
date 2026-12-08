@@ -18,7 +18,7 @@
  * Postgres path.
  *
  * The demo household is the deterministic #154 fixture dataset
- * (src/lib/fixtures/dataset.ts, also used by the Postgres seed and E2E),
+ * (src/lib/fixtures/dataset.ts, also used by E2E),
  * anchored to today so the Today screen has current events and chores.
  */
 import { execFileSync, spawn } from 'node:child_process'
@@ -48,7 +48,7 @@ const LOCAL_DATABASE_ID = '00000000-0000-0000-0000-00000000d1de'
 const LOCAL_JWT_SECRET = 'fabricated-local-d1-dev-jwt-secret-not-production-0123456789'
 const PASSWORD_COMPUTE_SERVICE = 'herewoven-password-compute'
 
-// Seed order follows src/lib/fixtures/seed.ts so foreign keys resolve.
+// Seed order: parents before children, so foreign keys resolve.
 const FIXTURE_TABLES = [
   ['families', 'Family'], ['users', 'User'], ['events', 'Event'], ['chores', 'Chore'],
   ['rewards', 'Reward'], ['lists', 'List'], ['listItems', 'ListItem'], ['recipes', 'Recipe'],
