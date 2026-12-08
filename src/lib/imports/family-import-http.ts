@@ -9,9 +9,7 @@ import {
 } from "@/lib/imports/import-owner-contract";
 import { sourceDuplicateDiagnostics } from "@/lib/imports/source-identity-validation";
 import { authenticateWithFamily, requireParent } from "@/lib/api-auth";
-import {
-  isFamilyImportSource
-} from "@/lib/imports/run-family-import";
+import { isFamilyImportSource } from "@/lib/imports/run-family-import";
 import { ImportSessionChangedError } from "@/lib/imports/import-authority";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
@@ -198,8 +196,7 @@ async function handleFamilyImport(
       startedBy: auth.user.id,
       sessionVersion: auth.payload.tv ?? 0,
     } as const;
-    const result =
-      await runD1FamilyImport(importOptions);
+    const result = await runD1FamilyImport(importOptions);
     if (requireOwner) {
       // Renew the same original actor before returning private preview/receipt.
       // A later refusal does not prove an earlier write rolled back.
