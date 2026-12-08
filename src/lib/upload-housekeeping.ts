@@ -44,8 +44,6 @@ export const FAMILY_UPLOAD_QUOTA_MESSAGE =
 export const STALE_UPLOAD_AGE_MS = 30 * 24 * 60 * 60 * 1000
 /** Most stale uploads removed per upload request. */
 export const STALE_UPLOAD_BATCH = 20
-// Structural client type so tests can pass the fake Prisma client.
-
 export interface PruneOptions {
   /** Upload root (UPLOAD_DIR); files live under `<root>/chores`. */
   uploadDir: string

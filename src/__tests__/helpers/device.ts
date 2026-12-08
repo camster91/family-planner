@@ -7,7 +7,7 @@
 // Not a test file (jest only collects `*.test.ts`).
 import bcrypt from 'bcryptjs'
 import { NextRequest } from 'next/server'
-import { FAMILY_A, FAMILY_B, FOREIGN, USER_IDS, actAs, type UserKey } from './two-household'
+import { FAMILY_A, FAMILY_B, FOREIGN, USER_IDS, type UserKey } from './two-household'
 import { activeD1, sessionToken } from './d1-harness'
 import { hashToken } from '@/lib/tokens'
 import { deviceClock } from '@/lib/device-http'
@@ -200,27 +200,6 @@ export type DeviceRequestOptions = {
   ip?: string
 }
 
-/** A request with arbitrary cookies/headers, e.g. only a device cookie. */
-export function deviceReq(opts: DeviceRequestOptions = {}): any {
-  const token = actAs(opts.as ?? null)
-  const cookies: Record<string, string | undefined> = { ...(opts.cookies ?? {}) }
-  if (token) cookies.session_token = token
-  const url = new URL(`http://localhost${opts.path ?? '/api/device/test'}`)
-  for (const [k, v] of Object.entries(opts.query ?? {})) url.searchParams.set(k, v)
-  return {
-    method: opts.method ?? 'GET',
-    url: url.toString(),
-    nextUrl: url,
-    headers: new Headers({ 'x-forwarded-for': opts.ip ?? '198.51.100.7', ...(opts.headers ?? {}) }),
-    cookies: { get: (name: string) => (cookies[name] ? { value: cookies[name] as string } : undefined) },
-    json: async () => {
-      if (opts.body === undefined) throw new SyntaxError('Unexpected end of JSON input')
-      return opts.body
-    },
-    text: async () => JSON.stringify(opts.body ?? null),
-  }
-}
-
 /**
  * A real NextRequest for routes on the D1 harness: device cookies as given,
  * and for `as` a real signed person session (token_version read from D1).
@@ -283,8 +262,3 @@ export async function errorCode(res: any): Promise<string | undefined> {
 }
 
 export { FAMILY_A, FAMILY_B, USER_IDS }
-
-// Transitional: files still on the fake Prisma import `db` through this
-// helper (device-route-allowlist, audit-writes, verify-email). The device
-// seeders above no longer write to it; remove with the fake database.
-export { db } from './two-household'
