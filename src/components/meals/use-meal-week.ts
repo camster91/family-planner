@@ -59,12 +59,40 @@ async function readPage(
     throw new MealReadError(502);
   return page;
 }
+/** Reads `depth` pages into `next`; null means the read failed. A stale read
+ * (superseded or for another week) resolves without touching `next` further. */
+async function readWeek(
+  anchor: Date,
+  depth: number,
+  next: Paging,
+  signal: AbortSignal,
+  current: () => boolean,
+): Promise<PlannedMeal[] | null> {
+  try {
+    const loaded = new Map<string, PlannedMeal>();
+    for (let index = 0; index < depth; index++) {
+      const cursor = next.nextCursor;
+      const page = await readPage(anchor, cursor, signal);
+      if (!current()) return null;
+      if (cursor) next.used.add(cursor);
+      if (page.nextCursor && next.used.has(page.nextCursor))
+        throw new MealReadError(502);
+      page.meals.forEach((meal) => loaded.set(meal.id, meal));
+      next.nextCursor = page.nextCursor;
+      next.pages++;
+      if (!page.nextCursor) break;
+    }
+    return [...loaded.values()];
+  } catch {
+    return null;
+  }
+}
 /** One bounded read per explicit page. Refresh only the depth already requested;
  * changing weeks starts over. A superseded range can never replace/append rows.
  */
 export function useMealWeek(anchor: Date | null, errorMessage: string) {
   const [meals, setMeals] = React.useState<PlannedMeal[]>([]);
-  const [loading, setLoading] = React.useState(true);
+  const [loading, setLoading] = React.useState(Boolean(anchor));
   const [failed, setFailed] = React.useState(false);
   const [hasMore, setHasMore] = React.useState(false);
   const [loadingMore, setLoadingMore] = React.useState(false);
@@ -73,24 +101,31 @@ export function useMealWeek(anchor: Date | null, errorMessage: string) {
   const version = React.useRef(0);
   const controller = React.useRef<AbortController | null>(null);
   const paging = React.useRef<Paging>(initialPaging());
-  React.useLayoutEffect(() => {
-    selected.current = anchor;
-    // Never paint the previous week's completeness/rows under a new heading.
+  const [pageCount, setPageCount] = React.useState(initialPaging().pages);
+  // Never paint the previous week's completeness/rows under a new heading.
+  const [shownAnchor, setShownAnchor] = React.useState(anchor);
+  if (shownAnchor !== anchor) {
+    setShownAnchor(anchor);
+    setPageCount(initialPaging().pages);
     setMeals([]);
     setLoading(Boolean(anchor));
     setFailed(false);
     setHasMore(false);
     setLoadingMore(false);
     setMoreFailed(false);
+  }
+  React.useLayoutEffect(() => {
+    selected.current = anchor;
     return () => {
       selected.current = null;
       version.current++;
       controller.current?.abort();
     };
   }, [anchor]);
-  const refresh = React.useCallback(async () => {
+  /** Starts a read of the requested depth; callers show the loading state. */
+  const startRefresh = React.useCallback(() => {
     const requestAnchor = selected.current;
-    if (!requestAnchor) return;
+    if (!requestAnchor) return Promise.resolve();
     const depth =
       paging.current.anchor === requestAnchor
         ? Math.max(1, paging.current.pages)
@@ -107,45 +142,36 @@ export function useMealWeek(anchor: Date | null, errorMessage: string) {
       busy: true,
     };
     paging.current = next;
+    return readWeek(requestAnchor, depth, next, pending.signal, current).then(
+      (result) => {
+        if (!current()) return;
+        if (result) {
+          setMeals(result);
+          setHasMore(Boolean(next.nextCursor));
+        } else {
+          setMeals([]);
+          setFailed(true);
+          next.nextCursor = null;
+        }
+        next.busy = false;
+        setPageCount(next.pages);
+        setLoading(false);
+      },
+    );
+  }, []);
+  const refresh = React.useCallback(() => {
+    if (!selected.current) return Promise.resolve();
+    setPageCount(initialPaging().pages);
     setLoading(true);
     setFailed(false);
     setMoreFailed(false);
     setLoadingMore(false);
     setHasMore(false);
-    try {
-      const loaded = new Map<string, PlannedMeal>();
-      for (let index = 0; index < depth; index++) {
-        const cursor = next.nextCursor;
-        const page = await readPage(requestAnchor, cursor, pending.signal);
-        if (!current()) return;
-        if (cursor) next.used.add(cursor);
-        if (page.nextCursor && next.used.has(page.nextCursor))
-          throw new MealReadError(502);
-        page.meals.forEach((meal) => loaded.set(meal.id, meal));
-        next.nextCursor = page.nextCursor;
-        next.pages++;
-        if (!page.nextCursor) break;
-      }
-      if (current()) {
-        setMeals([...loaded.values()]);
-        setHasMore(Boolean(next.nextCursor));
-      }
-    } catch {
-      if (current()) {
-        setMeals([]);
-        setFailed(true);
-        next.nextCursor = null;
-      }
-    } finally {
-      if (current()) {
-        next.busy = false;
-        setLoading(false);
-      }
-    }
-  }, []);
+    return startRefresh();
+  }, [startRefresh]);
   React.useEffect(() => {
-    void refresh();
-  }, [anchor, refresh]);
+    void startRefresh();
+  }, [anchor, startRefresh]);
   const loadMore = React.useCallback(async () => {
     const requestAnchor = selected.current,
       next = paging.current;
@@ -175,6 +201,7 @@ export function useMealWeek(anchor: Date | null, errorMessage: string) {
       next.used.add(cursor);
       next.pages++;
       next.nextCursor = page.nextCursor;
+      setPageCount(next.pages);
       setMeals((previous) => [
         ...new Map<string, PlannedMeal>(
           [...previous, ...page.meals].map((meal) => [meal.id, meal]),
@@ -208,7 +235,7 @@ export function useMealWeek(anchor: Date | null, errorMessage: string) {
     hasMore,
     loadingMore,
     moreFailed,
-    pageCount: paging.current.pages,
+    pageCount,
     refresh,
     loadMore,
   };

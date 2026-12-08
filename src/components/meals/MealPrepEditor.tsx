@@ -121,8 +121,10 @@ export function MealPrepEditor({
             },
           ],
   );
-  const initial = React.useRef(JSON.stringify({ day, nextDay, dishes }));
-  const dirty = JSON.stringify({ day, nextDay, dishes }) !== initial.current;
+  const [initial] = React.useState(() =>
+    JSON.stringify({ day, nextDay, dishes }),
+  );
+  const dirty = JSON.stringify({ day, nextDay, dishes }) !== initial;
   const [step, setStep] = React.useState(restoredDraft?.step ?? 0);
   const [selectedDish, setSelectedDish] = React.useState(
     restoredDraft?.selectedDish ?? 0,

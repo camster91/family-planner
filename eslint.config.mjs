@@ -4,7 +4,7 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 const globLiteral = (path) => path.replace(/[[\]]/g, '\\$&')
 
 // React Compiler lint backlog: files not yet reviewed for these rules.
-// react-hooks/set-state-in-effect: 23 findings left in 16 files (count per file).
+// react-hooks/set-state-in-effect: 16 findings left in 12 files (count per file).
 const SET_STATE_IN_EFFECT_TODO = [
   'src/app/dashboard/inventory/InventoryClient.tsx', // 1
   'src/app/dashboard/settings/CalendarFeedReview.tsx', // 1
@@ -13,29 +13,19 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/app/dashboard/settings/SettingsClient.tsx', // 3
   'src/components/assistant/AssistantHost.tsx', // 2
   'src/components/budget/BudgetDashboard.tsx', // 1
-  'src/components/meals/BulkCookingPanel.tsx', // 3
-  'src/components/meals/PreparedRecipe.tsx', // 1
   'src/components/meals/RecipeCollections.tsx', // 1
   'src/components/meals/RecipeCookingView.tsx', // 1
   'src/components/meals/RecipeCuration.tsx', // 2
   'src/components/meals/RecipePicker.tsx', // 1
   'src/components/meals/RecipeReuseLauncher.tsx', // 1
-  'src/components/meals/use-meal-creation.ts', // 1
-  'src/components/meals/use-meal-week.ts', // 2
 ]
 
-// react-hooks/refs: 60 findings left in 10 files (count per file).
+// react-hooks/refs: 44 findings left in 4 files (count per file).
 const REFS_TODO = [
-  'src/components/meals/AddToGroceriesButton.tsx', // 1
-  'src/components/meals/BulkCookingPanel.tsx', // 5
-  'src/components/meals/MealPrepActionSheet.tsx', // 6
-  'src/components/meals/MealPrepEditor.tsx', // 1
   'src/components/meals/OnlineRecipePicker.tsx', // 10
   'src/components/meals/RecipeCollections.tsx', // 5
   'src/components/meals/RecipeDraftBoundary.tsx', // 28
   'src/components/meals/RecipeReuseLauncher.tsx', // 1
-  'src/components/meals/use-meal-prep-mutation.ts', // 1
-  'src/components/meals/use-meal-week.ts', // 2
 ]
 
 const config = [
