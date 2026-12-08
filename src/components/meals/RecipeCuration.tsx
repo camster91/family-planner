@@ -64,20 +64,26 @@ export function RecipeCuration({
   const action = useRef(false);
   const mutating = useRef(false);
   usePendingFormNavigationController(busy);
-  useEffect(() => {
+  const [shownFavorite, setShownFavorite] = useState({ id, favorite });
+  if (shownFavorite.id !== id || shownFavorite.favorite !== favorite) {
+    setShownFavorite({ id, favorite });
     setSavedFavorite(favorite);
-  }, [id, favorite]);
-  useEffect(() => {
-    generation.current++;
-    owner.current = expectedOwner ?? null;
-    ownerHeld.current = false;
+  }
+  const [shownScope, setShownScope] = useState({ id, expectedOwner });
+  if (shownScope.id !== id || shownScope.expectedOwner !== expectedOwner) {
+    setShownScope({ id, expectedOwner });
     setOwnerHold(false);
-    action.current = false;
-    mutating.current = false;
     setBusy(false);
     setLoading(false);
     setOpen(false);
     setBase(null);
+  }
+  useEffect(() => {
+    generation.current++;
+    owner.current = expectedOwner ?? null;
+    ownerHeld.current = false;
+    action.current = false;
+    mutating.current = false;
     return () => {
       generation.current++;
       action.current = false;

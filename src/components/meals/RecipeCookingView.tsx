@@ -23,9 +23,22 @@ export function RecipeCookingView({
       ? recipe.servings
       : null;
   const [targetText, setTarget] = useState(base ? String(base) : "");
-  useEffect(() => {
+  const targetKey = {
+    id: recipe.id,
+    updatedAt: recipe.updated_at,
+    revision: recipe.revision,
+    base,
+  };
+  const [shownTarget, setShownTarget] = useState(targetKey);
+  if (
+    shownTarget.id !== targetKey.id ||
+    shownTarget.updatedAt !== targetKey.updatedAt ||
+    shownTarget.revision !== targetKey.revision ||
+    shownTarget.base !== targetKey.base
+  ) {
+    setShownTarget(targetKey);
     setTarget(base ? String(base) : "");
-  }, [recipe.id, recipe.updated_at, recipe.revision, base]);
+  }
   const target = /^\d{1,3}$/.test(targetText) ? Number(targetText) : 0;
   const valid = base !== null && target >= 1 && target <= 100;
   const detail =
