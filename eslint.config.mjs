@@ -27,7 +27,7 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/components/meals/use-meal-week.ts', // 2
 ]
 
-// react-hooks/refs: 87 findings left in 16 files (count per file).
+// react-hooks/refs: 67 findings left in 15 files (count per file).
 const REFS_TODO = [
   'src/components/meals/AddToGroceriesButton.tsx', // 1
   'src/components/meals/BulkCookingPanel.tsx', // 5
@@ -44,7 +44,6 @@ const REFS_TODO = [
   'src/components/meals/recovery/useBulkRecovery.ts', // 2
   'src/components/meals/use-meal-prep-mutation.ts', // 1
   'src/components/meals/use-meal-week.ts', // 2
-  'src/components/responsibility/ResponsibilitySheet.tsx', // 20
 ]
 
 const config = [
