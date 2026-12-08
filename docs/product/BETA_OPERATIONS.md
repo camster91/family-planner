@@ -100,7 +100,7 @@ Use `docs/runbooks/INCIDENT_RESPONSE.md`. Beta severities:
 
 **Stop condition (SEV0 cross-family access).** Pause the beta: tell households to stop using the app until further notice (owner sends it), halt releases, follow "Cross-household exposure" in the incident runbook, and do not restart until the fix and the two-household isolation tests pass. #108 requires zero confirmed cross-family access.
 
-Cadence: a daily five-minute check of the support inbox and `docker logs` for 5xx errors on core routes while the beta runs; a weekly review with the scorecard. Record each incident as `beta-0N`, date, severity, area, fixed in which release. No private content.
+Cadence: a daily five-minute check of the support inbox, `https://herewoven.com/api/health` and the Worker's error count in the Cloudflare dashboard (Workers metrics; D1 metrics if the database looks slow) while the beta runs. To see which route fails, the owner runs `npx wrangler tail` (read-only, live only) as in `docs/engineering/SLO_AND_PERFORMANCE.md` "How to check". A weekly review with the scorecard. Record each incident as `beta-0N`, date, severity, area, fixed in which release. No private content.
 
 ## Weekly scorecard (#108)
 
@@ -114,7 +114,7 @@ Every Monday, for the four beta weeks (ISO weeks, Monday to Sunday, UTC):
    BETA_SCORECARD_ALLOW_REMOTE=1 npm run beta:scorecard -- --remote --as-of 2026-11-02 --json > scorecard-2026-11-02.json
    ```
 
-3. **Reliability** is always "INSUFFICIENT DATA" in the scorecard (counts record successes only). Take it from the server logs: 5xx answers on core routes (chores, events, meals, rewards, family join) divided by all requests to them, for the week. Target: at least 99% success.
+3. **Reliability** is always "INSUFFICIENT DATA" in the scorecard (counts record successes only). Take it from the Cloudflare dashboard's Worker metrics (errors divided by requests, for the week); treat it as an upper bound. Those counts cover the whole Worker rather than each core route (chores, events, meals, rewards, family join), and count failed invocations (exceptions, exceeded limits) rather than 5xx answers the app returns itself. Workers Logs is not turned on and `wrangler tail` keeps no history, so per-route weekly 5xx numbers do not exist yet. Target: at least 99% success.
 4. **Interpret count statuses** as D-6 aggregate thresholds only. Independent consenting households and ordered linked-record journeys require the separate reviewed cohort/observation record. The report marks acceptance as not evaluated; do not use a count PASS to close #84/#108 or approve a release.
 
    **Freeze** the text and JSON output with the date, as that week's scorecard. The output has numbers only (households 1 to 5), so it may be posted to #108. Do not edit it afterwards; a correction is a new, dated run.
