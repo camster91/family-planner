@@ -53,6 +53,27 @@ describe('privacy page facts', () => {
     for (const fact of ['Anthropic', 'Open-Meteo', 'Mailgun', '90 days', '12 months', '13 months', 'under 13', 'Limited Use']) {
       expect(text).toContain(fact)
     }
+    // AI: household-connected providers and app-provided Claude, both off by default.
+    for (const fact of ['DeepSeek', 'Quick capture', 'The Assistant', 'Smart helpers', 'turned off for everyone for now']) {
+      expect(text).toContain(fact)
+    }
+    // What we keep: the sensitive categories the schema actually stores.
+    for (const fact of ['Emergency cards', 'Sick days and medicines', 'Money:', 'Addresses', 'Phone numbers', 'Ages and birthdays', 'Feedback you send']) {
+      expect(text).toContain(fact)
+    }
+    // iCloud calendar sync is gated off (FAMILY_ICLOUD_CALENDAR_SYNC_READY).
+    expect(text).toContain('Syncing with an iCloud calendar is turned off for now')
+    expect(text).toContain('app-specific password')
+    // Open Food Facts barcode lookup is gated off and sends the barcode only.
+    expect(text).toContain('Looking up food by barcode is turned off for now')
+    expect(text).toContain('sends only that barcode number to Open Food Facts')
+    // Rate-limit counters hold IP addresses; windows are 15 minutes to 1 hour.
+    expect(text).toContain('internet (IP) address')
+    expect(text).toContain('between 15 minutes and one hour')
+    // Android RECORD_AUDIO: on-device recognition only (LocalVoicePlugin.java);
+    // the browser path uses the browser's own speech service.
+    expect(text).toContain('the sound does not leave the device')
+    expect(text).toContain('own speech service instead')
     // Settings links in the app point at this anchor.
     expect(document.getElementById('beta-usage-counts')).not.toBeNull()
   })

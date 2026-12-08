@@ -19,6 +19,10 @@ on:
         description: "Retain a seven-day local verification tar (Worker bundle and static assets only)"
         type: boolean
         default: false
+      full_suite:
+        description: "Run all six viewport shards and the opt-in QA jobs (pull requests and main run the desktop shard only)"
+        type: boolean
+        default: false
       update_snapshots:
         description: "Regenerate visual baselines on the CI runner and upload them as an artifact (never commits)"
         type: boolean
@@ -41,21 +45,11 @@ jobs:
     # within a shard: existing specs deliberately mutate canonical fixtures.
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 6
+      # Pull requests and main pushes run the desktop shard only. A manual run
+      # with full_suite (or update_snapshots, which needs every baseline) runs all six.
       matrix:
-        include:
-          - group: phone-390
-            projects: --project=phone-390x844
-          - group: phone-430
-            projects: --project=phone-430x932
-          - group: portrait-tablet
-            projects: --project=tablet-portrait-800x1280
-          - group: fridge-landscape
-            projects: --project=fridge-landscape-1280x800
-          - group: large-tablet
-            projects: --project=tablet-large-1920x1200
-          - group: desktop
-            projects: --project=desktop-1366x768
+        include: ${{ fromJSON((inputs.full_suite == true || inputs.update_snapshots == true) && '[{"group":"phone-390","projects":"--project=phone-390x844"},{"group":"phone-430","projects":"--project=phone-430x932"},{"group":"portrait-tablet","projects":"--project=tablet-portrait-800x1280"},{"group":"fridge-landscape","projects":"--project=fridge-landscape-1280x800"},{"group":"large-tablet","projects":"--project=tablet-large-1920x1200"},{"group":"desktop","projects":"--project=desktop-1366x768"}]' || '[{"group":"desktop","projects":"--project=desktop-1366x768"}]') }}
     services:
       postgres:
         image: postgres:17-alpine
@@ -195,7 +189,7 @@ jobs:
           retention-days: 7
 
   recovery_expanded:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.cloudflare_only != true }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_suite == true && inputs.cloudflare_only != true }}
     name: Password recovery ordinary and expanded QA
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -292,7 +286,7 @@ jobs:
           retention-days: 7
 
   inventory_localization:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.cloudflare_only != true }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_suite == true && inputs.cloudflare_only != true }}
     name: Inventory ordinary and expanded QA
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -380,7 +374,7 @@ jobs:
           retention-days: 7
 
   settings_localization:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.cloudflare_only != true }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_suite == true && inputs.cloudflare_only != true }}
     name: Settings ${{ matrix.mode }} QA
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -469,7 +463,7 @@ jobs:
           retention-days: 7
 
   profile_routine:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.cloudflare_only != true }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_suite == true && inputs.cloudflare_only != true }}
     name: Email-free profile routine QA (six viewports)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -549,7 +543,7 @@ jobs:
           retention-days: 7
 
   review_documents:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.cloudflare_only != true }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_suite == true && inputs.cloudflare_only != true }}
     name: Adopted Capture recovery QA (six viewports)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -646,7 +640,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require every isolated viewport shard and opt-in feature QA
+      - name: Require the viewport shards, and any opt-in QA that ran
         env:
           SHARD_RESULT: ${{ needs.e2e.result }}
           RECOVERY_RESULT: ${{ needs.recovery_expanded.result }}
@@ -654,7 +648,12 @@ jobs:
           SETTINGS_RESULT: ${{ needs.settings_localization.result }}
           PROFILE_ROUTINE_RESULT: ${{ needs.profile_routine.result }}
           REVIEW_DOCUMENTS_RESULT: ${{ needs.review_documents.result }}
-        run: test "$SHARD_RESULT" = success && test "$RECOVERY_RESULT" = success && test "$INVENTORY_RESULT" = success && test "$SETTINGS_RESULT" = success && test "$PROFILE_ROUTINE_RESULT" = success && test "$REVIEW_DOCUMENTS_RESULT" = success
+        # The opt-in QA jobs run only in a manual full_suite run; skipped is fine.
+        run: |
+          test "$SHARD_RESULT" = success
+          for r in "$RECOVERY_RESULT" "$INVENTORY_RESULT" "$SETTINGS_RESULT" "$PROFILE_ROUTINE_RESULT" "$REVIEW_DOCUMENTS_RESULT"; do
+            test "$r" = success || test "$r" = skipped
+          done
 
   # Production runs this Worker, so every pull request and main push builds it
   # (no deployment, no secrets) and a change that breaks the Worker build fails

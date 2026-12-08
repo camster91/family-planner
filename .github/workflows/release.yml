@@ -164,8 +164,24 @@ jobs:
       - name: Format check
         run: npm run format:check
 
+      # The *.d1.test.ts suites run in their own step below. Four workers, as
+      # npm test runs locally; the Postgres-backed suites run in later steps.
       - name: Test
-        run: npm test -- --ci --runInBand --no-watchman
+        run: >-
+          npm test -- --ci --maxWorkers=4 --no-watchman
+          --testPathIgnorePatterns /node_modules/ "\.d1\.test\.ts$"
+        env:
+          CI: "true"
+
+      # Route and library suites on D1 (retire-postgres step 3): the real
+      # database/cloudflare migrations on in-memory node:sqlite behind the D1
+      # binding adapter in src/__tests__/helpers/d1-harness.ts. No Postgres.
+      # Needs the generated D1 read client (npm run typecheck generates it).
+      # Each file gets its own in-memory database, so files run in parallel.
+      - name: Test database-backed routes and libraries on D1
+        run: >-
+          npx jest --ci --maxWorkers=4 --no-watchman
+          --testPathPattern "\.d1\.test\.ts$"
         env:
           CI: "true"
 
@@ -221,77 +237,27 @@ jobs:
           DATABASE_URL: postgresql://postgres@localhost:5432/familyplanner_ci
           RUN_DB_INTEGRATION: "1"
 
-      - name: Test database-backed routes and libraries
+      # What still needs PostgreSQL: suites whose remaining cases drive
+      # Postgres-only code (row locks, prisma/tx library functions) or are not
+      # ported yet. Per-file status: docs/plans/retire-postgres-dev-ci.md.
+      - name: Test Postgres-only routes and libraries
         run: >-
           npx jest --ci --runInBand --no-watchman --forceExit
-          src/app/api/anniversaries/__tests__/route.integration.test.ts
-          src/app/api/budget/__tests__/transactions.integration.test.ts
-          src/app/api/wishlist/__tests__/route.integration.test.ts
-          src/app/api/calendar/import-suggestions/__tests__/commit.integration.test.ts
-          src/app/api/capture/receipt/__tests__/route.integration.test.ts
-          src/app/api/capture/__tests__/grocery-receipt.integration.test.ts
-          src/lib/__tests__/person-event-create.integration.test.ts
-          src/lib/__tests__/event-participants.integration.test.ts
-          src/lib/__tests__/event-series.integration.test.ts
-          src/lib/__tests__/event-all-day.integration.test.ts
-          src/lib/__tests__/event-reminders.integration.test.ts
-          src/lib/__tests__/list-tasks.integration.test.ts
-          src/app/api/chores/__tests__/paging.integration.test.ts
-          src/app/api/device/__tests__/device-writes.integration.test.ts
-          src/app/api/events/__tests__/create.integration.test.ts
-          src/app/api/family/__tests__/join-vs-deletion.integration.test.ts
           src/app/api/inventory/__tests__/adjustments.integration.test.ts
           src/app/api/inventory/__tests__/inventory.integration.test.ts
-          src/app/api/lists/__tests__/create-idempotency.integration.test.ts
-          src/app/api/lists/__tests__/from-recipe.integration.test.ts
-          src/app/api/lists/__tests__/sections.integration.test.ts
-          src/app/api/locations/__tests__/route.integration.test.ts
-          src/app/api/projects/__tests__/route.integration.test.ts
-          src/app/api/recipes/__tests__/recipes.integration.test.ts
-          src/app/api/search/__tests__/search.integration.test.ts
-          src/app/api/users/__tests__/preferences.integration.test.ts
-          src/app/dashboard/today/__tests__/board-snapshot.integration.test.ts
-          src/app/dashboard/today/__tests__/board-profile.integration.test.ts
           src/lib/__tests__/account-deletion.integration.test.ts
-          src/lib/__tests__/assistant-today-context.integration.test.ts
           src/lib/__tests__/beta-metrics.integration.test.ts
-          src/lib/__tests__/device.integration.test.ts
-          src/lib/__tests__/household-audit.integration.test.ts
           src/lib/__tests__/idempotency.integration.test.ts
-          src/lib/__tests__/legacy-analytics.integration.test.ts
-          src/app/api/__tests__/paired-device-person-auth.integration.test.ts
-          src/app/api/cron/morning-summary/__tests__/morning-summary.integration.test.ts
-          src/app/api/family/__tests__/family-code.integration.test.ts
-          src/app/api/family/__tests__/lean-defaults.integration.test.ts
-          src/app/api/family/profiles/__tests__/route.integration.test.ts
-          src/app/api/projects/__tests__/send-to-calendar.integration.test.ts
-          src/app/api/recipes/__tests__/recipe-editor-roundtrip.integration.test.ts
-          src/lib/__tests__/chore-rotation.integration.test.ts
-          src/lib/__tests__/food-product-intake.integration.test.ts
-          src/lib/__tests__/household-profile-management.integration.test.ts
           src/lib/__tests__/inventory-change.integration.test.ts
-          src/lib/__tests__/inventory-intake.integration.test.ts
-          src/lib/__tests__/inventory-restock.integration.test.ts
-          src/lib/__tests__/meal-create.integration.test.ts
           src/lib/__tests__/meal-prep.integration.test.ts
-          src/lib/__tests__/meal-recipe-history.integration.test.ts
-          src/lib/__tests__/recipe-curation.integration.test.ts
           src/lib/__tests__/recipe-write.integration.test.ts
-          src/lib/__tests__/list-item-delete.integration.test.ts
-          src/lib/__tests__/list-item-provenance.integration.test.ts
-          src/lib/__tests__/list-item-update.integration.test.ts
-          src/lib/__tests__/message-mutations.integration.test.ts
           src/lib/__tests__/membership-locks.integration.test.ts
           src/lib/__tests__/membership-write-races.integration.test.ts
-          src/lib/__tests__/person-allowance-create.integration.test.ts
           src/lib/__tests__/recurring-series.integration.test.ts
-          src/lib/__tests__/reward-mutations.integration.test.ts
           src/lib/__tests__/routine-stack.integration.test.ts
           src/lib/__tests__/routine-schedule-runtime.integration.test.ts
           src/lib/__tests__/routine-stack-migration-guards.integration.test.ts
           src/lib/__tests__/profile-chore.integration.test.ts
-          src/lib/calendar-import/__tests__/sync.integration.test.ts
-          src/lib/calendar-sync/__tests__/sync.integration.test.ts
           src/lib/imports/__tests__/meal-planner-canonical.integration.test.ts
           src/lib/weather/__tests__/board-weather.integration.test.ts
         env:
@@ -338,9 +304,6 @@ jobs:
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
 
-      - name: Build application
-        run: npm run build
-        env:
-          SKIP_ENV_VALIDATION: "true"
-          NODE_ENV: production
-          DATABASE_URL: postgresql://placeholder@localhost:5432/placeholder
+      # No separate Next.js build here: the Cloudflare build job in e2e.yml
+      # builds the production Worker (which includes the Next build) on every
+      # pull request and main push.

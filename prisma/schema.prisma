@@ -382,6 +382,11 @@ model CalendarConnection {
   status            String    @default("pending") // 'pending' | 'ok' | 'error' | 'reauth_required'
   last_synced_at    DateTime?
   last_error        String? // short fixed-vocabulary message; never event content
+  // Sync health (database/cloudflare/0027_calendar_sync_health.sql).
+  // last_synced_at is every attempt; last_success_at only successful ones.
+  last_success_at   DateTime?
+  failure_count     Int       @default(0) // failed syncs in a row
+  last_error_code   String? // fixed code of the last failure, e.g. 'network'
   conflicts_count   Int       @default(0)
   last_conflict_at  DateTime?
   created_at        DateTime  @default(now())

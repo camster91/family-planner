@@ -84,3 +84,45 @@ a few days.
   built Worker, not `next dev`, to stay inside the current job budgets.
 - **Windows.** Wrangler/Miniflare on Windows is slower to start than on Linux;
   keep every script `node`-only (no shell features) as `local-dev.mjs` does.
+
+## Step 3 progress (branch `phase4/jest-d1`, 2026-12-07)
+
+The harness is `src/__tests__/helpers/d1-harness.ts`: the real
+`database/cloudflare/*.sql` migrations on in-memory `node:sqlite` behind a
+D1 binding adapter (batch = one transaction; D1's type refusals), installed
+as `getCloudflareContext().env.DB` with `HEREWOVEN_STORAGE=d1`. Routes run
+their production D1 branch with real signed sessions, and
+`withD1ReadClient` runs the generated Prisma D1 read client. It replaces
+the Miniflare idea above for Jest; the workerd smokes stay as they are.
+D1 suites are named `*.d1.test.ts` and run in release.yml's "Test
+database-backed routes and libraries on D1" step (no Postgres).
+
+62 of the 92 Postgres suites are retired: 58 replaced by D1 suites, and
+`event-participants`, `event-series`, `event-all-day` and
+`person-chore-create` covered by their D1 twins in
+`scripts/cloudflare/fixtures/`. Lock-held races are rewritten as D1
+interleavings (the competing change commits just before the route's write
+batch, and the guarded batch must refuse it).
+
+Still on Postgres (30), and why:
+
+| Suite | Why it stays |
+| --- | --- |
+| `membership-locks`, `membership-write-races` | Row-lock / `FOR UPDATE` semantics; D1 equivalents are guards and epochs, already in the ported route suites |
+| `prisma-pool-lifecycle` | Postgres connection pool only |
+| `routine-stack-migration-guards`, `member-audit-subject`, `backfill/*` (3), `fixtures`, `imports/persistence`, `imports/reconciliation`, `imports/meal-planner-canonical` | Postgres schema/migration, backfill, fixture-seed and import contracts (separate release.yml steps or Postgres-only import code) |
+| `idempotency` | Tests the Postgres `withIdempotency` helper; the D1 coordinator has its own `idempotency.d1` suite |
+| `beta-metrics`, `responsibility-storage` | D1 suites added; the Postgres ones keep the operator scorecard SQL and Postgres CHECK cases |
+| `inventory`, `adjustments`, `inventory-change`, `list-cover-lifecycle`, `recipe-write`, `meal-prep`, `recurring-series`, `board-weather` | D1 suites added; the remaining cases drive Postgres-only library code (`adjustInventoryItem(prisma)`, cook-suggestion caps, the confirm step, `pruneUnreferencedUploads`, `mutateBatchedMeal`, `addRecipeToGroceries(prisma)`, `applyFrequencyEditInTx`, in-flight weather dedupe). Delete them with that code in step 4 |
+| `food-planning/persist`, `food-planning/server` | Not ported yet; `scripts/cloudflare/fixtures/food-planning.ts` covers part |
+| `assistant-confirmation` | Not ported yet; `fixtures/assistant-actions.ts` misses changed-source refusal, target-proof refusal, 401 replay after a token_version bump, foreign delete, profile-chore receipt |
+| `account-deletion` | Not ported yet; compare with `fixtures/account-deletion.ts` (38 checks) first |
+| `profile-chore`, `routine-stack`, `routine-schedule-runtime` | Not ported yet (1.4k–2.6k lines each) |
+
+D1/Postgres differences the ports found and left as they are (decide
+separately): a keyed project/project-task create replays its 201 after
+the row is deleted (Postgres answers 404); D1's `Family.features` column
+default has no `assistant` key (only raw inserts are affected); other D1
+inventory errors are flat strings where Postgres returns coded bodies;
+D1 food-source insert triggers accept a caller-supplied old
+`food_generation` (no app writer supplies one).

@@ -5,7 +5,8 @@ import { updateD1Anniversary, deleteD1Anniversary } from "@/lib/cloudflare/anniv
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { featureGate } from "@/lib/feature-gate-server";
 import { refusePairedDevice } from "@/lib/device-route";
-import { readIdempotencyKey, withIdempotency } from "@/lib/idempotency";
+import { idempotencyError, readIdempotencyKey, withIdempotency } from "@/lib/idempotency";
+import { D1PersonReceiptError } from "@/lib/cloudflare/person-effect";
 import {
   authorizeAnniversaryReplay,
   deleteAnniversaryWithReceipt,
@@ -105,6 +106,7 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   } catch (err) {
+    if (err instanceof D1PersonReceiptError) return idempotencyError(err.code);
     logRouteError("PATCH /api/anniversaries/[id]", err, getRequestId(request));
     return NextResponse.json(
       { error: "Internal server error" },
@@ -178,6 +180,7 @@ export async function DELETE(request: NextRequest, { params }: RouteContext) {
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   } catch (err) {
+    if (err instanceof D1PersonReceiptError) return idempotencyError(err.code);
     logRouteError("DELETE /api/anniversaries/[id]", err, getRequestId(request));
     return NextResponse.json(
       { error: "Internal server error" },

@@ -22,6 +22,43 @@ const sections: LegalSection[] = [
           your household, the chores, events, lists, meals, messages, rewards and photos you add, and progress such
           as points, streaks and finished chores.
         </p>
+        <p>Depending on which parts of the app your household uses, it also includes:</p>
+        <ul className="list-disc space-y-2 pl-6">
+          <li>
+            <strong>Ages and birthdays</strong> of household members, and other dates you save, such as
+            anniversaries.
+          </li>
+          <li>
+            <strong>Addresses</strong> of places you save, with their map location, and pickup places and times.
+          </li>
+          <li>
+            <strong>Phone numbers</strong> you add to an emergency card or a sitter brief.
+          </li>
+          <li>
+            <strong>Emergency cards:</strong> blood type, allergies, medicines, medical conditions, doctor and dentist
+            names and phone numbers, insurance company and policy number, and an emergency contact.
+          </li>
+          <li>
+            <strong>Sick days and medicines:</strong> symptoms, how unwell someone is, temperature readings and notes,
+            and each medicine&apos;s name, dose, schedule and when it was last given.
+          </li>
+          <li>
+            <strong>Sitter briefs:</strong> the sitter&apos;s name and phone number, bedtimes, who may pick up the
+            children, code words and house notes.
+          </li>
+          <li>
+            <strong>Money:</strong> budget categories and limits, spending and income records, allowances, wish list
+            items (with links and prices), and records brought in from another app.
+          </li>
+          <li>
+            <strong>Feedback you send from inside the app:</strong> its type, the title and details you write, and the
+            page you sent it from. It is kept until the account that sent it is deleted.
+          </li>
+          <li>
+            <strong>Devices:</strong> the address your browser gives us for notifications, if you turn them on, and
+            the family tablets you pair.
+          </li>
+        </ul>
         <p>
           We do not show ads, sell your information or use tracking pixels. We do not record which pages or screens
           you open. Older versions of the app kept a log of page visits; those records are deleted 90 days after they
@@ -45,6 +82,13 @@ const sections: LegalSection[] = [
           Passwords are stored in a scrambled form that cannot be turned back into the password. You confirm your
           email address before you can sign in, and we limit repeated attempts to protect accounts.
         </p>
+        <p>
+          To limit repeated attempts (signing in, creating an account, resetting a password, joining a household or
+          pairing a tablet, for example), we keep short counters. They hold your device&apos;s internet (IP) address
+          and, for sign-in, the email address that was typed. Each counter lasts between 15 minutes and one hour.
+          After that it no longer counts, and our regular clean-up deletes it. Signing in successfully deletes that
+          sign-in&apos;s failed-attempt counters straight away.
+        </p>
       </>
     ),
   },
@@ -62,13 +106,58 @@ const sections: LegalSection[] = [
     ),
   },
   {
+    id: 'barcode-lookup',
+    title: 'Barcode lookup (optional)',
+    body: (
+      <p>
+        Looking up food by barcode is turned off for now. If we turn it on, when someone in your household scans a
+        product&apos;s barcode, our server sends only that barcode number to Open Food Facts (openfoodfacts.org), a
+        free public food database, to get the product&apos;s name, brand and package size. No names, accounts or other
+        household information are sent, and barcodes that stores print themselves (for example on weighed items) are
+        never looked up. If the product has a picture, your device loads it straight from Open Food Facts, so they
+        can see your device&apos;s internet address, as with any website. The product details you keep are saved with
+        your household&apos;s food inventory.
+      </p>
+    ),
+  },
+  {
     id: 'ai-features',
     title: 'AI features (optional)',
     body: (
       <>
         <p>
+          Every AI feature is off unless it has been set up, and you can always add things by hand instead. Children
+          cannot use them, and neither can a shared family tablet. AI only makes suggestions: nothing is added until a
+          person checks it and chooses to save it.
+        </p>
+        <p>
+          <strong>Your household&apos;s own AI provider.</strong> A parent can connect an AI provider in Settings,
+          Family AI, with the household&apos;s own key. The app is set up for DeepSeek unless the parent chooses
+          another provider. We keep the key encrypted and never show it again. Nothing is sent until a key is
+          connected. Once it is, what is given to each of these features is sent to that provider, whose own privacy
+          terms apply. Parents and teens can use quick capture, the Assistant and meal suggestions:
+        </p>
+        <ul className="list-disc space-y-2 pl-6">
+          <li>
+            <strong>Quick capture:</strong> the text you type or paste, or the photo or screenshot you choose, to
+            turn it into suggested events and other drafts.
+          </li>
+          <li>
+            <strong>The Assistant:</strong> your chat messages. If you turn on &quot;Include Today&quot;, also a short
+            summary of today&apos;s events, chores, dinner, groceries and food marked to use soon.
+          </li>
+          <li>
+            <strong>Meal suggestions:</strong> recipe names and ingredients, recorded food amounts, cooking time
+            estimates and the preference you type.
+          </li>
+          <li>
+            <strong>Fridge photo scan:</strong> the photo (see below).
+          </li>
+        </ul>
+        <p>
           <strong>Fridge photo scan.</strong> If it is turned on, a parent can photograph the fridge, freezer or
-          pantry to get suggested food items. The photo is sent to our AI provider, Anthropic, only to read it, and
+          pantry to get suggested food items. The photo goes to your household&apos;s own AI provider if a parent
+          has connected one, and otherwise to our AI provider, Anthropic. It is sent only to read it, and
           {` ${NAME}`} does not save it. You review the suggestions and choose what to add.
         </p>
         <p>
@@ -79,7 +168,41 @@ const sections: LegalSection[] = [
           afterwards.
         </p>
         <p>
-          Both features are off unless they have been set up, and you can always add things by hand instead.
+          <strong>Smart helpers (AI we provide).</strong> We may also offer AI from Anthropic (Claude) that we pay
+          for, so no key is needed. It is turned off for everyone for now. When it is available, it stays off for
+          your household until a parent turns on &quot;Smart helpers&quot; in Settings. Then parents and teens can
+          type a line into the Add box to get suggested events, chores, groceries and meals. Before anything leaves
+          our server, the names of the people in your household are replaced with placeholders such as &quot;Person
+          A&quot;. Only the typed text, your local date, time and time zone, and the names of your shopping lists are
+          sent: never photos, health, money or private messages.
+        </p>
+        <p>
+          For AI requests we may keep a usage record: which feature, who asked, when, its size and its estimated
+          cost, but never the text, photos or answers. Records older than 90 days are deleted the next time your
+          household uses AI, and all of them are deleted with the household.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'voice-input',
+    title: 'Voice input (optional)',
+    body: (
+      <>
+        <p>
+          Some text boxes, such as the Assistant chat, have a microphone button that turns what you say into text.
+          The text appears in the box for you to check, and nothing is sent or saved until you choose to.
+          {` ${NAME}`} never receives or keeps the sound itself.
+        </p>
+        <p>
+          In the Android app, voice input uses only your device&apos;s own speech recognition, so the sound does not
+          leave the device. The app asks for microphone permission the first time you use it. In a web browser, the
+          microphone button uses the browser&apos;s own speech service instead, and some browsers (for example Google
+          Chrome) send the sound to their maker to turn it into text. If you would rather they did not, type instead.
+        </p>
+        <p>
+          Once the words are in the box, they are treated like anything you type: for example, an Assistant message
+          goes to your household&apos;s AI provider when you send it.
         </p>
       </>
     ),
@@ -121,6 +244,21 @@ const sections: LegalSection[] = [
         Settings stops the sync, removes the events it brought in, and asks Google to cancel the access. Use of
         information received from Google follows the Google API Services User Data Policy, including its Limited Use
         requirements.
+      </p>
+    ),
+  },
+  {
+    id: 'icloud-calendar',
+    title: 'Connected iCloud calendars (optional)',
+    body: (
+      <p>
+        Syncing with an iCloud calendar is turned off for now. If we turn it on, a parent can connect their own iCloud
+        calendar in Settings by typing their Apple ID email and an app-specific password made at appleid.apple.com
+        (never their normal Apple ID password). It then works like Google and Outlook above: only the one calendar
+        they choose is synced with Apple, and each event shares its title, time, place and notes. We keep the Apple ID
+        and app-specific password encrypted and use them only for this sync. Disconnecting in Settings stops the sync,
+        removes the events it brought in and deletes the saved password. Apple has no way for us to cancel the
+        password for you, so also remove it at appleid.apple.com.
       </p>
     ),
   },
@@ -219,7 +357,8 @@ const sections: LegalSection[] = [
           <strong>Delete the household.</strong> If you are the only parent, you can delete the whole household from
           the same place. Every member account, all household information, uploaded photos, paired tablets,
           invitations and calendar connections are deleted, and old links (calendar feed, sitter share link) stop
-          working. Short-lived security counters, such as limits on repeated sign-in attempts, expire on their own.
+          working. Short-lived security counters, such as limits on repeated sign-in attempts, are deleted by our
+          regular clean-up after they end (see &quot;Where your information is kept&quot;).
         </li>
         <li>
           <strong>Recovery copies.</strong> Our hosting provider keeps short-term recovery copies of the database.
@@ -248,7 +387,7 @@ export default function PrivacyPage() {
     <LegalPage
       current="privacy"
       title="Privacy Policy"
-      updated="November 2026"
+      updated="December 2026"
       summary={[
         <>We keep what your household puts into {NAME} so the app can work. We do not show ads or sell your information.</>,
         <>
@@ -256,8 +395,8 @@ export default function PrivacyPage() {
           kept in private storage that only your household can open through the app.
         </>,
         <>
-          Some optional features share limited information with other services (Anthropic, Open-Meteo, Google or
-          Microsoft). Each one is off unless it has been turned on.
+          Some optional features share limited information with other services (Anthropic or an AI provider a
+          parent connects, Open-Meteo, Open Food Facts, Google, Microsoft or Apple). Each one is off unless it has been turned on.
         </>,
         <>Emails go through Mailgun, and we never send marketing email.</>,
         <>You can download your data or delete your account at any time in Settings, Privacy &amp; data.</>,

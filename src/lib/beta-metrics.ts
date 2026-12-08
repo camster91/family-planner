@@ -192,7 +192,7 @@ export async function recordChoreAssigned(
         AND NOT EXISTS(SELECT 1 FROM "Chore" e WHERE e.family_id=f.id AND e.id<>c.id AND e.created_at<=c.created_at)
         AND NOT EXISTS(SELECT 1 FROM "BetaMetricDaily" b WHERE b.family_id=f.id AND b.metric IN ('first_chore_within_10m','first_chore_after_10m'))
         ON CONFLICT(family_id,day,metric) DO UPDATE SET count=count+1`)
-        .bind(new Date(utcDay(options.now ?? new Date())+'T00:00:00Z').getTime(),chore.id,familyId).run()
+        .bind(utcDay(options.now ?? new Date()),chore.id,familyId).run()
     } catch (error) { logFailure(error) }
     return
   }

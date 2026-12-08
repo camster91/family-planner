@@ -113,6 +113,9 @@ describe('SettingsClient for a teen', () => {
     )
     await userEvent.click(await screen.findByRole('button', { name: 'Family' }))
     expect(await screen.findByRole('heading', { name: 'Family AI' })).toBeTruthy()
+    // React 19 reveals each lazy section's Suspense boundary on its own
+    // schedule, so wait for this one too before checking the layout.
+    expect(await screen.findByRole('heading', { name: 'Subscribed calendars' })).toBeTruthy()
     expect(screen.getAllByRole('heading', { level: 2, hidden: true }).map((h) => h.textContent)).toEqual([
       'Your account',
       'Family',
@@ -135,7 +138,7 @@ describe('SettingsClient for a teen', () => {
     expect(screen.getByRole('link', { name: /Recent changes/, hidden: true }).getAttribute('href')).toBe('/dashboard/settings/activity')
     await waitFor(() => expect(urls).toEqual(expect.arrayContaining(['/api/family/feed-token', '/api/family/ai-settings'])))
     await userEvent.click(screen.getByRole('button', { name: 'Privacy & data' }))
-    expect(screen.getByRole('switch', { name: 'Share beta usage counts' })).toBeVisible()
+    expect(await screen.findByRole('switch', { name: 'Share beta usage counts' })).toBeVisible()
   })
 
   it('hides the Family AI form for a parent unless the server turns it on', async () => {

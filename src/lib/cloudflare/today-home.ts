@@ -1,5 +1,5 @@
 import { getD1Database, type D1Store } from './database'
-import { isActiveProfileChoreRow, readChores } from './today-board'
+import { hasVisibleProfileChore, isActiveProfileChoreRow, readChores } from './today-board'
 import { HOME_SUMMARY_MAX_CHORES } from '@/lib/board-constants'
 import { addUTCDays, startOfTodayUTC } from '@/lib/dates'
 import { canRoleAccessPath } from '@/lib/kid-access'
@@ -37,7 +37,8 @@ export async function readD1HomeSummary(
   const members = await db.prepare(`SELECT id,name FROM "User" WHERE family_id=?1 ORDER BY name ASC,id ASC`).bind(familyId).all<{ id: string; name: string }>()
   const completed = role === 'parent' ? await db.prepare(`SELECT COUNT(*) AS total FROM "Chore" WHERE family_id=?1 AND status='completed'`).bind(familyId).first<{ total: number }>() : null
   let protocolError: HomeSummaryData['protocolError']
-  if (memberProtocol === 1 && rows.some(row => isActiveProfileChoreRow(row, familyId))) protocolError = profileProtocolRefusal()
+  // The capped rows can miss a profile chore; probe the window like the board does.
+  if (memberProtocol === 1 && (rows.some(row => isActiveProfileChoreRow(row, familyId)) || await hasVisibleProfileChore(store, familyId, from, through))) protocolError = profileProtocolRefusal()
   return { chores, members: members.results, toCheckCount: Number(completed?.total ?? 0), choresHref: canRoleAccessPath(role, '/dashboard/chores') ? '/dashboard/chores' : null, memberProtocol, ...(protocolError ? { protocolError } : {}) }
 }
 

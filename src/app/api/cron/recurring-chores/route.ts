@@ -7,10 +7,17 @@ import { getRequestId } from "@/lib/request-id";
 import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
 import { expandAllD1RecurringChores } from "@/lib/cloudflare/recurring-chores";
+import { pruneAllLegacyAnalytics } from "@/lib/legacy-analytics";
+import { pruneAllD1LegacyAnalytics } from "@/lib/cloudflare/legacy-analytics";
+import { cleanupRateLimits } from "@/lib/rate-limit-db";
 
 export const dynamic = "force-dynamic";
 
 // POST /api/cron/recurring-chores — expand recurring chores for all families
+// and delete every household's legacy page-visit rows past their 90-day
+// retention (src/lib/legacy-analytics.ts) and expired rate-limit counters,
+// whose keys hold IP and email addresses (src/lib/rate-limit-db.ts). The
+// privacy page promises both.
 // Requires x-cron-secret header matching CRON_SECRET env var
 export async function POST(request: NextRequest) {
   try {
@@ -72,8 +79,40 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Retention housekeeping, independent of chore expansion: a failure is
+    // logged and reported, never allowed to hide the expansion results.
+    let legacyAnalyticsPruned: number | null = null;
+    try {
+      legacyAnalyticsPruned =
+        storageBackend() === "d1"
+          ? await pruneAllD1LegacyAnalytics(await getD1Database())
+          : await pruneAllLegacyAnalytics(prisma!);
+    } catch (error) {
+      logRouteError(
+        "POST /api/cron/recurring-chores (legacy analytics retention)",
+        error,
+        requestId,
+      );
+    }
+
+    let rateLimitsCleared: number | null = null;
+    try {
+      rateLimitsCleared = await cleanupRateLimits();
+    } catch (error) {
+      logRouteError(
+        "POST /api/cron/recurring-chores (rate-limit cleanup)",
+        error,
+        requestId,
+      );
+    }
+
     return NextResponse.json({
-      success: failed === 0,
+      success:
+        failed === 0 &&
+        legacyAnalyticsPruned !== null &&
+        rateLimitsCleared !== null,
+      legacyAnalyticsPruned,
+      rateLimitsCleared,
       processed,
       failed,
       families: results.length,

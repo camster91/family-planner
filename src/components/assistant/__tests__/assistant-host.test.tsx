@@ -1667,8 +1667,14 @@ it("fails closed when the monotonic lease clock moves backwards", async () => {
 it("rejects a Today response that arrives after the request-start lease", async () => {
   const user = userEvent.setup();
   const generated = new Date().toISOString();
-  global.fetch = jest.fn(async () =>
-    response(
+  // The clock jumps past the 60 s lease only once the request is on the
+  // wire. A call-count mock (1st call 1 000, then 61 001) is not enough:
+  // React 19's scheduler also reads performance.now and can take the first
+  // value before the panel records the lease start.
+  let requestSent = false;
+  global.fetch = jest.fn(async () => {
+    requestSent = true;
+    return response(
       {
         reply: "Review this list.",
         action: { kind: "list_create", title: "Trip", type: "custom" },
@@ -1681,8 +1687,8 @@ it("rejects a Today response that arrives after the request-start lease", async 
           Date.parse(generated) + 60_000,
         ).toISOString(),
       },
-    ),
-  ) as any;
+    );
+  }) as any;
   render(<AssistantHost role="parent" todayContextEnabled />);
   await openChat(user);
   const dialog = screen.getByRole("dialog");
@@ -1691,11 +1697,10 @@ it("rejects a Today response that arrives after the request-start lease", async 
   );
   const draft = "Plan a list";
   await user.type(within(dialog).getByLabelText("Your message"), draft);
+  requestSent = false;
   const performanceSpy = jest
     .spyOn(performance, "now")
-    .mockReturnValueOnce(1_000)
-    .mockReturnValueOnce(61_001)
-    .mockReturnValue(61_001);
+    .mockImplementation(() => (requestSent ? 61_001 : 1_000));
   try {
     fireEvent.submit(
       within(dialog).getByRole("button", { name: "Send" }).closest("form")!,

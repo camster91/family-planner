@@ -12,7 +12,10 @@ import { escapeLikePattern } from '@/lib/household-search'
  * "recent activity" list only picked them up by accident and now excludes
  * them), and beta measurement uses `src/lib/beta-metrics.ts` only (decision
  * D-6). The endpoint now stores nothing, and the rows already stored are
- * pruned after `LEGACY_ANALYTICS_RETENTION_DAYS`. Until then they stay in the
+ * pruned after `LEGACY_ANALYTICS_RETENTION_DAYS`: for every household by the
+ * `POST /api/cron/recurring-chores` run (`pruneAllLegacyAnalytics`), and
+ * opportunistically for the caller's household by the analytics endpoint and
+ * the activity feed (`pruneLegacyAnalytics`). Until then they stay in the
  * member's own data export and are deleted with the member or household.
  *
  * Legacy rows are `type` = `'event_' + <client event name>`. Real household
@@ -64,4 +67,17 @@ export async function pruneLegacyAnalytics(db: PruneDb, familyId: string, now: D
     console.warn('Legacy analytics prune failed:', error instanceof Error ? error.name : 'unknown error')
     return 0
   }
+}
+
+/**
+ * Delete every household's legacy analytics rows older than the retention
+ * window, for the machine-only cron run. Unlike `pruneLegacyAnalytics` this
+ * throws, so the cron can log and count the failure.
+ */
+export async function pruneAllLegacyAnalytics(db: PruneDb, now: Date = new Date()): Promise<number> {
+  const cutoff = new Date(now.getTime() - LEGACY_ANALYTICS_RETENTION_MS)
+  const result = await db.activity.deleteMany({
+    where: { created_at: { lt: cutoff }, type: legacyAnalyticsTypeFilter() },
+  })
+  return typeof result?.count === 'number' ? result.count : 0
 }

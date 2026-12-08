@@ -395,7 +395,7 @@ export async function readChores(
   return { rows, hasProfileRows };
 }
 
-async function hasVisibleProfileChore(
+export async function hasVisibleProfileChore(
   store: D1Store,
   familyId: string,
   from: Date,

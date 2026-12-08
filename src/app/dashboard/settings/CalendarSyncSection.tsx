@@ -15,6 +15,11 @@ import SettingsDisclosure from "./SettingsDisclosure";
 import SettingsIcon from "./SettingsIcon";
 import ICloudConnectForm from "./ICloudConnectForm";
 import {
+  SyncHealthNotice,
+  syncIssues,
+  useSyncHealthCopy,
+} from "@/components/calendar/CalendarSyncHealthBanner";
+import {
   useSettingsCopy,
   useCalendarSyncCopy,
   SettingsText,
@@ -44,6 +49,8 @@ interface Connection {
   conflicts_count: number;
   owner: { id: string; name: string };
   is_mine: boolean;
+  /** Server-side sync health; absent from older servers. */
+  health?: string;
 }
 
 interface RemoteCalendar {
@@ -162,6 +169,7 @@ export default function CalendarSyncSection({
 } = {}) {
   const copy = useSettingsCopy();
   const syncCopy = useCalendarSyncCopy();
+  const healthCopy = useSyncHealthCopy();
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [loadBusy, setLoadBusy] = useState(false);
   const [loadError, setLoadError] = useState<SettingsFeedback | null>(null);
@@ -444,6 +452,9 @@ export default function CalendarSyncSection({
   );
   const connectable = providers.filter((p) => !mineByProvider.has(p.id));
   const controlsDisabled = busy !== null || loadBusy || loadError !== null;
+  // Connections the server marks as not syncing (needs reconnect, keeps
+  // failing, or a week without success): summarised above the list.
+  const issues = syncIssues(connections);
 
   return (
     <SettingsDisclosure
@@ -452,8 +463,36 @@ export default function CalendarSyncSection({
       title={copy("connectedCalendars")}
       description={copy("connectedDescription")}
       icon={<SettingsIcon icon={CalendarSync} tone="emerald" />}
-      forceOpen={Boolean(notice || error || loadError)}
+      forceOpen={Boolean(notice || error || loadError || issues.length > 0)}
     >
+      {issues.length > 0 && (
+        <div className="mb-4">
+          <SyncHealthNotice
+            issues={issues}
+            action={
+              <div className="flex flex-wrap gap-2 pt-1">
+                {issues
+                  .filter((i) => i.health === "needs_reconnect" && i.is_mine)
+                  .map((i) => (
+                    <button
+                      key={i.id}
+                      type="button"
+                      onClick={() => connect(i.provider)}
+                      disabled={controlsDisabled}
+                      className={BUTTON}
+                      aria-label={healthCopy("reconnectLabel", {
+                        provider: i.provider_label,
+                      })}
+                    >
+                      <Link2 className="w-4 h-4 mr-2" aria-hidden="true" />
+                      {healthCopy("reconnect")}
+                    </button>
+                  ))}
+              </div>
+            }
+          />
+        </div>
+      )}
       {loadError && (
         <div className="mb-4 space-y-3">
           <p role="alert" className="text-sm text-danger-text">
