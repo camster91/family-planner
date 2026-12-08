@@ -1,9 +1,6 @@
 import { CHORE_PHOTO_FILENAME_RE, CHORE_PHOTO_PATH_PREFIX } from "@/lib/chore-photo-contract";
 export { CHORE_PHOTO_FILENAME_RE, CHORE_PHOTO_PATH_PREFIX } from "@/lib/chore-photo-contract";
 import type { PrismaClient } from '@prisma/client'
-import { prisma } from '@/lib/prisma'
-import { storageBackend } from '@/lib/storage-backend'
-
 // Chore photo ownership (D3, #102).
 //
 // A chore photo is a file stored by POST /api/upload under UPLOAD_DIR/chores and
@@ -62,8 +59,8 @@ export const CHORE_PHOTO_NOT_OWNED = 'Photo not found. Upload it again and retry
 export async function resolveChorePhotoForWrite(
   familyId: string,
   input: string | null | undefined,
-  current?: string | null,
-  db: ChorePhotoReadDb = prisma!
+  current: string | null | undefined,
+  db: ChorePhotoReadDb
 ): Promise<ChorePhotoResolution> {
   if (input === undefined) return { ok: true, value: undefined }
   if (input === null || input === '') return { ok: true, value: null }
@@ -92,27 +89,7 @@ export async function resolveChorePhotoForWrite(
  *    canonical path or the bare filename. Removed in the D3 contract step.
  */
 export async function canFamilyReadChorePhoto(familyId: string, filename: string): Promise<boolean> {
-  if (storageBackend() === 'd1') {
-    const { canD1FamilyReadChorePhoto } = await import('@/lib/cloudflare/uploads')
-    return canD1FamilyReadChorePhoto(familyId, filename)
-  }
-  const upload = await prisma!.upload.findUnique({
-    where: { filename },
-    select: { family_id: true },
-  })
-  if (upload) return upload.family_id === familyId
-
+  const { canD1FamilyReadChorePhoto } = await import('@/lib/cloudflare/uploads')
+  return canD1FamilyReadChorePhoto(familyId, filename)
   // Legacy fallback (expand phase).
-  const photoMatch = { OR: [{ photo_url: chorePhotoPath(filename) }, { photo_url: filename }] }
-  const chore = await prisma!.chore.findFirst({
-    where: { ...photoMatch, family_id: familyId },
-    select: { family_id: true },
-  })
-  if (chore) return chore.family_id === familyId
-
-  const assignment = await prisma!.choreAssignment.findFirst({
-    where: { ...photoMatch, family_id: familyId },
-    select: { family_id: true },
-  })
-  return assignment?.family_id === familyId
 }

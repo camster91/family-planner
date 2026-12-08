@@ -1,5 +1,4 @@
 // Source authored UNRUN. No flag or deadline is activated outside these mocks.
-jest.mock("../notification-recipient-admission", () => ({ admitNotificationRecipientInTx: jest.fn() }));
 jest.mock("../notification-event-admission", () => ({ admitNotificationEventInTx: jest.fn(), notificationEventAdmissionEnabled: jest.fn(() => true) }));
 import { choreCreateNotificationDispatchWindow } from "../chore-create-notification-event";
 import { notificationEventAdmissionEnabled } from "../notification-event-admission";

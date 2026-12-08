@@ -6,11 +6,8 @@
 // reshuffles copies already made, and removing a member hands their place to
 // the person after them. Real Postgres: chore-rotation.integration.test.ts.
 
-jest.mock('@/lib/prisma', () => ({ prisma: require('@/__tests__/helpers/two-household').fakePrisma }))
 
 import {
-  applyRotationEditInTx,
-  dropMemberFromRotationsInTx,
   isRotating,
   nextRotationMember,
   nextRotationTurn,
@@ -181,111 +178,5 @@ describe('series generation with take turns (fake database)', () => {
     await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW)
     expect(people()).toEqual([J, J, J, J])
     expect(series().slice(1).every((c) => c.rotation_index === null)).toBe(true)
-  })
-
-  describe('dropMemberFromRotationsInTx', () => {
-    it('the removed member’s turn passes to the person after them', async () => {
-      addTemplate([S, A, J])
-      await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW) // S A J S
-      // Latest copy is S's place (0). Remove A: next is J.
-      await dropMemberFromRotationsInTx(fakePrisma, FAMILY_A, A)
-      expect(db.find('chore', TEMPLATE)!.rotation_member_ids).toEqual([S, J])
-      expect(series().map((c) => c.rotation_index)).toEqual([0, 0, 1, 0])
-      await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, new Date('2099-01-12T12:00:00Z'))
-      expect(series()[4].assigned_to).toBe(J)
-    })
-
-    it('removing the person whose place is latest: the next one is whoever followed them', async () => {
-      addTemplate([S, A, J])
-      await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW) // S A J S, latest place 0
-      await dropMemberFromRotationsInTx(fakePrisma, FAMILY_A, S)
-      expect(db.find('chore', TEMPLATE)!.rotation_member_ids).toEqual([A, J])
-      await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, new Date('2099-01-12T12:00:00Z'))
-      expect(series()[4].assigned_to).toBe(A)
-    })
-
-    it('the series itself passes to the next person, so it survives their leaving', async () => {
-      addTemplate([S, A, J]) // the template is assigned to S, the first person
-      await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW)
-      await dropMemberFromRotationsInTx(fakePrisma, FAMILY_A, S)
-      expect(db.find('chore', TEMPLATE)!.assigned_to).toBe(A)
-      // Someone else's template stays theirs.
-      await dropMemberFromRotationsInTx(fakePrisma, FAMILY_A, J)
-      expect(db.find('chore', TEMPLATE)!.assigned_to).toBe(A)
-    })
-
-    it('down to one person: every new copy goes to them', async () => {
-      addTemplate([S, A])
-      await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW)
-      await dropMemberFromRotationsInTx(fakePrisma, FAMILY_A, S)
-      expect(db.find('chore', TEMPLATE)!.rotation_member_ids).toEqual([A])
-      await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, new Date('2099-01-20T12:00:00Z'))
-      expect(series().slice(4).map((c) => c.assigned_to)).toEqual([A, A, A])
-    })
-
-    it('down to nobody: the rotation clears and copies follow the template assignee', async () => {
-      addTemplate([J])
-      await dropMemberFromRotationsInTx(fakePrisma, FAMILY_A, J)
-      expect(db.find('chore', TEMPLATE)!.rotation_member_ids).toEqual([])
-      expect(series().every((c) => c.rotation_index === null)).toBe(true)
-    })
-
-    it('only touches the given household', async () => {
-      addTemplate([S, 'parent-b'], FAMILY_B)
-      expect(await dropMemberFromRotationsInTx(fakePrisma, FAMILY_A, S)).toBe(0)
-      expect(db.find('chore', TEMPLATE)!.rotation_member_ids).toEqual([S, 'parent-b'])
-    })
-  })
-
-  describe('applyRotationEditInTx', () => {
-    it('re-plans copies due after today that nobody started, from the first person', async () => {
-      addTemplate([S, A])
-      await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW) // S A S A
-      series()[2].status = 'in_progress' // someone started the 2099-01-19 one
-      const changed = await applyRotationEditInTx(fakePrisma, TEMPLATE, FAMILY_A, [J, A, S], NOW)
-      expect(changed).toBe(true)
-      // Today's (template) keeps its person; the started one keeps its person
-      // and takes no place, so nobody's turn is used up: J, then A.
-      expect(people()).toEqual([S, J, S, A])
-      expect(series().map((c) => c.rotation_index)).toEqual([null, 0, null, 1])
-      // The next copy carries on after A.
-      await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, new Date('2099-01-12T12:00:00Z'))
-      expect(series()[4].assigned_to).toBe(S)
-    })
-
-    it('a copy given to someone by hand keeps that person when the order changes', async () => {
-      addTemplate([S, A])
-      await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW) // S A S A
-      series()[2].assigned_to = J // a parent gave the 2099-01-19 one to J
-      await applyRotationEditInTx(fakePrisma, TEMPLATE, FAMILY_A, [A, S], NOW)
-      // J keeps it and takes no place; the other not-started copies go A, S.
-      expect(people()).toEqual([S, A, J, S])
-      expect(series().map((c) => c.rotation_index)).toEqual([null, 0, null, 1])
-      // A second change still leaves J's copy alone.
-      await applyRotationEditInTx(fakePrisma, TEMPLATE, FAMILY_A, [S, J, A], NOW)
-      expect(people()).toEqual([S, S, J, J])
-      expect(series().map((c) => c.rotation_index)).toEqual([null, 0, null, 1])
-    })
-
-    it('an unchanged list is a no-op', async () => {
-      addTemplate([S, A])
-      await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW)
-      const before = JSON.stringify(series())
-      expect(await applyRotationEditInTx(fakePrisma, TEMPLATE, FAMILY_A, [S, A], NOW)).toBe(false)
-      expect(JSON.stringify(series())).toBe(before)
-    })
-
-    it('clearing keeps everyone’s chores as they are', async () => {
-      addTemplate([S, A])
-      await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW)
-      await applyRotationEditInTx(fakePrisma, TEMPLATE, FAMILY_A, [], NOW)
-      expect(people()).toEqual([S, A, S, A])
-      expect(db.find('chore', TEMPLATE)!.rotation_member_ids).toEqual([])
-    })
-
-    it('another household’s template is left alone', async () => {
-      addTemplate([S, A], FAMILY_B)
-      expect(await applyRotationEditInTx(fakePrisma, TEMPLATE, FAMILY_A, [J, S], NOW)).toBe(false)
-    })
   })
 })

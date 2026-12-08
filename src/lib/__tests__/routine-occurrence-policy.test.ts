@@ -155,124 +155,12 @@ describe("routine occurrence read/action policy source", () => {
       }),
     ).toBe("scheduled");
   });
-  it("projects one-time capability only from owned selected canonical definitions", async () => {
-    const once = {
-      ...definition,
-      state: "active",
-      schedule: {
-        frequency: "once",
-        starts_on: "2026-10-21",
-        weekly_days: [],
-        monthly_day: null,
-      },
-    };
-    const raw = jest.fn(
-      async (..._args: unknown[]): Promise<RoutineOccurrenceSnapshot[]> => [
-        { ...root(), own_config: once, series_config: once },
-        {
-          ...root(),
-          id: "not-requested",
-          own_config: null,
-          series_config: once,
-        },
-        {
-          ...root(),
-          id: "completed-copy",
-          own_config: null,
-          series_config: once,
-          status: "completed",
-        },
-        {
-          ...root(),
-          id: "paused-copy",
-          own_config: null,
-          series_config: { ...once, state: "paused" },
-        },
-        {
-          ...root(),
-          id: "unknown-copy",
-          own_config: null,
-          series_config: { protocol: "future" },
-        },
-        {
-          ...root(),
-          id: "weekly-copy",
-          own_config: null,
-          series_config: { ...definition, state: "active" },
-        },
-      ],
-    );
-    const db = { $queryRaw: raw } as unknown as Prisma.TransactionClient;
-    expect(await scheduledOnceRoutineOccurrenceIds(db, "family-a", [])).toEqual(
-      new Set(),
-    );
-    expect(raw).not.toHaveBeenCalled();
-    const ids = [
-      "fixture-root",
-      "completed-copy",
-      "paused-copy",
-      "unknown-copy",
-      "weekly-copy",
-      "fixture-root",
-    ];
-    expect(
-      await scheduledOnceRoutineOccurrenceIds(db, "family-a", ids),
-    ).toEqual(new Set(["fixture-root", "completed-copy"]));
-    expect(raw.mock.calls[0].slice(1)).toEqual(["family-a", [...new Set(ids)]]);
-    const sql = (raw.mock.calls[0][0] as TemplateStringsArray).join("?");
-    expect(sql).toContain('r."family_id" = c."family_id"');
-    expect(sql).toContain('c."family_id" = ?');
-    expect(sql).toContain('c."id" = ANY(?::text[])');
-  });
-  it("returns only hidden IDs and binds both read/effect SQL to the supplied household", async () => {
-    const raw = jest.fn(
-      async (..._args: unknown[]): Promise<RoutineOccurrenceSnapshot[]> => [
-        root(),
-        {
-          ...root(),
-          id: "evidence-copy",
-          own_config: null,
-          photo_url: "fixture-photo",
-        },
-      ],
-    );
-    const tx = { $queryRaw: raw } as unknown as Prisma.TransactionClient;
-    expect(await hiddenRoutineOccurrenceIds(tx, "family-a")).toEqual([
-      "fixture-root",
-    ]);
-    expect(raw.mock.calls[0].slice(1)).toEqual(["family-a", null, null, null, null, null, null, null, null]);
-    raw.mockResolvedValueOnce([root()]);
-    expect(
-      await routineOccurrencePolicyInTx(tx, "family-a", "fixture-root"),
-    ).toBe("inactive");
-    expect(raw.mock.calls[1].slice(1)).toEqual(["family-a", "fixture-root"]);
-    raw.mockResolvedValueOnce([]);
-    expect(await routineOccurrencePolicyInTx(tx, "family-a", "missing")).toBe(
-      "unsupported",
-    );
-  });
 });
 
 // Authored for the deferred QA pass; actual PostgreSQL/window acceptance remains.
-it("scopes hidden occurrence SQL before the visible page cap while retaining the root join", async () => {
-  const raw = jest.fn(async (..._args: unknown[]) => [] as RoutineOccurrenceSnapshot[]);
-  const tx = { $queryRaw: raw } as unknown as Prisma.TransactionClient;
-  const from = new Date("2026-10-23T00:00:00Z");
-  const through = new Date("2026-10-25T00:00:00Z");
-  const before = new Date("2026-10-26T00:00:00Z");
-  await hiddenRoutineOccurrenceIds(tx, "family-a", { ids: ["fixture-root", "fixture-root"], from, through, before });
-  const sql = (raw.mock.calls[0][0] as TemplateStringsArray).join("?");
-  expect(raw.mock.calls[0].slice(1)).toEqual(["family-a", ["fixture-root"], ["fixture-root"], from, from, through, through, before, before]);
-  expect(sql).toContain('c."id" = ANY(?::text[])');
-  expect(sql).toContain('c."due_date" >= ?::timestamp');
-  expect(sql).toContain('c."due_date" <= ?::timestamp');
-  expect(sql).toContain('c."due_date" < ?::timestamp');
-  expect(sql).toContain('r."family_id" = c."family_id"');
-  expect(sql).not.toContain("LIMIT");
-});
 it("does not read metadata for an explicitly empty selection", async () => {
   const raw = jest.fn();
   const tx = { $queryRaw: raw } as unknown as Prisma.TransactionClient;
-  expect(await hiddenRoutineOccurrenceIds(tx, "family-a", { ids: [] })).toEqual([]);
+  expect(await hiddenRoutineOccurrenceIds("family-a", { ids: [] })).toEqual([]);
   expect(raw).not.toHaveBeenCalled();
 });

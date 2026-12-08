@@ -1,28 +1,13 @@
-import { storageBackend } from '@/lib/storage-backend'
 import { choreExpansionDays, choreExpansionWindowSize } from '@/lib/chore-expansion-window'
-import { isFairChoreTopUpEnabled } from "@/lib/chore-top-up-gates"
-import { topUpFairHouseholdSeries } from "@/lib/chore-top-up-cursor"
-import { isProfileChoreRecurrenceSupported } from '@/lib/profile-chore-gates'
-import { topUpScheduledOnceSteps } from '@/lib/routine-once-top-up'
 import { nextDueDate, startOfDay } from '@/lib/chore-recurrence-dates'
 export { nextDueDate, startOfDay } from '@/lib/chore-recurrence-dates'
-import { normalizedWeekdays, nextSelectedWeekday } from '@/lib/chore-weekdays'
 import type { Prisma } from '@prisma/client'
-import { prisma } from '@/lib/prisma'
-import { describeError, log } from '@/lib/logger'
 import type { ChoreFrequency } from '@/types'
 import { planRotationTurns } from '@/lib/chore-rotation'
 import { eligibleChoreAssigneeInTx } from '@/lib/chore-member-subject'
 import { lockHousehold } from '@/lib/household-lock'
 import { eligibleProfileChoreAssigneeInTx } from '@/lib/chore-profile-assignee'
 import { expandRoutineScheduleInTx } from '@/lib/routine-schedule-expansion'
-
-const FREQUENCY_CONFIG: Record<Exclude<ChoreFrequency, 'once'>, { occurrences: number; unit: 'day' | 'week' | 'month'; amount: number }> = {
-  daily: { occurrences: 7, unit: 'day', amount: 1 },
-  weekly: { occurrences: 4, unit: 'day', amount: 7 },
-  monthly: { occurrences: 3, unit: 'day', amount: 30 },
-}
-
 const WINDOW_SIZE: Record<Exclude<ChoreFrequency, 'once'>, number> = {
   daily: 7,
   weekly: 4,
@@ -214,11 +199,8 @@ export async function expandRecurringChores(
   if (template.frequency === 'once') return 0
   if (!WINDOW_SIZE[template.frequency as Exclude<ChoreFrequency, 'once'>]) return 0
 
-  if (storageBackend() === 'd1') {
-    const { expandD1RecurringSeries } = await import('@/lib/cloudflare/recurring-chores')
-    return expandD1RecurringSeries(template.id, familyId, now)
-  }
-  return prisma!.$transaction((tx) => expandSeriesInTx(tx, template.id, familyId, now))
+  const { expandD1RecurringSeries } = await import('@/lib/cloudflare/recurring-chores')
+  return expandD1RecurringSeries(template.id, familyId, now)
 }
 
 /**
@@ -232,26 +214,8 @@ export async function expandRecurringChores(
  * legacy row is inert until it is deliberately adopted as a template.
  */
 export async function expandAllRecurringChores(familyId: string, now: Date = new Date()): Promise<number> {
-  if (storageBackend() === 'd1') {
-    const { expandAllD1RecurringChores } = await import('@/lib/cloudflare/recurring-chores')
-    return expandAllD1RecurringChores(familyId, now)
-  }
-  const templates = await prisma!.chore.findMany({
-    where: {
-      family_id: familyId,
-      is_template: true,
-      frequency: { not: 'once' },
-    },
-    select: { id: true, frequency: true },
-  })
-
-  let inserted = 0
-  for (const template of templates) {
-    // Sequential rather than Promise.all: each expansion reads the series'
-    // latest date, so concurrent expansion of the same series would race.
-    inserted += await expandRecurringChores(template, familyId, now)
-  }
-  return inserted
+  const { expandAllD1RecurringChores } = await import('@/lib/cloudflare/recurring-chores')
+  return expandAllD1RecurringChores(familyId, now)
 }
 
 /**
@@ -279,32 +243,10 @@ export const MAX_SERIES_PER_TOP_UP = 100
  * renders what is already there.
  */
 export async function topUpHouseholdSeries(familyId: string, now: Date = new Date()): Promise<number> {
-  if (storageBackend() === 'd1') {
-    const { topUpD1HouseholdSeries } = await import('@/lib/cloudflare/recurring-chores')
-    return topUpD1HouseholdSeries(familyId, now)
-  }
+  const { topUpD1HouseholdSeries } = await import('@/lib/cloudflare/recurring-chores')
+  return topUpD1HouseholdSeries(familyId, now)
   // Explicit once-only routine recovery has its own bounded pass. It neither
   // changes legacy once semantics nor consumes the repeating-template budget.
-  const onceInserted = await topUpScheduledOnceSteps(prisma!, familyId, now, expandSeriesInTx)
-  if (isFairChoreTopUpEnabled()) {
-    return onceInserted + await topUpFairHouseholdSeries(prisma!, familyId, now, expandSeriesInTx)
-  }
-  try {
-    const templates = await prisma!.chore.findMany({
-      where: { family_id: familyId, is_template: true, frequency: { not: 'once' } },
-      select: { id: true, frequency: true },
-      orderBy: { id: 'asc' },
-      take: MAX_SERIES_PER_TOP_UP,
-    })
-    let inserted = 0
-    for (const template of templates) {
-      inserted += await expandRecurringChores(template, familyId, now)
-    }
-    return onceInserted + inserted
-  } catch (error) {
-    log.warn('chores.series_top_up_failed', describeError(error))
-    return onceInserted
-  }
 }
 
 /** The chore fields a frequency edit reads. */
@@ -316,164 +258,4 @@ export type FrequencyEditChore = {
   assigned_to?: string | null
   assigned_member_id?: string | null
   weekly_days?: number[]
-}
-
-/**
- * Apply a frequency edit (PATCH /api/chores) inside the caller's transaction,
- * after the other fields of the edit are written.
- *
- * - A chore with no series that becomes daily/weekly/monthly becomes the
- *   template of its own series and is expanded, exactly like a recurring
- *   chore created that way (POST /api/chores/create: mark as template +
- *   expansion, in one transaction).
- * - A template set to `once` stops its series (O-33): the template keeps its
- *   `recurrence_id` but is no longer `is_template`, so nothing extends it
- *   again, and the series' copies that are still `pending` and due after
- *   today are removed. Copies due today or earlier, and any copy someone has
- *   started, completed or had verified, are kept. Leaving the future copies
- *   would show three or four more "weekly" chores after the parent said it no
- *   longer repeats, which is the more surprising outcome.
- * - A template moved to another repeating frequency removes the same pending
- *   future copies and re-expands at the new interval.
- * - A generated copy is always a one-off (`frequency` 'once'). Its frequency is
- *   changed only with `applyToSeries`, and then the change is made to its
- *   series' template as above (the edited copy itself is never removed).
- *   Without the flag the value is ignored: older edit forms post the copy's own
- *   'once' back with every save, and that must not stop the series.
- */
-export async function applyFrequencyEditInTx(
-  tx: Prisma.TransactionClient,
-  chore: FrequencyEditChore,
-  newFrequency: string,
-  options: { applyToSeries?: boolean; now?: Date; weeklyDays?: number[] } = {}
-): Promise<void> {
-  const now = options.now ?? new Date()
-  let assignedTo = chore.assigned_to
-  let assignedMemberId = chore.assigned_member_id
-  if (
-    newFrequency !== 'once' &&
-    assignedTo === undefined &&
-    assignedMemberId === undefined
-  ) {
-    const current = await tx.chore.findUnique({
-      where: { id: chore.id },
-      select: { assigned_to: true, assigned_member_id: true },
-    })
-    assignedTo = current?.assigned_to
-    assignedMemberId = current?.assigned_member_id
-  }
-  if (
-    newFrequency !== 'once' &&
-    assignedTo === null &&
-    assignedMemberId != null &&
-    !isProfileChoreRecurrenceSupported()
-  ) {
-    throw new Error('MEMBER_PROTOCOL_UNAVAILABLE')
-  }
-  const template = chore.recurrence_id
-    ? await tx.chore.findFirst({
-        where: { id: chore.recurrence_id, family_id: chore.family_id },
-        select: {
-          id: true,
-          frequency: true,
-          weekly_days: true,
-          assigned_to: true,
-          assigned_member_id: true,
-        },
-      })
-    : null
-
-  if (
-    newFrequency !== 'once' &&
-    template?.assigned_to === null &&
-    template.assigned_member_id != null &&
-    !isProfileChoreRecurrenceSupported()
-  ) {
-    throw new Error('MEMBER_PROTOCOL_UNAVAILABLE')
-  }
-
-  const priorDays = normalizedWeekdays(template?.weekly_days ?? chore.weekly_days)
-  const nextDays = newFrequency === 'weekly' ? normalizedWeekdays(options.weeklyDays ?? priorDays) : []
-  const scheduleChanged = JSON.stringify(priorDays) !== JSON.stringify(nextDays)
-
-  if (template && template.id !== chore.id) {
-    // A generated copy.
-    if (!options.applyToSeries || (newFrequency === template.frequency && !scheduleChanged)) return
-    await changeSeriesFrequencyInTx(tx, template.id, chore.family_id, newFrequency, chore.id, now, nextDays)
-    return
-  }
-
-  if (template) {
-    // The series template itself.
-    if ((newFrequency === template.frequency && !scheduleChanged)) return
-    await changeSeriesFrequencyInTx(tx, template.id, chore.family_id, newFrequency, chore.id, now, nextDays)
-    return
-  }
-
-  // No series (a plain chore, a legacy recurring row, or a copy whose template
-  // was deleted).
-  if (newFrequency === chore.frequency && !scheduleChanged) return
-  if (newFrequency === 'once' || !isRepeating(newFrequency)) {
-    await tx.chore.update({ where: { id: chore.id }, data: { frequency: newFrequency, weekly_days: nextDays } })
-    return
-  }
-  await tx.chore.update({
-    where: { id: chore.id },
-    data: { frequency: newFrequency, weekly_days: nextDays, recurrence_id: chore.id, is_template: true },
-  })
-  await expandSeriesInTx(tx, chore.id, chore.family_id, now)
-}
-
-function isRepeating(frequency: string): frequency is Exclude<ChoreFrequency, 'once'> {
-  return Object.prototype.hasOwnProperty.call(WINDOW_SIZE, frequency)
-}
-
-async function changeSeriesFrequencyInTx(
-  tx: Prisma.TransactionClient,
-  templateId: string,
-  familyId: string,
-  newFrequency: string,
-  keepId: string,
-  now: Date,
-  weeklyDays: number[] = []
-): Promise<void> {
-  const repeating = isRepeating(newFrequency)
-  await tx.chore.update({
-    where: { id: templateId },
-    data: { frequency: repeating ? newFrequency : 'once', weekly_days: weeklyDays, is_template: repeating },
-  })
-  const tomorrow = startOfDay(now)
-  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1)
-  await tx.chore.deleteMany({
-    where: {
-      family_id: familyId,
-      recurrence_id: templateId,
-      id: { notIn: [templateId, keepId] },
-      status: 'pending',
-      due_date: { gte: tomorrow },
-    },
-  })
-  // The template and the edited copy retain their identities. A future,
-  // pending row must still follow the new selected weekdays; keeping its id
-  // must not leave a Monday occurrence in a Wednesday-only schedule. Today,
-  // past and completed rows remain unchanged, including their recorded dates.
-  if (newFrequency === 'weekly' && weeklyDays.length) {
-    const future = await tx.chore.findMany({
-      where: { family_id: familyId, recurrence_id: templateId, due_date: { gte: tomorrow } },
-      select: { id: true, due_date: true, status: true },
-      orderBy: { due_date: 'asc' },
-    })
-    const occupied = new Set(future.map(row => row.due_date.getTime()))
-    for (const row of future) {
-      if (row.status !== 'pending' || ![templateId, keepId].includes(row.id) || weeklyDays.includes(row.due_date.getUTCDay())) continue
-      occupied.delete(row.due_date.getTime())
-      let next = nextSelectedWeekday(row.due_date, weeklyDays, true)!
-      // Preserve completed rows and any retained occurrence on that day.
-      // The series' unique date constraint remains the final guard.
-      while (occupied.has(next.getTime())) next = nextSelectedWeekday(next, weeklyDays)!
-      await tx.chore.update({ where: { id: row.id }, data: { due_date: next } })
-      occupied.add(next.getTime())
-    }
-  }
-  if (repeating) await expandSeriesInTx(tx, templateId, familyId, now)
 }

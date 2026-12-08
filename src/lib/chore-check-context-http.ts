@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateWithFamily, requireParent } from "@/lib/api-auth";
-import { prisma } from "@/lib/prisma";
 import { choreCheckCommandSchema, choreCheckCommandsEnabled, choreCheckOwnerMatches } from "@/lib/chore-check-command";
 import { CHORE_CHECK_COMMAND_PROTOCOL, CHORE_CHECK_OWNER_HEADER, choreCheckVersion } from "@/lib/chore-check-command-shared";
 import { renewChoreCheckOwner } from "@/lib/chore-check-owner";
@@ -23,10 +22,10 @@ export async function readChoreCheckContext(request: NextRequest) {
     const params = new URL(request.url).searchParams;
     const id = memberIdentityIdSchema.safeParse(params.get("choreId"));
     if (!id.success || params.getAll("choreId").length !== 1 || [...params.keys()].some(key => key !== "choreId")) return fail(400, "CHORE_CHECK_INVALID");
-    if (!await renewChoreCheckOwner(prisma!, owner)) return fail(409, "CHORE_CHECK_OWNER_CHANGED");
+    if (!await renewChoreCheckOwner(owner)) return fail(409, "CHORE_CHECK_OWNER_CHANGED");
     const response = await readCanonicalChoreDetail(id.data, owner.familyId, request);
     const body = response.ok ? await response.json() as { chore?: Record<string, unknown> } : null;
-    if (!await renewChoreCheckOwner(prisma!, owner)) return fail(409, "CHORE_CHECK_OWNER_CHANGED");
+    if (!await renewChoreCheckOwner(owner)) return fail(409, "CHORE_CHECK_OWNER_CHANGED");
     if (!response.ok && response.status !== 404) return fail(response.status, "CHORE_CHECK_READ_UNAVAILABLE");
     const chore = body?.chore ?? null;
     if (chore && (chore.id !== id.data || chore.family_id !== owner.familyId)) return fail(409, "CHORE_CHECK_READ_UNAVAILABLE");

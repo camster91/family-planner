@@ -1,6 +1,5 @@
-import { storageBackend } from "@/lib/storage-backend";
 /** Private read/action guards survive rollout rollback; never a public DTO. */
-import type { Prisma, PrismaClient } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { routineStepSeriesConfig } from "@/lib/routine-schedule";
 
 export type RoutineOccurrenceSnapshot = {
@@ -67,7 +66,7 @@ export function routineOccurrencePolicy(
     ? "scheduled-once"
     : "scheduled";
 }
-type Reader = Pick<PrismaClient, "$queryRaw">;
+
 export type RoutineVisibilityReadScope = {
   ids?: readonly string[];
   from?: Date | null;
@@ -80,36 +79,11 @@ export type RoutineVisibilityReadScope = {
  * when it continues past hidden rows until its visible cap or true exhaustion.
  * Root metadata still joins independently of the occurrence's selected dates. */
 export async function hiddenRoutineOccurrenceIds(
-  db: Reader,
   familyId: string,
   scope: RoutineVisibilityReadScope = {},
 ): Promise<string[]> {
-  if (storageBackend() === "d1") {
-    const { hiddenD1RoutineOccurrenceIds } = await import("@/lib/cloudflare/chore-read-policy");
-    return hiddenD1RoutineOccurrenceIds(familyId, scope);
-  }
-  if (scope.ids?.length === 0) return [];
-  const selected = scope.ids ? [...new Set(scope.ids)] : null;
-  const from = scope.from ?? null;
-  const through = scope.through ?? null;
-  const before = scope.before ?? null;
-  const rows = await db.$queryRaw<RoutineOccurrenceSnapshot[]>`
-    SELECT c."id", c."recurrence_id", r."id" AS root_id, r."recurrence_id" AS root_recurrence_id,
-      c."routine_series_config" AS own_config, r."routine_series_config" AS series_config,
-      c."due_date", c."status", c."photo_url", c."photo_verified", c."verified_at", c."verified_notes",
-      c."completed_at", c."successor_id", c."member_subject_erased"
-    FROM "Chore" c LEFT JOIN "Chore" r ON r."id" = c."recurrence_id" AND r."family_id" = c."family_id"
-    WHERE c."family_id" = ${familyId} AND c."status" IN ('pending', 'in_progress', 'overdue')
-      AND (${selected}::text[] IS NULL OR c."id" = ANY(${selected}::text[]))
-      AND (${from}::timestamp IS NULL OR c."due_date" >= ${from}::timestamp)
-      AND (${through}::timestamp IS NULL OR c."due_date" <= ${through}::timestamp)
-      AND (${before}::timestamp IS NULL OR c."due_date" < ${before}::timestamp)
-      AND (c."routine_series_config" IS NOT NULL OR r."routine_series_config" IS NOT NULL)`;
-  return rows
-    .filter((row) =>
-      ["inactive", "unsupported"].includes(routineOccurrencePolicy(row)),
-    )
-    .map((row) => row.id);
+  const { hiddenD1RoutineOccurrenceIds } = await import("@/lib/cloudflare/chore-read-policy");
+  return hiddenD1RoutineOccurrenceIds(familyId, scope);
 }
 /** Caller holds the household lock; matching raw row is re-read inside the effect. */
 export async function routineOccurrencePolicyInTx(
@@ -134,32 +108,9 @@ export async function routineOccurrencePolicyInTx(
  * Private metadata is reduced to owned occurrence IDs and never enters a DTO.
  */
 export async function scheduledOnceRoutineOccurrenceIds(
-  db: Reader,
   familyId: string,
   ids: readonly string[],
 ): Promise<Set<string>> {
-  if (storageBackend() === "d1") {
-    const { scheduledOnceD1RoutineOccurrenceIds } = await import("@/lib/cloudflare/chore-read-policy");
-    return scheduledOnceD1RoutineOccurrenceIds(familyId, ids);
-  }
-  if (ids.length === 0) return new Set();
-  const selected = [...new Set(ids)];
-  const rows = await db.$queryRaw<RoutineOccurrenceSnapshot[]>`
-    SELECT c."id", c."recurrence_id", r."id" AS root_id, r."recurrence_id" AS root_recurrence_id,
-      c."routine_series_config" AS own_config, r."routine_series_config" AS series_config,
-      c."due_date", c."status", c."photo_url", c."photo_verified", c."verified_at", c."verified_notes",
-      c."completed_at", c."successor_id", c."member_subject_erased"
-    FROM "Chore" c LEFT JOIN "Chore" r ON r."id" = c."recurrence_id" AND r."family_id" = c."family_id"
-    WHERE c."family_id" = ${familyId} AND c."id" = ANY(${selected}::text[])
-      AND (c."routine_series_config" IS NOT NULL OR r."routine_series_config" IS NOT NULL)`;
-  const requested = new Set(selected);
-  return new Set(
-    rows
-      .filter(
-        (row) =>
-          requested.has(row.id) &&
-          routineOccurrencePolicy(row) === "scheduled-once",
-      )
-      .map((row) => row.id),
-  );
+  const { scheduledOnceD1RoutineOccurrenceIds } = await import("@/lib/cloudflare/chore-read-policy");
+  return scheduledOnceD1RoutineOccurrenceIds(familyId, ids);
 }

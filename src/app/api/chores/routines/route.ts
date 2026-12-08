@@ -1,15 +1,11 @@
 import type { NextRequest } from "next/server";
 import { ZodError } from "zod";
-import { prisma } from "@/lib/prisma";
 import { readIdempotencyKey } from "@/lib/idempotency";
 import {
   boundedRequestText,
   RequestBodyTooLarge,
 } from "@/lib/bounded-request-text";
 import { ROUTINE_SCHEDULE_MAX_BYTES } from "@/lib/routine-schedule";
-import { readRoutineSchedule } from "@/lib/routine-schedule-runtime";
-import { readRoutineScheduleCatalog } from "@/lib/routine-schedule-catalog";
-import { saveRoutineSchedule } from "@/lib/routine-schedule-api";
 import { routineRecoveryWritingEnabled } from "@/lib/routine-schedule-owner";
 import {
   openRoutineSchedule,
@@ -18,7 +14,6 @@ import {
 } from "@/lib/routine-schedule-http";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
-import { storageBackend } from "@/lib/storage-backend";
 export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   try {
@@ -26,26 +21,14 @@ export async function GET(request: NextRequest) {
     if (!opened.ok) return opened.response;
     const stackId = new URL(request.url).searchParams.get("stack_id");
     if (stackId === null) {
-      if (storageBackend() === "d1") {
-        const { readD1RoutineScheduleCatalog } = await import("@/lib/cloudflare/routine-schedule");
-        const result = await readD1RoutineScheduleCatalog(opened.actor, new URL(request.url).searchParams.get("cursor"));
-        return routineResponse(result.body, result.status);
-      }
-      const result = await readRoutineScheduleCatalog(
-        prisma!,
-        opened.actor,
-        new URL(request.url).searchParams.get("cursor"),
-      );
+      const { readD1RoutineScheduleCatalog } = await import("@/lib/cloudflare/routine-schedule");
+      const result = await readD1RoutineScheduleCatalog(opened.actor, new URL(request.url).searchParams.get("cursor"));
       return routineResponse(result.body, result.status);
     }
     if (!stackId || stackId.length > 128)
       return routineError(400, "INVALID_QUERY");
-    if (storageBackend() === "d1") {
-      const { readD1RoutineSchedule } = await import("@/lib/cloudflare/routine-schedule");
-      const result = await readD1RoutineSchedule(opened.actor, stackId);
-      return routineResponse(result.body, result.status);
-    }
-    const result = await readRoutineSchedule(prisma!, opened.actor, stackId);
+    const { readD1RoutineSchedule } = await import("@/lib/cloudflare/routine-schedule");
+    const result = await readD1RoutineSchedule(opened.actor, stackId);
     return routineResponse(result.body, result.status);
   } catch (caught) {
     logRouteError("GET /api/chores/routines", caught, getRequestId(request));
@@ -73,9 +56,7 @@ export async function POST(request: NextRequest) {
         "INVALID_ROUTINE_REQUEST",
       );
     }
-    const result = storageBackend() === "d1"
-      ? await (await import("@/lib/cloudflare/routine-schedule")).saveD1RoutineSchedule(opened.actor, body, key, new Date(), undefined, routineRecoveryWritingEnabled())
-      : await saveRoutineSchedule(prisma!, opened.actor, body, key, new Date(), routineRecoveryWritingEnabled());
+    const result = await (await import("@/lib/cloudflare/routine-schedule")).saveD1RoutineSchedule(opened.actor, body, key, new Date(), undefined, routineRecoveryWritingEnabled());
     return routineResponse(result.body, result.status);
   } catch (caught) {
     if (caught instanceof ZodError)

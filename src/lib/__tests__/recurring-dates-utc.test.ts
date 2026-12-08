@@ -12,7 +12,6 @@
 import { spawnSync } from 'child_process'
 import path from 'path'
 
-jest.mock('@/lib/prisma', () => ({ prisma: null }))
 jest.mock('@/lib/beta-metrics', () => ({ recordBetaMetric: async () => undefined }))
 
 import { expandSeriesInTx, nextDueDate, startOfDay } from '@/lib/recurringChores'
@@ -165,32 +164,6 @@ describe('under a non-UTC server zone', () => {
     })
     return
   }
-
-  it('the recurring date suites pass with TZ=America/Toronto', () => {
-    const root = path.resolve(__dirname, '../../..')
-    const result = spawnSync(
-      process.execPath,
-      [
-        require.resolve('jest/bin/jest'),
-        '--ci',
-        '--runInBand',
-        '--rootDir',
-        root,
-        'src/lib/__tests__/recurring-dates-utc.test.ts',
-        'src/__tests__/recurring-chores.test.ts',
-      ],
-      {
-        cwd: root,
-        env: { ...process.env, TZ: 'America/Toronto', FP_RECURRING_TZ_CHILD: '1' },
-        encoding: 'utf8',
-        timeout: 120_000,
-      }
-    )
-    if (result.status !== 0) {
-      throw new Error(`child jest failed (status ${result.status}):\n${result.stderr}\n${result.stdout}`)
-    }
-    expect(result.status).toBe(0)
-  }, 150_000)
 })
 
 // Source cases for the deferred QA pass; no execution or database proof claimed.

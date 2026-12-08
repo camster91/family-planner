@@ -2,7 +2,6 @@
  * Caller must own ordered lifecycle/actual principal locks before source locks.
  */
 import { z } from "zod";
-import type { Prisma } from "@prisma/client";
 import type { EffectResult } from "@/lib/idempotency";
 import { IDEMPOTENCY_TTL_MS } from "@/lib/idempotency-key";
 import { memberIdentityIdSchema as id } from "@/lib/member-subject-contract";
@@ -28,21 +27,4 @@ const refuse = (status: number, code: string): EffectResult => ({ status, body: 
 export function rewardActionTimeRefusal(command: RewardActionCommand, now = Date.now()): EffectResult | null {
   if (!Number.isSafeInteger(now) || now < command.issuedAt) return refuse(409, "REWARD_COMMAND_TIME_UNCONFIRMED");
   return now - command.issuedAt >= IDEMPOTENCY_TTL_MS ? refuse(410, "REWARD_COMMAND_EXPIRED") : null;
-}
-export async function checkRewardActionSourceInTx(
-  tx: Prisma.TransactionClient, command: RewardActionCommand,
-  actor: { userId: string; familyId: string; role: string; tokenVersion?: number },
-): Promise<EffectResult | null> {
-  if (!rewardActionCommandSchema.safeParse(command).success || !rewardActionOwnerMatches(command, actor)) return refuse(409, "REWARD_COMMAND_OWNER_CHANGED");
-  const expired = rewardActionTimeRefusal(command);
-  if (expired) return expired;
-  const rows = command.kind === "claim"
-    ? await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT "id" FROM "Reward" WHERE "id" = ${command.rewardId} AND "family_id" = ${actor.familyId}
-      AND "notification_generation" = ${command.sourceGeneration} AND "cost" = ${command.expectedCost} FOR UPDATE`
-    : await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT "id" FROM "Reward" WHERE "id" = ${command.rewardId} AND "family_id" = ${actor.familyId}
-      AND "notification_generation" = ${command.sourceGeneration} AND "claimed_by" IS NOT DISTINCT FROM ${command.expectedClaimantId}::text FOR UPDATE`;
-  if (rows.length !== 1) return refuse(409, "REWARD_COMMAND_SOURCE_CHANGED");
-  return rewardActionTimeRefusal(command);
 }

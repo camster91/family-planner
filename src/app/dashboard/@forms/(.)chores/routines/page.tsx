@@ -19,7 +19,6 @@ export default async function RoutineStackSheetPage({
   const href =
     typeof params.stack_id === "string"
       ? await readRoutineScheduleHandoff(
-          undefined,
           familyId,
           "stack",
           params.stack_id,

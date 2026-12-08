@@ -5,8 +5,7 @@ import {
   routineScheduleCommand,
 } from "../routine-schedule";
 import {
-  rewriteRoutineFutureSubject,
-  rewriteRoutineSubjectsInTx,
+  rewriteRoutineFutureSubject
 } from "../routine-subject-lifecycle";
 const definition = routineStepSeriesConfig.parse({
   protocol: "herewoven.routine-step-series.v1",
@@ -192,47 +191,4 @@ it("keeps erased subjects stored-only and cannot accept them as a new command ta
       ],
     }).success,
   ).toBe(false);
-});
-it("is inert without migrated root storage and scopes writes by household/root identity", async () => {
-  const raw = jest.fn().mockResolvedValueOnce([{ present: false }]),
-    write = jest.fn();
-  const tx = {
-    $queryRaw: raw,
-    $executeRaw: write,
-  } as unknown as Prisma.TransactionClient;
-  expect(
-    await rewriteRoutineSubjectsInTx(tx, "family-a", {
-      kind: "erase",
-      userId: "account-a",
-      memberIds: ["profile-a"],
-    }),
-  ).toEqual([]);
-  expect(write).not.toHaveBeenCalled();
-  raw
-    .mockResolvedValueOnce([{ present: true }])
-    .mockResolvedValueOnce([
-      { id: "root-a", routine_series_config: definition },
-    ])
-    .mockResolvedValueOnce([{ present: false }]);
-  write.mockResolvedValue(1);
-  expect(
-    await rewriteRoutineSubjectsInTx(tx, "family-a", {
-      kind: "erase",
-      userId: "account-a",
-      memberIds: ["profile-a"],
-    }),
-  ).toEqual(["root-a"]);
-  expect(raw.mock.calls[2].slice(1)).toEqual([
-    "family-a",
-    "account-a",
-    ["profile-a"],
-  ]);
-  expect(write.mock.calls[0].slice(1)).toEqual([
-    expect.any(String),
-    "root-a",
-    "family-a",
-  ]);
-  expect((write.mock.calls[0][0] as TemplateStringsArray).join("?")).toContain(
-    '"recurrence_id" = "id"',
-  );
 });

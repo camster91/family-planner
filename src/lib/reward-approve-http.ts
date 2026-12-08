@@ -1,17 +1,11 @@
 import { readBoundedJson, RequestBodyTooLargeError } from "@/lib/bounded-body";
 import { rewardActionCommandSchema, rewardActionCommandsEnabled, rewardActionOwnerMatches, rewardActionTimeRefusal, type RewardActionCommand } from "@/lib/reward-action-command";
-import { protectRewardResponse } from "@/lib/reward-response"
-import { rewardNotificationDestination } from "@/lib/notification-destination"
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
-import { authenticateWithFamily, requireFamilyMatch } from '@/lib/api-auth'
-import { notificationServiceServer } from '@/lib/notifications-server'
+import { authenticateWithFamily } from '@/lib/api-auth'
 import { featureGate } from '@/lib/feature-gate-server'
 import { logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
-import { idempotencyError, readIdempotencyKey, withIdempotency } from '@/lib/idempotency'
-import { approveReward, authorizeRewardReplay, type RewardActor } from '@/lib/reward-mutations'
-import { storageBackend } from '@/lib/storage-backend'
+import { idempotencyError, readIdempotencyKey } from '@/lib/idempotency'
 import { D1PersonReceiptError } from '@/lib/cloudflare/person-effect'
 import { approveD1Reward } from '@/lib/cloudflare/rewards'
 
@@ -58,65 +52,14 @@ export async function handleRewardApprovalRequest(request: NextRequest, mode: "l
     if (keyError) return keyError
     if (mode === "owned" && !key) return idempotencyError("IDEMPOTENCY_KEY_REQUIRED")
 
-    if (storageBackend() === 'd1') {
-      const result = await approveD1Reward(
-        { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload.tv ?? 0 },
-        { rewardId }, key, originalCommand?.kind === 'approve' ? originalCommand : undefined,
-      )
-      return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store', ...(result.replayed ? { 'Idempotency-Replayed': 'true' } : {}) } })
-    }
-
-    const reward = await prisma!.reward.findUnique({
-      where: { id: rewardId },
-    })
-
-    if (!reward || (mode === "owned" && reward.family_id !== auth.user.family_id)) return NextResponse.json({ error: 'Reward not found' }, { status: 404 })
-
-    const familyError = requireFamilyMatch(reward.family_id, auth.user.family_id)
-    if (familyError) return familyError
-
+    const result = await approveD1Reward(
+      { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload.tv ?? 0 },
+      { rewardId }, key, originalCommand?.kind === 'approve' ? originalCommand : undefined,
+    )
+    return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store', ...(result.replayed ? { 'Idempotency-Replayed': 'true' } : {}) } })
     // Let keyed retries reach the stored receipt after the first approval has
     // transitioned the row to redeemed; the helper guards fresh approvals.
-    if (reward.status !== 'claimed' && !key) {
-      return NextResponse.json({ error: 'Reward must be claimed before approval' }, { status: 400 })
-    }
-
-    const actor: RewardActor = { familyId: auth.user.family_id, userId: auth.user.id, role: auth.user.role, tokenVersion: auth.payload.tv ?? 0, ...(originalCommand ? { originalCommand } : {}) }
-    let applied = false
-    let notificationHandled = false
-    let claimerId: string | null | undefined
-    const response = await withIdempotency(
-      prisma!,
-      key,
-      { scope: `user:${actor.userId}`, familyId: actor.familyId, userId: actor.userId, action: 'reward.approve' },
-      originalCommand ?? { rewardId },
-      async ({ recordId }) => {
-        const mutation = await approveReward(prisma!, { rewardId }, actor, recordId)
-        applied = mutation.applied
-        notificationHandled = mutation.notificationHandled === true
-        claimerId = mutation.claimerId
-        return mutation.result
-      },
-      { beforeReplay: () => authorizeRewardReplay(prisma!, actor, true) },
-    )
-
     // Notify the child only for the fresh conditional transition.
-    if (applied && claimerId && !notificationHandled) {
-      try {
-        await notificationServiceServer.sendNotification({
-          familyId: auth.user.family_id,
-          userId: claimerId,
-          title: 'Reward Approved!',
-          message: `Your parent approved "${reward.name}". Enjoy your reward!`,
-          type: 'reward',
-          actionUrl: rewardNotificationDestination(rewardId),
-        })
-      } catch (err) {
-        logRouteError('POST /api/rewards/approve (notification)', err, getRequestId(request))
-      }
-    }
-
-    return protectRewardResponse(prisma!, actor, true, response)
   } catch (error) {
     if (error instanceof D1PersonReceiptError) return idempotencyError(error.code)
     logRouteError('POST /api/rewards/approve', error, getRequestId(request))

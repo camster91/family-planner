@@ -1,6 +1,4 @@
 import type { PrismaClient } from "@prisma/client";
-import { prisma } from "./prisma";
-import { storageBackend } from "./storage-backend";
 import { withD1ReadClient, type NativeD1 } from "./cloudflare/read-client";
 import { hydrateD1ChoreProfileMembers } from "./cloudflare/chore-read-policy";
 import { getD1Database, type D1Store } from "./cloudflare/database";
@@ -65,7 +63,6 @@ export async function withChoreReads<T>(
   read: (db: ChoreReadDb) => Promise<T>,
   database?: NativeD1,
 ): Promise<T> {
-  if (storageBackend() !== "d1") return read(prisma!);
   const store =
     (database as unknown as D1Store | undefined) ?? (await getD1Database());
   return withD1ReadClient(

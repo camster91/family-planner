@@ -8,25 +8,15 @@ import { parseDateOnly } from "@/lib/dates";
 import { getRequestId } from "@/lib/request-id";
 import { HouseholdMemberIdentityConflict } from "@/lib/household-member-lifecycle";
 import { requestedMemberProtocol } from "@/lib/chore-profile";
-import { prisma } from "@/lib/prisma";
 import { readRoutineScheduleHandoff } from "@/lib/routine-schedule-handoff";
 import { ROUTINE_SCHEDULE_READY_ENV } from "@/lib/routine-schedule-gates";
 import {
-  routineScheduleAuthority,
   routineScheduleFailure,
 } from "@/lib/routine-schedule-runtime";
-import {
-  readParentRoutineStack,
-  type RoutineStackReadDb,
-  saveParentRoutineStack,
-  type RoutineStackWriteDb,
-} from "@/lib/routine-stack-api";
 import {
   RoutineStackMutationError,
   RoutineStackValidationError,
 } from "@/lib/routine-stack-mutation";
-import { storageBackend } from "@/lib/storage-backend";
-
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
@@ -97,26 +87,11 @@ export async function GET(request: NextRequest) {
       // backends. The D1 stack reader is native, but the handoff still needs
       // to win with the same 409 response when a saved schedule exists.
       const href =
-        storageBackend() === "d1"
-          ? await readRoutineScheduleHandoff(
-              undefined,
-              auth.user.family_id,
-              "stack",
-              stackId,
-            )
-          : await prisma!.$transaction(async (tx) => {
-              await routineScheduleAuthority(tx, {
-                userId: auth.user.id,
-                familyId: auth.user.family_id,
-                tokenVersion: auth.payload.tv ?? 0,
-              });
-              return readRoutineScheduleHandoff(
-                tx,
-                auth.user.family_id,
-                "stack",
-                stackId,
-              );
-            });
+        await readRoutineScheduleHandoff(
+                        auth.user.family_id,
+                        "stack",
+                        stackId,
+                      );
       if (href)
         return error(
           409,
@@ -125,35 +100,9 @@ export async function GET(request: NextRequest) {
           requestId,
         );
     }
-    if (storageBackend() === "d1") {
-      const result = await (await import("@/lib/cloudflare/routine-stack")).readD1RoutineStack(routineStackActor(request, auth.user, auth.payload.tv ?? 0), stackId, occurrenceDate);
-      if (!result) return error(404, "ROUTINE_STACK_NOT_FOUND", "That routine is not available.", requestId);
-      return NextResponse.json(result.body, { status: result.status, headers: NO_STORE });
-    }
-    const result = await readParentRoutineStack(
-      prisma! as unknown as RoutineStackReadDb,
-      routineStackActor(request, auth.user),
-      stackId,
-      occurrenceDate,
-    );
-    if (!result) {
-      return error(
-        404,
-        "ROUTINE_STACK_NOT_FOUND",
-        "That routine is not available.",
-        requestId,
-      );
-    }
-    if (
-      "body" in result &&
-      result.body.code === "MEMBER_PROTOCOL_UNAVAILABLE"
-    ) {
-      return NextResponse.json(result.body, {
-        status: result.status,
-        headers: NO_STORE,
-      });
-    }
-    return NextResponse.json(result, { headers: NO_STORE });
+    const result = await (await import("@/lib/cloudflare/routine-stack")).readD1RoutineStack(routineStackActor(request, auth.user, auth.payload.tv ?? 0), stackId, occurrenceDate);
+    if (!result) return error(404, "ROUTINE_STACK_NOT_FOUND", "That routine is not available.", requestId);
+    return NextResponse.json(result.body, { status: result.status, headers: NO_STORE });
   } catch (caught) {
     const refusal = routineScheduleFailure(caught);
     if (refusal)
@@ -202,19 +151,7 @@ export async function POST(request: NextRequest) {
       return error(400, "INVALID_JSON", "Invalid JSON.", requestId);
     }
 
-    if (storageBackend() === "d1") {
-      const result = await (await import("@/lib/cloudflare/routine-stack")).saveD1RoutineStack(routineStackActor(request, auth.user, auth.payload.tv ?? 0), body, key);
-      const response = NextResponse.json(result.body, { status: result.status });
-      response.headers.set("Cache-Control", "private, no-store");
-      return response;
-    }
-    const result = await saveParentRoutineStack(
-      prisma! as unknown as RoutineStackWriteDb,
-      body,
-      { ...routineStackActor(request, auth.user), tokenVersion: auth.payload.tv ?? 0,
-        ...(issuedAt !== null ? { issuedAt } : {}) },
-      key,
-    );
+    const result = await (await import("@/lib/cloudflare/routine-stack")).saveD1RoutineStack(routineStackActor(request, auth.user, auth.payload.tv ?? 0), body, key);
     const response = NextResponse.json(result.body, { status: result.status });
     response.headers.set("Cache-Control", "private, no-store");
     return response;

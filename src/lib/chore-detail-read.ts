@@ -1,8 +1,6 @@
-import { storageBackend } from "@/lib/storage-backend";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { withChoreReads, type ChoreReadDb } from "@/lib/chore-read-scope";
 import type { NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { choreJson } from "@/lib/chore-json";
 import { hiddenRoutineOccurrenceIds, scheduledOnceRoutineOccurrenceIds } from "@/lib/routine-occurrence-policy";
 import { hydrateChoreProfileMembers, type ProfileHydrated } from "@/lib/chore-profile-read";
@@ -15,7 +13,7 @@ export async function readCanonicalChoreDetail(id: string, familyId: string, req
   return withChoreReads(db => readChoreDetailFromReads(db, id, familyId, request));
 }
 async function readChoreDetailFromReads(db: ChoreReadDb, id: string, familyId: string, request: NextRequest) {
-  const original = storageBackend() === "d1" ? await authenticateWithFamily(request) : null;
+  const original = await authenticateWithFamily(request);
   if (original?.[1]) return original[1];
   if (original && original[0].user.family_id !== familyId) return choreJson({ error: 'Unauthorized' }, { status: 401 });
   const chore = await db.chore.findFirst({
@@ -25,7 +23,7 @@ async function readChoreDetailFromReads(db: ChoreReadDb, id: string, familyId: s
       creator: { select: { id: true, name: true, family_id: true } },
     },
   })
-  if (!chore || (await hiddenRoutineOccurrenceIds(prisma!, familyId, { ids: [id] })).includes(id)) return choreJson({ error: 'Chore not found' }, { status: 404 })
+  if (!chore || (await hiddenRoutineOccurrenceIds(familyId, { ids: [id] })).includes(id)) return choreJson({ error: 'Chore not found' }, { status: 404 })
   // A generated copy is stored as 'once'; the edit form shows its series' frequency.
   const template =
     chore.recurrence_id && chore.recurrence_id !== chore.id
@@ -40,7 +38,7 @@ async function readChoreDetailFromReads(db: ChoreReadDb, id: string, familyId: s
     (template ? template.rotation_member_ids : chore.recurrence_id === chore.id ? chore.rotation_member_ids : null) ?? []
   const profileRead = profileChoreReadRefusal(request)
   const hydrated: ProfileHydrated<typeof chore> = chore.assigned_member_id != null
-    ? (await hydrateChoreProfileMembers(prisma!, familyId, [chore]))[0]
+    ? (await hydrateChoreProfileMembers(familyId, [chore]))[0]
     : { ...chore, assigneeMember: undefined }
   if (chore.assigned_to === null && chore.assigned_member_id != null && profileRead) {
     return choreJson(profileRead.body, { status: profileRead.status, headers: { 'Cache-Control': 'private, no-store' } })
@@ -62,7 +60,7 @@ async function readChoreDetailFromReads(db: ChoreReadDb, id: string, familyId: s
   })()
   const gamified = await isGamificationOn(familyId)
   const scheduledOnceIds = subject.kind === 'profile'
-    ? await scheduledOnceRoutineOccurrenceIds(prisma!, familyId, [chore.id])
+    ? await scheduledOnceRoutineOccurrenceIds(familyId, [chore.id])
     : new Set<string>()
   const actionAvailability = subject.kind === 'profile' ? profileChoreActionAvailability(hydrated, scheduledOnceIds.has(chore.id) ? "scheduled-once" : "legacy") : null
   const projectedChore = subject.kind === 'profile' && actionAvailability ? { ...safeChore, actionAvailability } : safeChore

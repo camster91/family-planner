@@ -1,6 +1,5 @@
-jest.mock('@/lib/prisma', () => ({ prisma: null }))
 import { formatWeeklyDays, nextSelectedWeekday } from '@/lib/chore-weekdays'
-import { nextDueDate, expandSeriesInTx, applyFrequencyEditInTx } from '@/lib/recurringChores'
+import { nextDueDate, expandSeriesInTx } from '@/lib/recurringChores'
 import { createChoreSchema, updateChoreSchema } from '@/lib/validations'
 const day = (date: string) => new Date(date + 'T00:00:00Z')
 
@@ -47,14 +46,4 @@ it('expands a bounded four-week multi-day window and is idempotent', async () =>
   expect(rows.map(r=>r.due_date.toISOString().slice(0,10))).toEqual(['2026-10-12','2026-10-15','2026-10-19','2026-10-22','2026-10-26','2026-10-29','2026-11-02','2026-11-05'])
   expect(await expandSeriesInTx(tx,'t','f',day('2026-10-12'))).toBe(0)
   expect(await expandSeriesInTx(tx,'t','foreign',day('2026-10-12'))).toBe(0)
-})
-
-
-it('replans an unchanged weekly frequency when days change, preserving the history policy', async () => {
-  const updates: any[] = [], deletes: any[] = []
-  const template = {id:'t',frequency:'weekly',weekly_days:[1]}
-  const tx: any = {$queryRaw:async()=>[{locked:1}], user:{findFirst:async({where}:any)=>where.id==="kid" && where.family_id==="f" ? {id:"kid"}:null},householdMemberLegacyMapping:{findMany:async()=>[]},householdMemberAccountLink:{findMany:async()=>[]},chore:{findFirst:async()=>template,update:async (args:any)=>{updates.push(args)},deleteMany:async(args:any)=>{deletes.push(args);return {count:0}},findUnique:async()=>null,findMany:async()=>[]}}
-  await applyFrequencyEditInTx(tx,{id:'copy',family_id:'f',frequency:'once',recurrence_id:'t'},'weekly',{applyToSeries:true,weeklyDays:[1,4],now:day('2026-10-12')})
-  expect(updates[0]).toMatchObject({where:{id:'t'},data:{frequency:'weekly',weekly_days:[1,4],is_template:true}})
-  expect(deletes[0].where).toMatchObject({family_id:'f',recurrence_id:'t',status:'pending',id:{notIn:['t','copy']},due_date:{gte:day('2026-10-13')}})
 })
