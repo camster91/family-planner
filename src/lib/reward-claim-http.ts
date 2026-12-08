@@ -76,6 +76,8 @@ export async function handleRewardClaimRequest(request: NextRequest, mode: "lega
         { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload.tv ?? 0 },
         { rewardId }, key, originalCommand?.kind === 'claim' ? originalCommand : undefined,
       )
+      // Beta usage counts (#287): only the fresh claim counts, as on Postgres.
+      if (result.status === 200 && !result.replayed) await recordBetaMetric(prisma!, auth.user.family_id, 'reward_claimed')
       return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store', ...(result.replayed ? { 'Idempotency-Replayed': 'true' } : {}) } })
     }
 
