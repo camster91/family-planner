@@ -438,3 +438,64 @@ export async function json<T = any>(response: Response): Promise<{ status: numbe
 }
 
 export type { SqlValue }
+
+// ---------------------------------------------------------------------------
+// Failure injection and whole-database snapshots
+
+/**
+ * Install `env.DB` so every statement whose SQL matches `match` fails when it
+ * runs (first/all/run/raw, or inside a batch, which then rolls back) with
+ * `error()`, as a D1 outage or SQLite error would. Other statements run
+ * normally. Call from a test or a beforeEach, after the database is open;
+ * `fired()` counts the failures so a test can prove the injection was reached.
+ */
+export function failStatements(
+  d1: { db: D1Store },
+  match: RegExp | ((sql: string) => boolean),
+  options: { error?: () => Error; env?: Record<string, unknown> } = {},
+): { fired(): number } {
+  const matches = typeof match === 'function' ? match : (q: string) => match.test(q)
+  let fired = 0
+  const failure = () => {
+    fired += 1
+    return options.error?.() ?? new Error('D1_ERROR: injected failure')
+  }
+  const reject = async (): Promise<never> => {
+    throw failure()
+  }
+  const failing = (statement: HarnessStatement): HarnessStatement => ({
+    bind: (...values: unknown[]) => failing(statement.bind(...values)),
+    first: reject,
+    all: reject,
+    run: reject,
+    raw: reject,
+    __execute: () => {
+      throw failure()
+    },
+  })
+  const intercept = (session: D1Store): D1Store => {
+    const raw = session as unknown as { prepare(q: string): HarnessStatement }
+    return { ...session, prepare: (q: string) => (matches(q) ? failing(raw.prepare(q)) : raw.prepare(q)) } as unknown as D1Store
+  }
+  const real = d1.db
+  setCloudflareTestEnv({
+    ...(options.env ?? {}),
+    DB: { ...intercept(real), withSession: () => intercept(real.withSession('first-primary') as unknown as D1Store) },
+  })
+  return { fired: () => fired }
+}
+
+/**
+ * Every row of every table, for asserting that a refused call changed
+ * nothing: `expect(snapshotRows(d1)).toEqual(before)`.
+ */
+export function snapshotRows(d1: Pick<SqliteD1, 'all'>): Record<string, Row[]> {
+  const tables = d1.all<{ name: string }>(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
+  )
+  const out: Record<string, Row[]> = {}
+  // Sorted in JS: some tables are WITHOUT ROWID, so there is no shared ORDER BY.
+  const key = (row: Row) => JSON.stringify(row, (_k, v) => (typeof v === 'bigint' ? String(v) : v))
+  for (const { name } of tables) out[name] = d1.all<Row>(`SELECT * FROM "${name}"`).sort((a, b) => key(a).localeCompare(key(b)))
+  return out
+}
