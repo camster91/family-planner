@@ -44,7 +44,9 @@ export function CaptureDraftFields({
   const [offset, setOffset] = React.useState(0);
   const focused = React.useRef<string | null>(null);
   const latest = React.useRef(value);
-  latest.current = value;
+  React.useLayoutEffect(() => {
+    latest.current = value;
+  });
   const [taskId, setTaskId] = React.useState<string | null>(null);
   const [choreBusy, setChoreBusy] = React.useState(false);
   const task = value.rows.find(
@@ -61,9 +63,31 @@ export function CaptureDraftFields({
   const focusedIndex = value.rows.findIndex(
     (row) => row.clientId === focusClientId,
   );
-  React.useEffect(() => {
-    if (focusedIndex >= 0) setOffset(Math.floor(focusedIndex / 5) * 5);
-  }, [focusClientId, focusedIndex]);
+  const rowCount = value.rows.length;
+  const [paged, setPaged] = React.useState<{
+    focusClientId: typeof focusClientId;
+    focusedIndex: number;
+    rowCount: number;
+  } | null>(null);
+  if (
+    !paged ||
+    paged.focusClientId !== focusClientId ||
+    paged.focusedIndex !== focusedIndex ||
+    paged.rowCount !== rowCount
+  ) {
+    setPaged({ focusClientId, focusedIndex, rowCount });
+    if (
+      (!paged ||
+        paged.focusClientId !== focusClientId ||
+        paged.focusedIndex !== focusedIndex) &&
+      focusedIndex >= 0
+    )
+      setOffset(Math.floor(focusedIndex / 5) * 5);
+    if (!paged || paged.rowCount !== rowCount)
+      setOffset((current) =>
+        Math.min(current, Math.max(0, Math.floor((rowCount - 1) / 5) * 5)),
+      );
+  }
   React.useEffect(() => {
     if (!disabled && focusClientId && focused.current !== focusClientId) {
       const input = document.getElementById(
@@ -76,14 +100,6 @@ export function CaptureDraftFields({
     }
   }, [disabled, focusClientId, id, offset]);
 
-  React.useEffect(() => {
-    setOffset((current) =>
-      Math.min(
-        current,
-        Math.max(0, Math.floor((value.rows.length - 1) / 5) * 5),
-      ),
-    );
-  }, [value.rows.length]);
   function starts(value: string) {
     try {
       const formatted = formatDateTime(captureReviewInstant(value), locale);

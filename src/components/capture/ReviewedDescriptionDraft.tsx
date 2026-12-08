@@ -74,7 +74,9 @@ export function ReviewedDescriptionDraft<T>({
     "denied" | "unavailable" | "noInput" | "changed" | null
   >(null);
   const current = React.useRef({ text, enabled, contextKey });
-  current.current = { text, enabled, contextKey };
+  React.useLayoutEffect(() => {
+    current.current = { text, enabled, contextKey };
+  });
   const started = React.useRef({ text, contextKey });
   const voice = useVoiceDraft(
     enabled && expanded,

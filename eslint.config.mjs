@@ -4,7 +4,7 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 const globLiteral = (path) => path.replace(/[[\]]/g, '\\$&')
 
 // React Compiler lint backlog: files not yet reviewed for these rules.
-// react-hooks/set-state-in-effect: 33 findings left in 23 files (count per file).
+// react-hooks/set-state-in-effect: 29 findings left in 21 files (count per file).
 const SET_STATE_IN_EFFECT_TODO = [
   'src/app/dashboard/inventory/InventoryClient.tsx', // 1
   'src/app/dashboard/settings/CalendarFeedReview.tsx', // 1
@@ -13,8 +13,6 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/app/dashboard/settings/SettingsClient.tsx', // 3
   'src/components/assistant/AssistantHost.tsx', // 2
   'src/components/budget/BudgetDashboard.tsx', // 1
-  'src/components/capture/CaptureDraftFields.tsx', // 2
-  'src/components/capture/capture-box/use-capture-box-controller.ts', // 2
   'src/components/chores/RoutineStackEditor.tsx', // 2
   'src/components/chores/useChorePreparationContext.ts', // 1
   'src/components/meals/BulkCookingPanel.tsx', // 3
@@ -31,13 +29,9 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/components/meals/use-meal-week.ts', // 2
 ]
 
-// react-hooks/refs: 222 findings left in 28 files (count per file).
+// react-hooks/refs: 216 findings left in 24 files (count per file).
 const REFS_TODO = [
   'src/components/capture/CaptureDraftBoundary.tsx', // 75
-  'src/components/capture/CaptureDraftFields.tsx', // 1
-  'src/components/capture/CaptureSheet.tsx', // 1
-  'src/components/capture/ReviewedDescriptionDraft.tsx', // 1
-  'src/components/capture/capture-box/use-capture-box-controller.ts', // 3
   'src/components/chores/IndependentRoutineManager.tsx', // 18
   'src/components/chores/OwnedChoreReview.tsx', // 1
   'src/components/chores/RoutineScheduleEditor.tsx', // 1
