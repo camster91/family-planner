@@ -310,6 +310,7 @@ export async function readD1RoutineStackCandidates(
           },
           select: {
             id: true,
+            family_id: true,
             title: true,
             description: true,
             assigned_to: true,
@@ -365,16 +366,21 @@ export async function readD1RoutineStackCandidates(
                 (member) => member.id === row.assigned_member_id,
               )),
       )
-      // The erasure flag only filters; the editor's candidate schema is strict.
-      .map(({ member_subject_erased: _erased, ...row }) => ({
-        ...row,
-        due_date: row.due_date.toISOString(),
-        weekly_days: parsedDays(row.weekly_days),
-        is_template: false,
-        expected_fingerprint: fingerprintRoutineStackSelectedStep(
-          rowSnapshot(row),
-        ),
-      })),
+      // The fingerprint covers the full row (family_id included, as the save
+      // re-reads it); the erasure flag and family_id are not sent because the
+      // editor's candidate schema is strict.
+      .map((full) => {
+        const { member_subject_erased: _erased, family_id: _family, ...row } = full;
+        return {
+          ...row,
+          due_date: row.due_date.toISOString(),
+          weekly_days: parsedDays(row.weekly_days),
+          is_template: false as const,
+          expected_fingerprint: fingerprintRoutineStackSelectedStep(
+            rowSnapshot(full),
+          ),
+        };
+      }),
     assignmentOptions: [
       ...value.users.map((user) => ({
         accountId: user.id,
