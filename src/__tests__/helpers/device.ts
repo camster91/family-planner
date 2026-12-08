@@ -283,3 +283,8 @@ export async function errorCode(res: any): Promise<string | undefined> {
 }
 
 export { FAMILY_A, FAMILY_B, USER_IDS }
+
+// Transitional: files still on the fake Prisma import `db` through this
+// helper (device-route-allowlist, audit-writes, verify-email). The device
+// seeders above no longer write to it; remove with the fake database.
+export { db } from './two-household'
