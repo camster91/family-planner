@@ -36,21 +36,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  e2e:
+  # One production build per workflow run, shared by every viewport shard.
+  # The opt-in QA jobs below build their own application on purpose (different
+  # compile-time flags) and do not use this artifact.
+  build:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.cloudflare_only != true }}
-    name: E2E viewport shard (${{ matrix.group }})
+    name: E2E application build
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    # Each job owns fresh local D1/R2 state (e2e/support/serve.mjs migrates and
-    # seeds it on every server start; no database service) and auth files.
-    # Keep one worker within a shard: specs deliberately mutate canonical fixtures.
-    strategy:
-      fail-fast: false
-      max-parallel: 6
-      # Pull requests and main pushes run the desktop shard only. A manual run
-      # with full_suite (or update_snapshots, which needs every baseline) runs all six.
-      matrix:
-        include: ${{ fromJSON((inputs.full_suite == true || inputs.update_snapshots == true) && '[{"group":"phone-390","projects":"--project=phone-390x844"},{"group":"phone-430","projects":"--project=phone-430x932"},{"group":"portrait-tablet","projects":"--project=tablet-portrait-800x1280"},{"group":"fridge-landscape","projects":"--project=fridge-landscape-1280x800"},{"group":"large-tablet","projects":"--project=tablet-large-1920x1200"},{"group":"desktop","projects":"--project=desktop-1366x768"}]' || '[{"group":"desktop","projects":"--project=desktop-1366x768"}]') }}
+    timeout-minutes: 20
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       RELEASE_SHA: ${{ github.sha }}
@@ -72,8 +65,16 @@ jobs:
       - name: Generate Prisma client
         run: npx prisma generate
 
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+      # next.config.js turns off Webpack's persistent cache for production
+      # builds; this keeps whatever else Next stores in .next/cache.
+      - name: Restore Next.js build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache
+          key: e2e-next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'public/**', 'prisma/schema.prisma', 'next.config.js', 'tsconfig*.json', 'tailwind.config.js', 'postcss.config.js') }}
+          restore-keys: |
+            e2e-next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+            e2e-next-${{ runner.os }}-
 
       - name: Build application
         run: npm run build
@@ -81,39 +82,147 @@ jobs:
           SKIP_ENV_VALIDATION: "true"
           NODE_ENV: production
 
+      # What `next start` under E2E_SKIP_BUILD=1 reads: the .next build (minus
+      # its cache and the unused standalone copy) and the generated D1 read
+      # client, whose Wasm the server bundle imports by absolute path. Every
+      # job checks out to the same workspace path, so that path still holds.
+      - name: Package build for the viewport shards
+        run: |
+          test -s .next/BUILD_ID
+          test -d src/generated/cloudflare-read
+          tar --zstd -cf e2e-build.tar.zst \
+            --exclude=.next/cache \
+            --exclude=.next/standalone \
+            .next src/generated/cloudflare-read prisma/cloudflare-read.prisma
+          ls -lh e2e-build.tar.zst
+
+      - name: Upload build for the viewport shards
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: e2e-build-${{ github.sha }}
+          path: e2e-build.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 1
+
+  e2e:
+    needs: build
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.cloudflare_only != true }}
+    name: E2E viewport shard (${{ matrix.viewport.group }} ${{ matrix.shard.index }}/${{ matrix.shard.total }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Each job owns fresh local D1/R2 state (e2e/support/serve.mjs migrates and
+    # seeds it on every server start; no database service) and auth files.
+    # Keep one worker within a shard: specs deliberately mutate canonical fixtures.
+    # Playwright's --shard splits a viewport's spec files across machines; the
+    # setup project (auth) runs in every shard, every other test in exactly one.
+    strategy:
+      fail-fast: false
+      # Pull requests and main pushes run the desktop viewport only. A manual run
+      # with full_suite (or update_snapshots, which needs every baseline) runs all six.
+      # update_snapshots skips the journeys, so it needs only one shard per viewport.
+      matrix:
+        viewport: ${{ fromJSON((inputs.full_suite == true || inputs.update_snapshots == true) && '[{"group":"phone-390","projects":"--project=phone-390x844"},{"group":"phone-430","projects":"--project=phone-430x932"},{"group":"portrait-tablet","projects":"--project=tablet-portrait-800x1280"},{"group":"fridge-landscape","projects":"--project=fridge-landscape-1280x800"},{"group":"large-tablet","projects":"--project=tablet-large-1920x1200"},{"group":"desktop","projects":"--project=desktop-1366x768"}]' || '[{"group":"desktop","projects":"--project=desktop-1366x768"}]') }}
+        shard: ${{ fromJSON(inputs.update_snapshots == true && '[{"index":1,"total":1}]' || '[{"index":1,"total":4},{"index":2,"total":4},{"index":3,"total":4},{"index":4,"total":4}]') }}
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      RELEASE_SHA: ${{ github.sha }}
+      SHARD: ${{ matrix.shard.index }}/${{ matrix.shard.total }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Resolve Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+
+      - name: Install Playwright Chromium
+        if: ${{ steps.playwright-cache.outputs.cache-hit != 'true' }}
+        run: npx playwright install --with-deps chromium
+
+      # The browser came from the cache; the runner still needs its OS packages.
+      - name: Install Playwright Chromium system dependencies
+        if: ${{ steps.playwright-cache.outputs.cache-hit == 'true' }}
+        run: npx playwright install-deps chromium
+
+      - name: Download application build
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: e2e-build-${{ github.sha }}
+
+      - name: Unpack application build
+        run: |
+          tar --zstd -xf e2e-build.tar.zst
+          rm e2e-build.tar.zst
+          test -s .next/BUILD_ID
+
+      # A spec file runs in exactly one shard, so the capture uploads below
+      # require their files only in the shard that ran the producing spec.
+      - name: Find capture-producing specs in this shard
+        id: producers
+        run: |
+          list="$(npx playwright test ${{ matrix.viewport.projects }} --grep-invert @visual --shard="$SHARD" --list --reporter=list)"
+          has() { if grep -Eq "› (e2e/)?$1\.spec\.ts:" <<<"$list"; then echo true; else echo false; fi; }
+          echo "initial_js_budget=$(has initial-js-budget)" >> "$GITHUB_OUTPUT"
+          echo "product_quality=$(has product-quality)" >> "$GITHUB_OUTPUT"
+
       # The E2E server (e2e/support/serve.mjs) resets local D1, applies
       # database/cloudflare migrations and seeds the fixtures on every start.
       # Explicit manual snapshot generation produces review artifacts only.
       # Ordinary PR/main runs retain the full acceptance journeys.
       - name: Journeys and accessibility smoke
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.update_snapshots != true }}
-        run: npx playwright test ${{ matrix.projects }} --grep-invert @visual
+        run: npx playwright test ${{ matrix.viewport.projects }} --grep-invert @visual --shard="$SHARD"
         env:
           E2E_SKIP_BUILD: "1"
           E2E_REPORT_DIR: playwright-report/journeys
           E2E_OUTPUT_DIR: test-results/journeys
 
+      # Visual cases are few and fast: shard 1 runs all of them, unsharded, so
+      # every baseline is checked exactly once per viewport.
       - name: Visual snapshots
-        if: ${{ !cancelled() && inputs.update_snapshots != true }}
-        run: npx playwright test ${{ matrix.projects }} --grep @visual
+        if: ${{ !cancelled() && inputs.update_snapshots != true && matrix.shard.index == 1 }}
+        run: npx playwright test ${{ matrix.viewport.projects }} --grep @visual
         env:
           E2E_SKIP_BUILD: "1"
           E2E_REPORT_DIR: playwright-report/visual
           E2E_OUTPUT_DIR: test-results/visual
 
       - name: Regenerate visual baselines
-        if: ${{ !cancelled() && inputs.update_snapshots == true }}
-        run: npx playwright test ${{ matrix.projects }} --grep @visual --update-snapshots=all
+        if: ${{ !cancelled() && inputs.update_snapshots == true && matrix.shard.index == 1 }}
+        run: npx playwright test ${{ matrix.viewport.projects }} --grep @visual --update-snapshots=all
         env:
           E2E_SKIP_BUILD: "1"
           E2E_REPORT_DIR: playwright-report/visual
           E2E_OUTPUT_DIR: test-results/visual
 
       - name: Upload regenerated baselines
-        if: ${{ !cancelled() && inputs.update_snapshots == true }}
+        if: ${{ !cancelled() && inputs.update_snapshots == true && matrix.shard.index == 1 }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: e2e-baselines-${{ matrix.group }}-${{ github.sha }}
+          name: e2e-baselines-${{ matrix.viewport.group }}-${{ github.sha }}
           path: e2e/__screenshots__/
           if-no-files-found: error
           retention-days: 7
@@ -124,7 +233,7 @@ jobs:
         if: ${{ failure() || cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: playwright-report-${{ matrix.group }}-${{ github.sha }}
+          name: playwright-report-${{ matrix.viewport.group }}-shard-${{ matrix.shard.index }}of${{ matrix.shard.total }}-${{ github.sha }}
           path: |
             playwright-report/
             test-results/
@@ -138,7 +247,7 @@ jobs:
         if: ${{ !cancelled() && inputs.update_snapshots != true }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: queue-storage-recovery-${{ matrix.group }}-${{ github.sha }}
+          name: queue-storage-recovery-${{ matrix.viewport.group }}-shard-${{ matrix.shard.index }}of${{ matrix.shard.total }}-${{ github.sha }}
           path: |
             playwright-report/journeys/results.json
             test-results/**/*storage-paused.png
@@ -149,22 +258,24 @@ jobs:
           retention-days: 7
 
       - name: Upload initial JavaScript budget measurements
-        # Only these shards run the retained phone/desktop byte measurements.
-        if: ${{ !cancelled() && inputs.update_snapshots != true && (matrix.group == 'phone-390' || matrix.group == 'desktop') }}
+        # Only these viewports run the retained phone/desktop byte measurements,
+        # in whichever shard holds e2e/initial-js-budget.spec.ts.
+        if: ${{ !cancelled() && inputs.update_snapshots != true && (matrix.viewport.group == 'phone-390' || matrix.viewport.group == 'desktop') && steps.producers.outputs.initial_js_budget == 'true' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: initial-js-budget-${{ matrix.group }}-${{ github.sha }}
+          name: initial-js-budget-${{ matrix.viewport.group }}-${{ github.sha }}
           path: test-results/**/initial-js-budget.json
           if-no-files-found: error
           retention-days: 7
 
       # The compact metadata cases emit PNGs only at 1280x800 and 1366x768.
-      # Keep missing captures an error for those two producer shards.
+      # Keep missing captures an error for the shard of those two viewports
+      # that runs e2e/product-quality.spec.ts.
       - name: Upload compact fridge metadata captures
-        if: ${{ !cancelled() && inputs.update_snapshots != true && (matrix.group == 'fridge-landscape' || matrix.group == 'desktop') }}
+        if: ${{ !cancelled() && inputs.update_snapshots != true && (matrix.viewport.group == 'fridge-landscape' || matrix.viewport.group == 'desktop') && steps.producers.outputs.product_quality == 'true' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: product-quality-fridge-captures-${{ matrix.group }}-${{ github.sha }}
+          name: product-quality-fridge-captures-${{ matrix.viewport.group }}-${{ github.sha }}
           path: test-results/**/product-quality-fridge-*.png
           if-no-files-found: error
           retention-days: 7
@@ -516,6 +627,7 @@ jobs:
     name: E2E (Playwright)
     needs:
       [
+        build,
         e2e,
         recovery_expanded,
         inventory_localization,
@@ -527,16 +639,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require the viewport shards, and any opt-in QA that ran
+      - name: Require the build, every viewport shard, and any opt-in QA that ran
         env:
+          BUILD_RESULT: ${{ needs.build.result }}
           SHARD_RESULT: ${{ needs.e2e.result }}
           RECOVERY_RESULT: ${{ needs.recovery_expanded.result }}
           INVENTORY_RESULT: ${{ needs.inventory_localization.result }}
           SETTINGS_RESULT: ${{ needs.settings_localization.result }}
           PROFILE_ROUTINE_RESULT: ${{ needs.profile_routine.result }}
           REVIEW_DOCUMENTS_RESULT: ${{ needs.review_documents.result }}
+        # needs.e2e.result is success only if every shard of the matrix succeeded.
         # The opt-in QA jobs run only in a manual full_suite run; skipped is fine.
         run: |
+          test "$BUILD_RESULT" = success
           test "$SHARD_RESULT" = success
           for r in "$RECOVERY_RESULT" "$INVENTORY_RESULT" "$SETTINGS_RESULT" "$PROFILE_ROUTINE_RESULT" "$REVIEW_DOCUMENTS_RESULT"; do
             test "$r" = success || test "$r" = skipped
