@@ -20,8 +20,7 @@ import crypto from "node:crypto";
 // The Worker hashes passwords through a password-compute service binding,
 // which Jest does not have; the hash value is irrelevant to this suite.
 jest.mock("@/lib/auth", () => ({ ...jest.requireActual("@/lib/auth"), hashPassword: async () => "$2b$12$fixture" }));
-import { routeRequest, setCloudflareTestEnv, useD1, type HarnessStatement } from "@/__tests__/helpers/d1-harness";
-import type { D1Store } from "@/lib/cloudflare/database";
+import { beforeNextBatch, routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
 import { deleteD1Household } from "@/lib/cloudflare/account-deletion";
 import { POST as JOIN } from "../join/route";
 import { POST as REGISTER } from "@/app/api/auth/register/route";
@@ -34,8 +33,8 @@ const NEW_EMAIL = "jvd-newcomer@example.test";
 
 describe("joins vs household deletion on D1", () => {
   const d1 = useD1();
-  /** Runs once, right before the next write batch reaches the database. */
-  let beforeNextBatch: (() => void) | null = null;
+  /** Runs a hook once, right before the next batch reaches the database. */
+  let setBeforeNextBatch: (hook: (() => void) | null) => void = () => undefined;
 
   const request = (body: unknown, as?: string) =>
     routeRequest("/api/family/join", {
@@ -76,28 +75,13 @@ describe("joins vs household deletion on D1", () => {
   });
 
   beforeEach(() => {
-    // Interpose on env.DB so a test can run the deletion between the route's
-    // reads and its write batch.
-    beforeNextBatch = null;
-    const real = d1.db;
-    const intercept = (session: D1Store): D1Store =>
-      ({
-        ...session,
-        prepare: (q: string) => session.prepare(q),
-        batch: async (statements: HarnessStatement[]) => {
-          const hook = beforeNextBatch;
-          beforeNextBatch = null;
-          hook?.();
-          return (session as unknown as { batch: (s: HarnessStatement[]) => Promise<unknown> }).batch(statements);
-        },
-      }) as unknown as D1Store;
-    const wrapped = { ...intercept(real), withSession: () => intercept(real.withSession("first-primary") as unknown as D1Store) } as unknown as D1Store;
-    setCloudflareTestEnv({ DB: wrapped });
+    // A test can run the deletion between the route's reads and its write batch.
+    setBeforeNextBatch = beforeNextBatch(d1);
     seed();
   });
 
   it("a join by invite code that loses to the deletion gets 404; the joiner is not orphaned", async () => {
-    beforeNextBatch = deleteHouseholdNow;
+    setBeforeNextBatch(deleteHouseholdNow);
     const res = await JOIN(request({ inviteCode: CODE }, JOINER));
     expect(res.status).toBe(404);
     expect(d1.get('SELECT family_id, role FROM "User" WHERE id = ?', JOINER)).toEqual({ family_id: null, role: "teen" });
@@ -106,7 +90,7 @@ describe("joins vs household deletion on D1", () => {
 
   it("a join by email invite that loses to the deletion gets 404", async () => {
     const token = invite(`${JOINER}@example.test`);
-    beforeNextBatch = deleteHouseholdNow;
+    setBeforeNextBatch(deleteHouseholdNow);
     const res = await JOIN(request({ token }, JOINER));
     expect(res.status).toBe(404);
     expect(d1.get('SELECT family_id FROM "User" WHERE id = ?', JOINER)).toEqual({ family_id: null });
@@ -114,7 +98,7 @@ describe("joins vs household deletion on D1", () => {
 
   it("registration with an invite that loses to the deletion gets 400 and creates no account", async () => {
     const token = invite(NEW_EMAIL);
-    beforeNextBatch = deleteHouseholdNow;
+    setBeforeNextBatch(deleteHouseholdNow);
     const res = await REGISTER(
       routeRequest("/api/auth/register", {
         body: { email: NEW_EMAIL, password: "Correct-Horse-42!", name: "Newcomer", inviteToken: token },
