@@ -1,11 +1,14 @@
-// Shared-device test helpers (#240). Builds on the two-household harness:
-// family-A is household H1 (parent P1 = parent-a, teen T1, child C1, tablets
-// D1 and D1b), family-B is H2 (parent P2 = parent-b, tablet D2). Every family-B
-// text carries FOREIGN, so a body that contains it leaked the other household.
+// Shared-device test helpers (#240) on the D1 harness (`useD1()` in the test
+// file): family-A is household H1 (parent P1 = parent-a, teen T1, child C1,
+// tablets D1 and D1b), family-B is H2 (parent P2 = parent-b, tablet D2). Every
+// family-B text carries FOREIGN, so a body that contains it leaked the other
+// household. The seeders write to the open harness database (`activeD1()`).
 //
 // Not a test file (jest only collects `*.test.ts`).
 import bcrypt from 'bcryptjs'
-import { db, FAMILY_A, FAMILY_B, USER_IDS, actAs, type UserKey } from './two-household'
+import { NextRequest } from 'next/server'
+import { FAMILY_A, FAMILY_B, FOREIGN, USER_IDS, actAs, type UserKey } from './two-household'
+import { activeD1, sessionToken } from './d1-harness'
 import { hashToken } from '@/lib/tokens'
 import { deviceClock } from '@/lib/device-http'
 import { ACCESS_TTL_MS, REFRESH_TTL_MS } from '@/lib/device-session'
@@ -84,36 +87,62 @@ export interface SeededDevice {
 
 let tokenSeq = 0
 
-/** Insert a paired, active device with one live session generation. */
+/**
+ * The two households every device fixture sits in, on the open D1 harness
+ * database (`useD1()`): the two-household names and ids, with every family-B
+ * text carrying FOREIGN. Members are verified and use the schema defaults.
+ */
+export function seedDeviceHouseholds() {
+  const d1 = activeD1()
+  const T0 = new Date('2026-09-01T00:00:00Z')
+  d1.insert('Family', [
+    { id: FAMILY_A, name: 'Household A', invite_code: 'invitea1', feed_token: 'feed-token-a', created_at: T0 },
+    { id: FAMILY_B, name: `Household ${FOREIGN}`, invite_code: 'inviteb1', feed_token: 'feed-token-b', created_at: T0 },
+  ])
+  const members: Array<[UserKey, string, 'parent' | 'teen' | 'child', string | null]> = [
+    ['parentA', 'Parent A', 'parent', FAMILY_A],
+    ['teenA', 'Teen A', 'teen', FAMILY_A],
+    ['childA', 'Child A', 'child', FAMILY_A],
+    ['parentB', `Parent ${FOREIGN}`, 'parent', FAMILY_B],
+    ['childB', `Child ${FOREIGN}`, 'child', FAMILY_B],
+    ['loner', 'Loner', 'parent', null],
+  ]
+  for (const [key, name, role, familyId] of members) {
+    d1.seed.user({ id: USER_IDS[key], name, role, family_id: familyId, email_verified: true, created_at: T0 })
+  }
+}
+
+/**
+ * Insert a paired, active device with one live session generation into the
+ * open D1 harness database. The household must already exist
+ * (seedDeviceHouseholds() or d1.seed.household); the pairing parent is
+ * recorded only when that user row exists.
+ */
 export function seedDevice(deviceId: string, familyId: string, label = 'Kitchen tablet'): SeededDevice {
+  const d1 = activeD1()
+  if (!d1.get('SELECT id FROM "Family" WHERE id = ?', familyId)) {
+    throw new Error(`seedDevice: household ${familyId} is not seeded (call seedDeviceHouseholds() or d1.seed.household first)`)
+  }
   const t = now()
   tokenSeq += 1
   const access = `fpd1_a_test-${deviceId}-${tokenSeq}`
   const refresh = `fpd1_r_test-${deviceId}-${tokenSeq}`
-  db.rows('householdDevice').push({
+  const parentId = familyId === FAMILY_A ? USER_IDS.parentA : USER_IDS.parentB
+  const parent = d1.get('SELECT id FROM "User" WHERE id = ? AND family_id = ?', parentId, familyId) ? parentId : null
+  d1.insert('HouseholdDevice', {
     id: deviceId,
     family_id: familyId,
     label,
     platform: 'android',
-    created_by: familyId === FAMILY_A ? USER_IDS.parentA : USER_IDS.parentB,
-    confirmed_by: familyId === FAMILY_A ? USER_IDS.parentA : USER_IDS.parentB,
+    created_by: parent,
+    confirmed_by: parent,
     paired_at: t,
-    last_seen_at: null,
     last_seen_app_version: '1.0',
-    revoked_at: null,
-    revoked_by: null,
-    revoke_reason: null,
-    elevation_token_hash: null,
-    elevated_user_id: null,
-    elevated_token_version: null,
-    elevation_method: null,
-    elevation_started_at: null,
-    elevation_last_used_at: null,
-    elevation_expires_at: null,
     created_at: t,
+    updated_at: t,
   })
   const sessionId = `session-${deviceId}-${tokenSeq}`
-  db.rows('deviceSession').push({
+  d1.insert('DeviceSession', {
     id: sessionId,
     device_id: deviceId,
     family_id: familyId,
@@ -121,32 +150,35 @@ export function seedDevice(deviceId: string, familyId: string, label = 'Kitchen 
     access_expires_at: new Date(t.getTime() + ACCESS_TTL_MS),
     refresh_token_hash: hashToken(refresh),
     refresh_expires_at: new Date(t.getTime() + REFRESH_TTL_MS),
-    first_used_at: null,
-    rotated_at: null,
-    replaced_by_id: null,
-    revoked_at: null,
     created_at: t,
   })
   return { deviceId, sessionId, access, refresh, cookies: { fp_device: access, fp_device_refresh: refresh } }
 }
 
-/** Standard fixture: D1 and D1b in H1, D2 in H2. */
+/**
+ * Standard fixture: D1 and D1b in H1, D2 in H2. Seeds the two households
+ * first when the database does not have them yet.
+ */
 export function seedDevices() {
+  if (!activeD1().get('SELECT id FROM "Family" WHERE id = ?', FAMILY_A)) seedDeviceHouseholds()
   return {
     d1: seedDevice(D1, FAMILY_A, 'Kitchen tablet'),
     d1b: seedDevice(D1B, FAMILY_A, 'Hall tablet'),
-    d2: seedDevice(D2, FAMILY_B, `${'FOREIGN'} tablet`),
+    d2: seedDevice(D2, FAMILY_B, `${FOREIGN} tablet`),
   }
 }
 
 // Low bcrypt cost keeps the suite fast; production uses cost 12.
 export function setPassword(who: UserKey, password: string) {
-  db.find('user', USER_IDS[who])!.password = bcrypt.hashSync(password, 4)
+  const changed = activeD1().run('UPDATE "User" SET password = ? WHERE id = ?', bcrypt.hashSync(password, 4), USER_IDS[who])
+  if (changed !== 1) throw new Error(`setPassword: user ${USER_IDS[who]} is not seeded`)
 }
 
 export function setPin(who: UserKey, pin: string, familyId?: string) {
-  const user = db.find('user', USER_IDS[who])!
-  db.rows('parentElevationPin').push({
+  const d1 = activeD1()
+  const user = d1.get<{ id: string; family_id: string | null }>('SELECT id, family_id FROM "User" WHERE id = ?', USER_IDS[who])
+  if (!user) throw new Error(`setPin: user ${USER_IDS[who]} is not seeded`)
+  d1.insert('ParentElevationPin', {
     user_id: user.id,
     family_id: familyId ?? user.family_id,
     pin_hash: bcrypt.hashSync(pin, 4),
@@ -189,9 +221,45 @@ export function deviceReq(opts: DeviceRequestOptions = {}): any {
   }
 }
 
+/**
+ * A real NextRequest for routes on the D1 harness: device cookies as given,
+ * and for `as` a real signed person session (token_version read from D1).
+ */
+export function deviceRequest(opts: DeviceRequestOptions = {}): NextRequest {
+  const cookies: Record<string, string | undefined> = { ...(opts.cookies ?? {}) }
+  if (opts.as) {
+    const userId = USER_IDS[opts.as]
+    const row = activeD1().get<{ token_version: number }>('SELECT token_version FROM "User" WHERE id = ?', userId)
+    cookies.session_token = sessionToken(userId, row?.token_version ?? 0)
+  }
+  const url = new URL(`http://localhost${opts.path ?? '/api/device/test'}`)
+  for (const [k, v] of Object.entries(opts.query ?? {})) url.searchParams.set(k, v)
+  const headers = new Headers({ 'x-forwarded-for': opts.ip ?? '198.51.100.7', ...(opts.headers ?? {}) })
+  const cookie = Object.entries(cookies)
+    .filter(([, v]) => v)
+    .map(([k, v]) => `${k}=${v}`)
+    .join('; ')
+  if (cookie) headers.set('cookie', cookie)
+  let body: string | undefined
+  if (opts.body !== undefined) {
+    body = JSON.stringify(opts.body)
+    if (!headers.has('content-type')) headers.set('content-type', 'application/json')
+  }
+  return new NextRequest(url, { method: opts.method ?? 'GET', headers, body })
+}
+
+type CookieWrite = { name: string; value: string; options: Record<string, unknown> }
+
+/** Every cookie a response set: the two-household mock's log, or a real NextResponse's jar. */
+function cookieWrites(res: any): CookieWrite[] {
+  if (Array.isArray(res?.setCookies)) return res.setCookies
+  const all = typeof res?.cookies?.getAll === 'function' ? res.cookies.getAll() : []
+  return all.map(({ name, value, ...options }: { name: string; value: string }) => ({ name, value, options }))
+}
+
 /** The value a response set for a cookie, or undefined if it was not set. */
 export function setCookie(res: any, name: string): { value: string; options: Record<string, unknown> } | undefined {
-  const all = (res?.setCookies ?? []).filter((c: any) => c.name === name)
+  const all = cookieWrites(res).filter((c) => c.name === name)
   return all[all.length - 1]
 }
 
@@ -205,7 +273,7 @@ export function clearsDeviceCookies(res: any): boolean {
 /** New cookies from a response, for the next request. */
 export function nextCookies(res: any, prev: Record<string, string | undefined> = {}): Record<string, string | undefined> {
   const out = { ...prev }
-  for (const c of res?.setCookies ?? []) out[c.name] = c.value || undefined
+  for (const c of cookieWrites(res)) out[c.name] = c.value || undefined
   return out
 }
 
@@ -214,4 +282,4 @@ export async function errorCode(res: any): Promise<string | undefined> {
   return body?.error?.code
 }
 
-export { db, FAMILY_A, FAMILY_B, USER_IDS }
+export { FAMILY_A, FAMILY_B, USER_IDS }

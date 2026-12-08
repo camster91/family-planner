@@ -72,6 +72,50 @@ describe('shared-tablet writes on D1', () => {
     }
   })
 
+  // Every table a device write can touch, for "nothing was written" checks.
+  const writeState = () => ({
+    items: d1.all('SELECT id, checked, checked_by FROM "ListItem" ORDER BY id'),
+    chores: d1.all('SELECT id, status, completed_at FROM "Chore" ORDER BY id'),
+    receipts: d1.count('IdempotencyRecord'),
+    audits: d1.count('DeviceAuditEvent'),
+    activity: d1.count('Activity'),
+    lastSeen: d1.all('SELECT id, last_seen_at FROM "HouseholdDevice" ORDER BY id'),
+  })
+  const clearsDeviceCookies = (res: Response & { cookies?: { get(name: string): { value: string; maxAge?: number } | undefined } }) =>
+    ['fp_device', 'fp_device_refresh'].every((name) => {
+      const cookie = res.cookies?.get(name)
+      return cookie !== undefined && cookie.value === '' && cookie.maxAge === 0
+    })
+
+  it('kill switch off: every write route is 404, expires the device cookies and writes nothing', async () => {
+    const before = writeState()
+    process.env.SHARED_DEVICE_ENABLED = 'false'
+    try {
+      for (const res of [
+        await tickItem(request(access1, { checked: true, actingMemberId: CHILD }, key(), 'PATCH'), params({ id: ITEM })),
+        await addItem(request(access1, { content: 'Eggs', actingMemberId: CHILD }), params({ id: LIST })),
+        await completeChore(request(access1, { actingMemberId: CHILD }), params({ id: CHORE })),
+        await undoChore(request(access1, { actingMemberId: CHILD }), params({ id: CHORE })),
+      ]) {
+        expect(res.status).toBe(404)
+        expect(clearsDeviceCookies(res)).toBe(true)
+      }
+    } finally {
+      process.env.SHARED_DEVICE_ENABLED = 'true'
+    }
+    expect(writeState()).toEqual(before)
+  })
+
+  it('a person session is not a device (401) even with the household opt-in on', async () => {
+    const before = writeState()
+    const res = await tickItem(
+      routeRequest('/api/device/test', { as: PARENT, method: 'PATCH', body: { checked: true, actingMemberId: PARENT }, headers: { 'Idempotency-Key': key() } }),
+      params({ id: ITEM }),
+    )
+    expect(res.status).toBe(401)
+    expect(writeState()).toEqual(before)
+  })
+
   it('the column defaults off and gates every write', async () => {
     d1.insert('Family', { id: 'dwd1-default', name: 'Default', invite_code: 'dwd1-default' })
     expect(d1.get('SELECT device_writes_enabled FROM "Family" WHERE id = ?', 'dwd1-default')).toEqual({ device_writes_enabled: 0 })
