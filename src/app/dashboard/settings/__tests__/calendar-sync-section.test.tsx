@@ -63,7 +63,10 @@ describe('CalendarSyncSection', () => {
     const calls = mockApi(404)
     const { container } = render(<CalendarSyncSection />)
     await waitFor(() => expect(calls).toHaveLength(1))
-    expect(container.innerHTML).toBe('')
+    // The call is recorded before its 404 is applied; wait for the result,
+    // not the request (under CI load the "Loading" state was still shown).
+    await waitFor(() => expect(container.innerHTML).toBe(''))
+    expect(calls).toHaveLength(1)
   })
 
   it("keeps a transient load failure visible with a retry action", async () => {
