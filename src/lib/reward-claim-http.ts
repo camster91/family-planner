@@ -1,19 +1,14 @@
 import { readBoundedJson, RequestBodyTooLargeError } from "@/lib/bounded-body";
 import { rewardActionCommandSchema, rewardActionCommandsEnabled, rewardActionOwnerMatches, rewardActionTimeRefusal, type RewardActionCommand } from "@/lib/reward-action-command";
-import { protectRewardResponse } from "@/lib/reward-response"
-import { rewardNotificationDestination } from "@/lib/notification-destination"
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
-import { authenticateWithFamily, requireFamilyMatch } from '@/lib/api-auth'
+import { authenticateWithFamily } from '@/lib/api-auth'
 import { claimRewardSchema } from '@/lib/validations'
-import { notificationServiceServer } from '@/lib/notifications-server'
 import { featureGate } from '@/lib/feature-gate-server'
 import { recordBetaMetric } from '@/lib/beta-metrics'
 import { logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
-import { idempotencyError, readIdempotencyKey, withIdempotency } from '@/lib/idempotency'
-import { authorizeRewardReplay, claimReward, InsufficientRewardXpError, type RewardActor } from '@/lib/reward-mutations'
-import { storageBackend } from '@/lib/storage-backend'
+import { idempotencyError, readIdempotencyKey } from '@/lib/idempotency'
+import { InsufficientRewardXpError } from '@/lib/reward-mutations'
 import { D1PersonReceiptError } from '@/lib/cloudflare/person-effect'
 import { claimD1Reward } from '@/lib/cloudflare/rewards'
 
@@ -71,85 +66,15 @@ export async function handleRewardClaimRequest(request: NextRequest, mode: "lega
     if (keyError) return keyError
     if (mode === "owned" && !key) return idempotencyError("IDEMPOTENCY_KEY_REQUIRED")
 
-    if (storageBackend() === 'd1') {
-      const result = await claimD1Reward(
-        { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload.tv ?? 0 },
-        { rewardId }, key, originalCommand?.kind === 'claim' ? originalCommand : undefined,
-      )
-      // Beta usage counts (#287): only the fresh claim counts, as on Postgres.
-      if (result.status === 200 && !result.replayed) await recordBetaMetric(prisma!, auth.user.family_id, 'reward_claimed')
-      return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store', ...(result.replayed ? { 'Idempotency-Replayed': 'true' } : {}) } })
-    }
-
-    const reward = await prisma!.reward.findUnique({
-      where: { id: rewardId },
-      select: { id: true, family_id: true, cost: true, name: true, status: true },
-    })
-
-    if (!reward || (mode === "owned" && reward.family_id !== auth.user.family_id)) {
-      return NextResponse.json({ error: 'Reward not found' }, { status: 404 })
-    }
-
-    const familyError = requireFamilyMatch(reward.family_id, auth.user.family_id)
-    if (familyError) return familyError
-
+    const result = await claimD1Reward(
+      { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload.tv ?? 0 },
+      { rewardId }, key, originalCommand?.kind === 'claim' ? originalCommand : undefined,
+    )
+    // Beta usage counts (#287): only the fresh claim counts, as on Postgres.
+    if (result.status === 200 && !result.replayed) await recordBetaMetric(auth.user.family_id, 'reward_claimed')
+    return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store', ...(result.replayed ? { 'Idempotency-Replayed': 'true' } : {}) } })
     // Let keyed retries reach the stored receipt after the first claim changes
     // the status; a fresh keyed attempt is still refused inside the helper.
-    if (reward.status !== 'available' && !key) {
-      return NextResponse.json({ error: 'Reward is not available' }, { status: 400 })
-    }
-
-    const user = await prisma!.user.findUnique({
-      where: { id: auth.user.id },
-      select: { name: true },
-    })
-
-    const actor: RewardActor = { familyId: auth.user.family_id, userId: auth.user.id, role: auth.user.role, tokenVersion: auth.payload.tv ?? 0, ...(originalCommand ? { originalCommand } : {}) }
-    let applied = false
-    let notificationHandled = false
-    let chargedCost = reward.cost
-    const response = await withIdempotency(
-      prisma!,
-      key,
-      { scope: `user:${actor.userId}`, familyId: actor.familyId, userId: actor.userId, action: 'reward.claim' },
-      originalCommand ?? parsed.data,
-      async ({ recordId }) => {
-        const mutation = await claimReward(prisma!, parsed.data, actor, recordId)
-        applied = mutation.applied
-        notificationHandled = mutation.notificationHandled === true
-        chargedCost = mutation.cost ?? chargedCost
-        return mutation.result
-      },
-      { beforeReplay: () => authorizeRewardReplay(prisma!, actor, false) },
-    )
-
-    if (applied) {
-      // Beta usage counts (#287): after the commit; never fails the request.
-      await recordBetaMetric(prisma!, auth.user.family_id, 'reward_claimed')
-
-      // Notify parents only for the fresh mutation. A lost-response replay
-      // cannot duplicate the metric or notification fanout.
-      if (!notificationHandled) try {
-        const parents = await prisma!.user.findMany({
-          where: { family_id: auth.user.family_id, role: 'parent' },
-          select: { id: true },
-        })
-        for (const parent of parents) {
-          await notificationServiceServer.sendNotification({
-            familyId: auth.user.family_id,
-            userId: parent.id,
-            title: `${user?.name ?? 'Someone'} claimed a reward!`,
-            message: `${user?.name ?? 'Someone'} claimed "${reward.name}" for ${chargedCost} points.`,
-            type: 'reward',
-            actionUrl: rewardNotificationDestination(rewardId),
-          })
-        }
-      } catch (err) {
-        logRouteError('POST /api/rewards/claim (notification)', err, getRequestId(request))
-      }
-    }
-
-    return protectRewardResponse(prisma!, actor, false, response)
   } catch (error) {
     if (error instanceof D1PersonReceiptError) return idempotencyError(error.code)
     if (error instanceof InsufficientRewardXpError) {

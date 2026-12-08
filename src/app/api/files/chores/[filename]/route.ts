@@ -1,19 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { readFile } from 'fs/promises'
-import { existsSync } from 'fs'
-import path from 'path'
-import crypto from 'crypto'
 import { authenticateWithFamily } from '@/lib/api-auth'
 import { refusePairedDevice } from '@/lib/device-refusal'
-import { CHORE_PHOTO_FILENAME_RE, canFamilyReadChorePhoto } from '@/lib/chore-photos'
+import { CHORE_PHOTO_FILENAME_RE } from '@/lib/chore-photos'
 import { resolveUploadDir } from '@/lib/upload-dir'
-import { storageBackend } from '@/lib/storage-backend'
-
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 const UPLOAD_DIR = resolveUploadDir()
-const CHORES_SUBDIR = 'chores'
 const FILENAME_RE = CHORE_PHOTO_FILENAME_RE
 
 // GET /api/files/chores/[filename] — serve a chore verification photo
@@ -52,63 +45,34 @@ export async function GET(
   const [auth, authError] = await authenticateWithFamily(request)
   if (authError) return authError
 
-  if (storageBackend() === 'd1') {
-    const [{ getPrivateObjectStore, privateObjectGenerationKey, privateObjectKey }, { canD1FamilyReadChorePhoto, d1GetChoreUpload }] = await Promise.all([
-      import('@/lib/cloudflare/storage'),
-      import('@/lib/cloudflare/uploads'),
-    ])
-    if (!(await canD1FamilyReadChorePhoto(auth.user.family_id, filename))) {
-      return NextResponse.json({ error: 'Not found' }, { status: 404 })
-    }
-    const bucket = await getPrivateObjectStore()
-    const upload = await d1GetChoreUpload(auth.user.family_id, filename)
-    const object = upload
-      ? await bucket.get(privateObjectGenerationKey(auth.user.family_id, 'chores', filename, upload.id)) ?? await bucket.get(privateObjectKey(auth.user.family_id, 'chores', filename))
-      : await bucket.get(privateObjectKey(auth.user.family_id, 'chores', filename))
-    if (!object) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-    return new NextResponse(object.body as unknown as BodyInit, {
-      status: 200,
-      headers: {
-        'Content-Type': object.httpMetadata?.contentType ?? contentTypeFor(filename),
-        'Cache-Control': 'private, max-age=300',
-        ...(object.etag ? { ETag: `"${object.etag}"` } : {}),
-      },
-    })
+  const [{ getPrivateObjectStore, privateObjectGenerationKey, privateObjectKey }, { canD1FamilyReadChorePhoto, d1GetChoreUpload }] = await Promise.all([
+    import('@/lib/cloudflare/storage'),
+    import('@/lib/cloudflare/uploads'),
+  ])
+  if (!(await canD1FamilyReadChorePhoto(auth.user.family_id, filename))) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
-
-  const filepath = path.join(UPLOAD_DIR, CHORES_SUBDIR, filename)
-
+  const bucket = await getPrivateObjectStore()
+  const upload = await d1GetChoreUpload(auth.user.family_id, filename)
+  const object = upload
+    ? await bucket.get(privateObjectGenerationKey(auth.user.family_id, 'chores', filename, upload.id)) ?? await bucket.get(privateObjectKey(auth.user.family_id, 'chores', filename))
+    : await bucket.get(privateObjectKey(auth.user.family_id, 'chores', filename))
+  if (!object) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  return new NextResponse(object.body as unknown as BodyInit, {
+    status: 200,
+    headers: {
+      'Content-Type': object.httpMetadata?.contentType ?? contentTypeFor(filename),
+      'Cache-Control': 'private, max-age=300',
+      ...(object.etag ? { ETag: `"${object.etag}"` } : {}),
+    },
+  })
   // Defense in depth — ensure the resolved path is still inside UPLOAD_DIR/chores
-  const resolved = path.resolve(filepath)
-  const baseDir = path.resolve(UPLOAD_DIR, CHORES_SUBDIR) + path.sep
-  if (!resolved.startsWith(baseDir)) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
-
   // Cross-family and unowned files get the same 404 as a missing file, so the
   // response does not confirm that a file exists in another household.
-  if (!(await canFamilyReadChorePhoto(auth.user.family_id, filename))) {
-    return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  }
-
-  if (!existsSync(filepath)) {
-    return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  }
-
-  const buf = await readFile(filepath)
-
   // Private, not public. These are children's photographs: shared and
   // intermediary caches must not retain them, and `immutable` told clients never
   // to revalidate — both removed. The content hash still makes a short-lived
   // browser cache safe.
-  return new NextResponse(buf, {
-    status: 200,
-    headers: {
-      'Content-Type': contentTypeFor(filename),
-      'Cache-Control': 'private, max-age=300',
-      'ETag': `"${crypto.createHash('md5').update(buf).digest('hex')}"`,
-    },
-  })
 }
 
 function contentTypeFor(filename: string): string {

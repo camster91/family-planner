@@ -1,4 +1,3 @@
-import { storageBackend } from "@/lib/storage-backend";
 import { withChoreReads, type ChoreReadDb } from "@/lib/chore-read-scope";
 import { choreCheckCommandsEnabled } from "@/lib/chore-check-command";
 import { renewChoreCheckOwner } from "@/lib/chore-check-owner";
@@ -13,7 +12,6 @@ import { readVisibleChoreRows } from "@/lib/chore-visible-read";
 import { publicChoreData } from "@/lib/chore-public-data";
 import { ROUTINE_SCHEDULE_READY_ENV } from "@/lib/routine-schedule-gates";
 import { getServerActor } from "@/lib/supabase/server";
-import { prisma } from "@/lib/prisma";
 import ChoresContent from "./ChoresContent";
 import { readHouseholdPeopleOptions } from "@/lib/household-people-options";
 import { eventPreparationReady } from "@/lib/event-preparation/owner";
@@ -101,7 +99,7 @@ async function renderChoresPage(
               take: batchSize,
             }),
           hidden: (ids) =>
-            hiddenRoutineOccurrenceIds(prisma!, familyId!, { ids }),
+            hiddenRoutineOccurrenceIds(familyId!, { ids }),
         }),
         db.chore.findMany({ ...queries.awaitingCheck, include }),
         db.chore.findMany({
@@ -131,7 +129,6 @@ async function renderChoresPage(
   const streakMap =
     familyId && gamification
       ? await readChoreStreaks(
-          prisma!,
           familyId,
           chores.map((chore) => chore.assigned_to),
         )
@@ -204,7 +201,6 @@ async function renderChoresPage(
 
   const scheduledOnceIds = familyId
     ? await scheduledOnceRoutineOccurrenceIds(
-        prisma!,
         familyId,
         chores
           .filter(
@@ -279,7 +275,6 @@ async function renderChoresPage(
       actor.role === user?.role &&
       familyId
         ? await readChoreNotificationFocus(
-            prisma!,
             {
               userId: actor.id,
               familyId,
@@ -309,13 +304,13 @@ async function renderChoresPage(
     ownedCheck = {
       owner:
         candidate &&
-        (await renewChoreCheckOwner(prisma!, candidate).catch(() => false))
+        (await renewChoreCheckOwner(candidate).catch(() => false))
           ? candidate
           : null,
     };
   }
 
-  if (storageBackend() === "d1" && familyId) {
+  if (familyId) {
     const { renewD1ChoreReadOwner } =
       await import("@/lib/cloudflare/chore-read-owner");
     if (

@@ -1,13 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { expandAllRecurringChores } from "@/lib/recurringChores";
 import { timingSafeEqualStr } from "@/lib/constant-time";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
-import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
 import { expandAllD1RecurringChores } from "@/lib/cloudflare/recurring-chores";
-import { pruneAllLegacyAnalytics } from "@/lib/legacy-analytics";
 import { pruneAllD1LegacyAnalytics } from "@/lib/cloudflare/legacy-analytics";
 import { cleanupRateLimits } from "@/lib/rate-limit-db";
 
@@ -41,15 +37,13 @@ export async function POST(request: NextRequest) {
     // data, a transient database error) must not stop the others: log it with
     // the shared content-minimal route logger and carry on.
     const families =
-      storageBackend() === "d1"
-        ? (
-            await (
-              await getD1Database()
-            )
-              .prepare('SELECT id FROM "Family" ORDER BY id ASC')
-              .all<{ id: string }>()
-          ).results
-        : await prisma!.family.findMany({ select: { id: true } });
+      (
+                    await (
+                      await getD1Database()
+                    )
+                      .prepare('SELECT id FROM "Family" ORDER BY id ASC')
+                      .all<{ id: string }>()
+                  ).results;
     const results: Array<{ familyId: string; inserted: number }> = [];
     const requestId = getRequestId(request);
     let processed = 0;
@@ -58,13 +52,11 @@ export async function POST(request: NextRequest) {
     for (const family of families) {
       try {
         const inserted =
-          storageBackend() === "d1"
-            ? await expandAllD1RecurringChores(
-                family.id,
-                new Date(),
-                await getD1Database(),
-              )
-            : await expandAllRecurringChores(family.id);
+          await expandAllD1RecurringChores(
+                            family.id,
+                            new Date(),
+                            await getD1Database(),
+                          );
         processed++;
         if (inserted > 0) {
           results.push({ familyId: family.id, inserted });
@@ -84,9 +76,7 @@ export async function POST(request: NextRequest) {
     let legacyAnalyticsPruned: number | null = null;
     try {
       legacyAnalyticsPruned =
-        storageBackend() === "d1"
-          ? await pruneAllD1LegacyAnalytics(await getD1Database())
-          : await pruneAllLegacyAnalytics(prisma!);
+        await pruneAllD1LegacyAnalytics(await getD1Database());
     } catch (error) {
       logRouteError(
         "POST /api/cron/recurring-chores (legacy analytics retention)",

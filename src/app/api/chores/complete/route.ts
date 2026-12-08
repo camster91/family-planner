@@ -1,23 +1,13 @@
-import { storageBackend } from "@/lib/storage-backend";
 import { transitionD1AccountChore } from "@/lib/cloudflare/chore-state";
 import { D1PersonReceiptError } from "@/lib/cloudflare/person-effect";
 import { recordBetaMetric } from "@/lib/beta-metrics";
 import { choreJson } from "@/lib/chore-json";
-import { prisma } from '@/lib/prisma'
 import { NextRequest } from 'next/server'
 import { authenticateWithFamily } from '@/lib/api-auth'
 import { completeChoreSchema } from '@/lib/validations'
-import { resolveChorePhotoForWrite } from '@/lib/chore-photos'
-import {
-  COMPLETABLE_CHORE_SELECT,
-  ChoreCompletionPreconditionFailed,
-  completeChore,
-  completionPreconditionBody,
-} from '@/lib/chore-complete'
 import { apiError, logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
-import { profileChoreLegacyWriteRefusal } from '@/lib/chore-profile'
-import { idempotencyError, readIdempotencyKey, withIdempotency, type EffectResult } from '@/lib/idempotency'
+import { idempotencyError, readIdempotencyKey } from '@/lib/idempotency'
 import { personQueueOwner, queueOwnerMatches } from '@/lib/queue-owner-server'
 import { QUEUE_OWNER_HEADER } from '@/lib/queue-owner-contract'
 
@@ -25,10 +15,6 @@ import { HouseholdMemberIdentityConflict } from '@/lib/household-member-lifecycl
 import { RoutineOccurrenceUnavailableError } from '@/lib/routine-occurrence-policy'
 
 export const dynamic = 'force-dynamic'
-
-/** Idempotency action name (#162); part of the stored request hash. */
-const CHORE_COMPLETE_ACTION = 'chore.complete'
-
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
 
 /**
@@ -73,43 +59,9 @@ export async function POST(request: NextRequest) {
 
     const { choreId, photoUrl, expected } = parsed.data
 
-    if (storageBackend() === "d1") {
-      const result = await transitionD1AccountChore({ userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload.tv ?? 0 }, { kind: 'complete', choreId, photoUrl, expected, key, input: parsed.data })
-      if (result.completed) await recordBetaMetric(prisma!, auth.user.family_id, 'chore_completed', { now: result.completedAt })
-      return choreJson(result.body, { status: result.status, headers: result.replayed ? { 'Idempotency-Replayed': 'true' } : undefined })
-    }
-
-    const response = await withIdempotency(
-      prisma!,
-      key,
-      { scope: `user:${auth.user.id}`, familyId: auth.user.family_id, userId: auth.user.id, action: CHORE_COMPLETE_ACTION },
-      parsed.data,
-      async (): Promise<EffectResult> => {
-        const chore = await prisma!.chore.findUnique({ where: { id: choreId }, select: COMPLETABLE_CHORE_SELECT })
-        if (!chore) return { status: 404, body: { error: 'Chore not found' } }
-        if (chore.family_id !== auth.user.family_id) return { status: 403, body: { error: 'Forbidden' } }
-        if (chore.assigned_to === null && chore.assigned_member_id != null) return { status: 409, body: profileChoreLegacyWriteRefusal() }
-
-        // D3 (#102): a completion photo must be an upload owned by the caller's
-        // family. Checked before the transaction so a bad photo changes nothing.
-        const photo = await resolveChorePhotoForWrite(auth.user.family_id, photoUrl, chore.photo_url)
-        if (!photo.ok) return { status: 400, body: { error: photo.error } }
-
-        try {
-          const completed = await completeChore(prisma!, chore, { id: auth.user.id, name: auth.user.name }, { photoValue: photo.value, expected })
-          return completed
-            ? { status: 200, body: { success: true, choreId } }
-            : { status: 200, body: { success: true, alreadyCompleted: true } }
-        } catch (cause) {
-          // Nothing was written; the in-progress receipt is released so the
-          // refusal is not stored (the same key may be retried after a fix).
-          if (cause instanceof ChoreCompletionPreconditionFailed) return { status: 409, body: completionPreconditionBody(cause.code) }
-          throw cause
-        }
-      },
-    )
-    response.headers.set('Cache-Control', 'private, no-store')
-    return response
+    const result = await transitionD1AccountChore({ userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload.tv ?? 0 }, { kind: 'complete', choreId, photoUrl, expected, key, input: parsed.data })
+    if (result.completed) await recordBetaMetric(auth.user.family_id, 'chore_completed', { now: result.completedAt })
+    return choreJson(result.body, { status: result.status, headers: result.replayed ? { 'Idempotency-Replayed': 'true' } : undefined })
   } catch (error) {
     if (error instanceof D1PersonReceiptError) return idempotencyError(error.code)
     if (error instanceof RoutineOccurrenceUnavailableError) return choreJson({ error: { code: error.code, message: error.message } }, { status: 409, headers: NO_STORE })

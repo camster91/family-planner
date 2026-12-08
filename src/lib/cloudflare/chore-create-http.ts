@@ -17,7 +17,6 @@ import { readChoreCreateReceiptIdentity } from "@/lib/chore-create-receipt-ident
 import { choreJson } from "@/lib/chore-json";
 import { recordChoreAssigned } from "@/lib/beta-metrics";
 import { notificationServiceServer } from "@/lib/notifications-server";
-import { prisma } from "@/lib/prisma";
 import {
   createD1Chore,
   readD1CreatedChore,
@@ -113,7 +112,7 @@ export async function handleD1ChoreCreation(
   if (result.status < 200 || result.status >= 300)
     return choreJson(result.body, { status: result.status, headers });
   if (result.created) {
-    await recordChoreAssigned(prisma!, actor.familyId, result.created, {
+    await recordChoreAssigned(actor.familyId, result.created, {
       now: result.created.created_at,
     });
     if (!result.created.notifiedInTx && result.created.assignee)

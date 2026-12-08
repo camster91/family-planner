@@ -1,6 +1,6 @@
 // Authored UNRUN: original review/version contract only, not SQL/ABA proof.
 import { CHORE_CHECK_COMMAND_PROTOCOL, CHORE_CHECK_EPOCH_MAX, choreCheckSnapshot, sameChoreCheckSnapshot } from "../chore-check-command-shared";
-import { choreCheckCommandSchema, choreCheckOwnerMatches, lockOriginalChoreCheckInTx } from "../chore-check-command";
+import { choreCheckCommandSchema, choreCheckOwnerMatches } from "../chore-check-command";
 const row = { status: "completed", responsibility_generation: "5b58743a-1f01-40fe-adb1-4628148495cb", responsibility_epoch: 2, preparation_epoch: 7 };
 const expected = choreCheckSnapshot(row)!;
 const owner = { userId: "fixture-parent", familyId: "fixture-family", role: "parent" as const, generation: 3 };
@@ -21,11 +21,4 @@ it("requires explicit version/decision/owner and never trusts an owner as authen
   expect(choreCheckCommandSchema.safeParse({ ...body, extra: "ignored instruction" }).success).toBe(false);
   expect(choreCheckOwnerMatches(owner, { userId: owner.userId, familyId: owner.familyId, role: "parent", tokenVersion: 3 })).toBe(true);
   expect(choreCheckOwnerMatches(owner, { userId: owner.userId, familyId: "other-family", role: "parent", tokenVersion: 3 })).toBe(false);
-});
-it("compares the complete original source in the same row-locking predicate", async () => {
-  const tx = { $queryRaw: jest.fn(async () => [{ id: body.choreId }]) };
-  expect(await lockOriginalChoreCheckInTx(tx as any, owner.familyId, body.choreId, expected)).toBe(true);
-  expect(tx.$queryRaw.mock.calls[0].slice(1)).toEqual([body.choreId, owner.familyId, expected.generation, expected.materialEpoch, expected.completionEpoch]);
-  tx.$queryRaw.mockResolvedValue([]);
-  expect(await lockOriginalChoreCheckInTx(tx as any, owner.familyId, body.choreId, expected)).toBe(false);
 });

@@ -5,14 +5,7 @@ import { featureGate } from "@/lib/feature-gate-server";
 import { CHORE_PAGE_MAX, decodeChoreCursor } from "@/lib/chore-paging";
 import { parseDateOnly } from "@/lib/dates";
 import { getRequestId } from "@/lib/request-id";
-import { prisma } from "@/lib/prisma";
 import { requestedMemberProtocol } from "@/lib/chore-profile";
-import { storageBackend } from "@/lib/storage-backend";
-import {
-  readParentRoutineStackCandidates,
-  type RoutineStackCandidateDb,
-} from "@/lib/routine-stack-api";
-
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
@@ -96,25 +89,8 @@ export async function GET(request: NextRequest) {
       return error(400, "INVALID_QUERY", "Invalid cursor.", requestId);
     }
 
-    if (storageBackend() === "d1") {
-      const result = await (await import("@/lib/cloudflare/routine-stack")).readD1RoutineStackCandidates(routineStackActor(request, auth.user, auth.payload.tv ?? 0), occurrenceDate, { limit, cursor });
-      if (!result) return error(404, "ROUTINE_CANDIDATES_NOT_FOUND", "Those routine candidates are not available.", requestId);
-      return NextResponse.json(result, { headers: NO_STORE });
-    }
-    const result = await readParentRoutineStackCandidates(
-      prisma! as unknown as RoutineStackCandidateDb,
-      routineStackActor(request, auth.user),
-      occurrenceDate,
-      { limit, cursor },
-    );
-    if (!result) {
-      return error(
-        404,
-        "ROUTINE_CANDIDATES_NOT_FOUND",
-        "Those routine candidates are not available.",
-        requestId,
-      );
-    }
+    const result = await (await import("@/lib/cloudflare/routine-stack")).readD1RoutineStackCandidates(routineStackActor(request, auth.user, auth.payload.tv ?? 0), occurrenceDate, { limit, cursor });
+    if (!result) return error(404, "ROUTINE_CANDIDATES_NOT_FOUND", "Those routine candidates are not available.", requestId);
     return NextResponse.json(result, { headers: NO_STORE });
   } catch (caught) {
     logRouteError("GET /api/chores/stacks/candidates", caught, requestId);

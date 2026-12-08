@@ -50,15 +50,6 @@ export const COMPLETABLE_CHORE_SELECT = {
 
 export type CompletableChore = Prisma.ChoreGetPayload<{ select: typeof COMPLETABLE_CHORE_SELECT }>
 
-/** Load a chore of `familyId` for completion; a foreign and a missing id are both null. */
-export async function findHouseholdChore(
-  db: Pick<PrismaClient, 'chore'>,
-  choreId: string,
-  familyId: string
-): Promise<CompletableChore | null> {
-  return db.chore.findFirst({ where: { id: choreId, family_id: familyId }, select: COMPLETABLE_CHORE_SELECT })
-}
-
 /**
  * Mark `chore` completed and top up its recurring series. `actor` is the
  * household member the activity row is attributed to (the signed-in person,
@@ -146,7 +137,7 @@ export async function completeChore(
     return true
   })
   // Beta usage counts (#287): after the commit, person and tablet alike; never throws.
-  if (completed) await recordBetaMetric(db, requestedChore.family_id, 'chore_completed', { now })
+  if (completed) await recordBetaMetric(requestedChore.family_id, 'chore_completed', { now })
   return completed
 }
 
