@@ -4,10 +4,10 @@ import { execFileSync } from "node:child_process";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { locationsEnglish, locationsSpanish } from "../src/i18n/locations";
 import { messagesEnglish, messagesSpanish } from "../src/i18n/messages";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { authFile } from "./support/env";
 import { ownFeatureAudit } from "./support/feature-audit";
 import { browserFetch, browserSend, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 test.use({ storageState: authFile("parentA") });
 
@@ -33,7 +33,7 @@ for (const locale of ["en", "es"] as const) {
       ].includes(info.project.name),
       "Recovery runs at the six representative responsive sizes",
     );
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
       new URL(baseURL!).hostname,
     );

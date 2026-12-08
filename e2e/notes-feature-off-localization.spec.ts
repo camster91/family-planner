@@ -1,11 +1,11 @@
 /** Spanish Notes feature-off copy and role gate, using the real feature API. */
 import type { Browser, BrowserContext, TestInfo } from "@playwright/test";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { browserFetch, browserSend, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const PROJECTS = ["phone-390x844", "desktop-1366x768"] as const;
 
@@ -20,7 +20,7 @@ const COPY = {
 } as const;
 
 async function guardContext(context: BrowserContext, baseURL: string) {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
     new URL(baseURL).hostname,
   );
@@ -83,7 +83,7 @@ test("Spanish Notes feature-off state preserves parent and child role copy", asy
     !PROJECTS.includes(info.project.name as (typeof PROJECTS)[number]),
     "Spanish feature-off rendering runs at phone and desktop sizes",
   );
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   const parentContext = page.context();
   await guardContext(parentContext, baseURL!);
   await setSpanish(parentContext);

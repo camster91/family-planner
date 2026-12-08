@@ -11,11 +11,11 @@ import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
 import type { CaptureRecoveryEnvelope } from "../src/lib/capture-recovery";
 import { captureRecoveryStorageKey } from "../src/lib/capture-recovery";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { authFile } from "./support/env";
 import { browserFetch, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 test.use({ storageState: authFile("parentA"), timezoneId: "America/Toronto" });
 
@@ -225,7 +225,7 @@ for (const locale of ["en", "es"] as const) {
       !PROJECT_NAMES.has(info.project.name),
       "Capture availability runs at six representative responsive sizes",
     );
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     expect(baseURL).toBeTruthy();
     expect(LOOPBACK_HOSTS.has(new URL(baseURL!).hostname)).toBe(true);
 

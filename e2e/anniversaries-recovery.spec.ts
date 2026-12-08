@@ -7,11 +7,11 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { ownFeatureAudit } from "./support/feature-audit";
 import { browserFetch, browserSend, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 test.use({ storageState: authFile("parentA") });
 
@@ -75,7 +75,7 @@ for (const locale of ["en", "es"] as const) {
         !["phone-390x844", "desktop-1366x768"].includes(info.project.name),
         "Dates transport recovery runs on phone and desktop; overview and deletion retain all six sizes",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
         new URL(baseURL!).hostname,
       );

@@ -12,12 +12,12 @@ import { allowanceMessages } from "../src/i18n/allowance";
 import { allowanceCreateMessages } from "../src/i18n/allowance-create";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { authFile } from "./support/env";
 import { removeOwnedAllowanceArtifacts } from "./support/allowance-cleanup";
 import { ownFeatureAudit } from "./support/feature-audit";
 import { browserFetch, browserSend, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const PROJECT_NAMES = new Set([
@@ -110,7 +110,7 @@ for (const locale of ["en", "es"] as const) {
       !PROJECT_NAMES.has(info.project.name),
       "all configured responsive projects are covered",
     );
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     expect(LOOPBACK_HOSTS.has(new URL(baseURL!).hostname)).toBe(true);
     await setLocale(page, locale);
     await page.goto("/dashboard/allowance");
@@ -313,7 +313,7 @@ for (const locale of ["en", "es"] as const) {
     context,
     baseURL,
   }, info) => {
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     expect(LOOPBACK_HOSTS.has(new URL(baseURL!).hostname)).toBe(true);
     await setLocale(page, locale);
     await page.goto("/dashboard/allowance");

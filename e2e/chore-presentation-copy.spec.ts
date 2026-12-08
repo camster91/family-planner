@@ -39,6 +39,9 @@ for (const locale of ["en", "es"] as const) {
     const menuName = row.forItem
       .replace("{label}", row.more)
       .replace("{item}", "“Tidy bedroom”");
+    // A streamed page briefly keeps a second, hidden copy of its content
+    // outside #main-content until React reveals it; wait for the one section.
+    await expect(page.getByText(text.toCheck, { exact: true })).toHaveCount(1);
     await expect(page.getByText(text.toCheck, { exact: true })).toBeVisible();
     await expect(
       page.getByText(`Casey · ${text.today}`, { exact: true }),

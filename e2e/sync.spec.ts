@@ -14,8 +14,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import type { Page, Request, Response, TestInfo } from "@playwright/test";
-import pg from "pg";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
+import { assertLocalE2ETarget, db, withDb } from "./support/db";
 import {
   FIXTURE_EMAILS,
   FIXTURE_IDS,
@@ -117,17 +116,6 @@ function onlyOnSomeProjects(testInfo: TestInfo) {
 }
 
 type OwnedAccount = { userId: string; email: string };
-
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
 
 function accountFor(testInfo: TestInfo, compatibilityCase: { id: string }) {
   const prefix = `fx_e2e_sync_${testInfo.project.name.replace(/\W+/g, "_")}_${compatibilityCase.id}`;
@@ -639,6 +627,10 @@ test.describe("offline grocery ticks: Family A parent", () => {
     fixture = null; // the owned list was already deleted
     await page.unroute("**/api/lists/items/grocery-add");
     await page.reload();
+    // A streamed server copy can linger hidden briefly after load.
+    await expect(page.getByText("List not found", { exact: true })).toHaveCount(
+      1,
+    );
     await expect(
       page.getByText("List not found", { exact: true }),
     ).toBeVisible();
@@ -666,23 +658,14 @@ test.describe("offline grocery ticks: Family A parent", () => {
     const listId = fixture.listId;
     // Only these fabricated fixture buckets: repeat runs must not inherit
     // earlier pairing attempts. Production rate-limit behavior is unchanged.
-    assertFixtureTargetAllowed(process.env);
-    const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-    await db.connect();
-    try {
-      await db.query(
-        'DELETE FROM "RateLimitEntry" WHERE key = ANY($1::text[])',
-        [
-          [
-            `device-pair-create:${FIXTURE_IDS.familyA.parent}`,
-            `device-pair-create-fam:${FIXTURE_IDS.familyA.family}`,
-            `device-revoke:${FIXTURE_IDS.familyA.parent}`,
-          ],
-        ],
-      );
-    } finally {
-      await db.end();
-    }
+    assertLocalE2ETarget();
+    await db.query('DELETE FROM "RateLimitEntry" WHERE key = ANY($1::text[])', [
+      [
+        `device-pair-create:${FIXTURE_IDS.familyA.parent}`,
+        `device-pair-create-fam:${FIXTURE_IDS.familyA.family}`,
+        `device-revoke:${FIXTURE_IDS.familyA.parent}`,
+      ],
+    ]);
     const context = await browser.newContext({
       baseURL: E2E_BASE_URL,
       viewport: { width: 1280, height: 800 },

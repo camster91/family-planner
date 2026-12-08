@@ -5,9 +5,9 @@ import fs from "node:fs";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { authFile } from "./support/env";
 import { expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 test.use({ storageState: authFile("parentA"), timezoneId: "America/Toronto" });
 
@@ -129,7 +129,7 @@ for (const locale of ["en", "es"] as const) {
       !PROJECTS.includes(info.project.name as (typeof PROJECTS)[number]),
       "Capture sheet runs at six representative sizes",
     );
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     expect(LOOPBACK_HOSTS.has(new URL(baseURL!).hostname)).toBe(true);
     const writes: string[] = [];
     await context.route("**/*", (route) => {

@@ -49,6 +49,8 @@ test.describe("saved tick recovery after page restart", () => {
     });
     await page.goto(`/dashboard/lists/${listId}`);
     const row = page.locator(`[data-item-id="${itemId}"]`);
+    // A streamed server copy can linger hidden briefly after load.
+    await expect(row).toHaveCount(1);
     await row.getByRole("checkbox").click();
     await expect(row).toHaveAttribute("data-sync-state", /pending|syncing/);
     expect(

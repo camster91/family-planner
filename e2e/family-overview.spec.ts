@@ -4,16 +4,16 @@ import { execFileSync } from "node:child_process";
 import { test, expect, browserFetch, browserSend } from "./support/test";
 import { authFile } from "./support/env";
 import { FIXTURE_IDS, FIXTURE_EMAILS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { familyOverviewMessages } from "../src/i18n/family-overview";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
+import { assertLocalE2ETarget } from "./support/db";
 
 const A = FIXTURE_IDS.familyA;
 const B = FIXTURE_IDS.familyB;
 
 test.beforeEach(async ({ context, baseURL }) => {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
     new URL(baseURL!).hostname,
   );

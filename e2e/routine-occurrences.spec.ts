@@ -1,7 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { randomUUID } from "node:crypto";
-import pg from "pg";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
+import { type E2EDb, assertLocalE2ETarget, bool, db } from "./support/db";
 import {
   test,
   expect,
@@ -12,15 +11,9 @@ import {
 import { FIXTURE_EMAILS, FIXTURE_IDS } from "../src/lib/fixtures/dataset";
 import { E2E_ANCHOR } from "./support/env";
 
-async function withFixtureDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
+async function withFixtureDb<T>(fn: (db: E2EDb) => Promise<T>): Promise<T> {
+  assertLocalE2ETarget();
+  return fn(db);
 }
 
 test("Routines keeps Today actionable and other repeating chores dated, grouped and canonical", async ({
@@ -49,15 +42,16 @@ test("Routines keeps Today actionable and other repeating chores dated, grouped 
   let metricsEnabled: boolean | undefined;
   try {
     await withFixtureDb(async (db) => {
-      const family = await db.query<{ beta_metrics_enabled: boolean }>(
+      // D1 booleans are 0/1.
+      const family = await db.query<{ beta_metrics_enabled: number }>(
         'SELECT beta_metrics_enabled FROM "Family" WHERE id = $1',
         [FIXTURE_IDS.familyA.family],
       );
       expect(family.rowCount).toBe(1);
-      metricsEnabled = family.rows[0].beta_metrics_enabled;
+      metricsEnabled = bool(family.rows[0].beta_metrics_enabled)!;
       // Keep opt-in counters intact; no metrics are produced by this QA run.
       await db.query(
-        'UPDATE "Family" SET beta_metrics_enabled = false WHERE id = $1',
+        'UPDATE "Family" SET beta_metrics_enabled = 0 WHERE id = $1',
         [FIXTURE_IDS.familyA.family],
       );
     });
@@ -160,7 +154,7 @@ test("Routines keeps Today actionable and other repeating chores dated, grouped 
         const rows = await db.query<{
           id: string;
           recurrence_id: string | null;
-          is_template: boolean;
+          is_template: number;
           frequency: string;
         }>(
           'SELECT id, recurrence_id, is_template, frequency FROM "Chore" WHERE family_id = $1 AND title = $2',
@@ -169,7 +163,7 @@ test("Routines keeps Today actionable and other repeating chores dated, grouped 
         const anchor = rows.rows.find(
           (row) =>
             row.id === row.recurrence_id &&
-            row.is_template &&
+            bool(row.is_template) &&
             ["daily", "weekly", "monthly"].includes(row.frequency),
         );
         if (anchor) {
@@ -263,12 +257,12 @@ test("Routines keeps Today actionable and other repeating chores dated, grouped 
             [FIXTURE_IDS.familyA.family, metricsEnabled],
           );
           const restoredFamily = await db.query<{
-            beta_metrics_enabled: boolean;
+            beta_metrics_enabled: number;
           }>('SELECT beta_metrics_enabled FROM "Family" WHERE id = $1', [
             FIXTURE_IDS.familyA.family,
           ]);
           expect(restoredFamily.rows).toHaveLength(1);
-          expect(restoredFamily.rows[0]?.beta_metrics_enabled).toBe(
+          expect(bool(restoredFamily.rows[0]?.beta_metrics_enabled)).toBe(
             metricsEnabled,
           );
         });

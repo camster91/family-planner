@@ -9,9 +9,11 @@ each step below lands in its own PR.
 Step 0 is done in the same PR as this plan: `npm run dev:d1` runs the app
 locally on D1 + R2 with the fixture households (`SETUP.md`, "Local D1").
 
-Status (2026-12-07): step 1 is done. `npm run dev` is the D1 path and
+Status (2026-12-08): steps 1 and 2 are done. `npm run dev` is the D1 path and
 `SETUP.md` leads with it; the Postgres dev server is `npm run dev:pg` and its
-setup is the SETUP.md appendix. Both stay until step 5.
+setup is the SETUP.md appendix. Both stay until step 5. The Playwright suite
+runs on local D1 + R2 in every `e2e.yml` job; no E2E job has a Postgres
+service.
 
 ## Inventory (counted on `main` at f5e6157a)
 
@@ -43,13 +45,18 @@ a few days.
    keeps the Postgres `next dev` until step 5. `SETUP.md`, `README.md`,
    `CONTRIBUTING.md`, `docs/START_HERE.md` and `setup.sh`/`setup.bat` lead with
    D1; the Postgres path is the SETUP.md appendix. No code removal.
-2. **E2E on D1.** Add one E2E shard that runs against `dev:d1`-style local
-   state (or the built Worker via `scripts/cloudflare/local-runtime.mjs`).
-   Replace `withDb` helpers with a small shared D1 helper (`wrangler d1 execute
-   --local`, or an authenticated test-only route that is compiled out of
-   production). Move specs in batches; the 41 DB-touching specs are the work.
-   Then switch the remaining shards and drop the 6 Postgres services in
-   `e2e.yml`.
+2. **E2E on D1. Done.** `next start` (the production build) runs with
+   `HEREWOVEN_STORAGE=d1`; `e2e/support/serve.mjs` resets, migrates and seeds
+   local D1 on every server start, and `e2e/support/d1-bridge.cjs` binds local
+   D1/R2/password-compute in the server process (Wrangler `getPlatformProxy`)
+   with a loopback-only SQL route for specs. One helper,
+   `e2e/support/db.ts`, replaced every `pg`/`withDb` helper and translates
+   the specs' Postgres SQL to SQLite. All six Postgres services are gone from
+   `e2e.yml`; no spec needed to stay on Postgres. Porting found five D1
+   parity bugs in app code (inventory edit and not-found bodies, routine
+   stack candidates, message replay header, device pairing actor, foreign
+   project status), fixed in the same PR. `docs/testing/E2E.md` has the
+   details.
 3. **Jest integration tests on D1.** Port the 92 `*.integration.test.ts` files
    to run against a Miniflare D1 (the pattern in
    `scripts/cloudflare/read-smoke.mjs` and the `scripts/cloudflare/fixtures/`
@@ -85,8 +92,10 @@ a few days.
   checked-image jobs back the historical VPS/Coolify recovery path. Removing
   them needs Cameron's decision that the path is fully retired (`AGENTS.md`
   approval boundaries); it is not an engineering-only call.
-- **CI time.** `next dev` cold compiles are slow; D1 E2E shards should use a
-  built Worker, not `next dev`, to stay inside the current job budgets.
+- **CI time.** `next dev` cold compiles are slow; the D1 E2E jobs use the
+  production `next start` build, not `next dev`. A D1 page renders slower
+  through the local bindings than a Postgres page did, so the bridge sends
+  full-page HTML whole (`e2e/support/d1-bridge.cjs`).
 - **Windows.** Wrangler/Miniflare on Windows is slower to start than on Linux;
   keep every script `node`-only (no shell features) as `local-dev.mjs` does.
 

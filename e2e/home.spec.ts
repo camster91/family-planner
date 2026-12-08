@@ -18,13 +18,12 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import type { Page, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { type E2EDb, withDb } from "./support/db";
 import {
   FIXTURE_EMAILS,
   FIXTURE_IDS,
   FIXTURE_PASSWORD,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { expect, test } from "./support/test";
 
@@ -48,34 +47,24 @@ const anchorDay = () =>
     ),
   );
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
 async function choreStatus(): Promise<string> {
   return withDb(async (db) => {
-    const r = await db.query(`SELECT status FROM "Chore" WHERE id = $1`, [
-      CHORE_ID,
-    ]);
+    const r = await db.query<{ status: string }>(
+      `SELECT status FROM "Chore" WHERE id = $1`,
+      [CHORE_ID],
+    );
     return r.rows[0]?.status;
   });
 }
 
-async function cleanup(db: pg.Client) {
+async function cleanup(db: E2EDb) {
   await db.query(`DELETE FROM "Chore" WHERE id = $1`, [CHORE_ID]);
   await db.query(
     `DELETE FROM "Activity" WHERE family_id = $1 AND title LIKE $2`,
     [A.family, `%${CHORE_TITLE}%`],
   );
   await db.query(
-    `UPDATE "Family" SET features = features - 'pickups' WHERE id = $1 AND features IS NOT NULL`,
+    `UPDATE "Family" SET features = json_remove(features, '$.pickups') WHERE id = $1 AND features IS NOT NULL`,
     [A.family],
   );
 }
@@ -86,19 +75,11 @@ test.beforeAll(async () => {
     await db.query(
       `INSERT INTO "Chore" (id, family_id, title, points, assigned_to, due_date, status, frequency, difficulty, created_by, created_at)
        VALUES ($1, $2, $3, 10, $4, $5, 'pending', 'once', 'medium', $4, $6)`,
-      // pg serializes Date in local TZ; a timestamp-without-time-zone column
-      // then discards that offset. Bind UTC ISO text to keep the date-only day.
-      [
-        CHORE_ID,
-        A.family,
-        CHORE_TITLE,
-        A.parent,
-        anchorDay().toISOString(),
-        E2E_ANCHOR.toISOString(),
-      ],
+      // D1 stores both as Unix ms; the due date is the anchor's UTC midnight.
+      [CHORE_ID, A.family, CHORE_TITLE, A.parent, anchorDay(), E2E_ANCHOR],
     );
     await db.query(
-      `UPDATE "Family" SET features = COALESCE(features, '{}'::jsonb) || '{"pickups":true}'::jsonb WHERE id = $1`,
+      `UPDATE "Family" SET features = json_patch(COALESCE(features, '{}'), '{"pickups":true}') WHERE id = $1`,
       [A.family],
     );
   });

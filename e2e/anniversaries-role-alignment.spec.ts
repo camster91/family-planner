@@ -9,13 +9,12 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import type { Browser, BrowserContext, Page, TestInfo } from "@playwright/test";
 import { hashDeviceToken } from "../src/lib/device-session";
-import pg from "pg";
+import { type E2EDb, assertLocalE2ETarget, withDb } from "./support/db";
 import {
   FIXTURE_EMAILS,
   FIXTURE_IDS,
   FIXTURE_PASSWORD,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { browserFetch, browserSend, expect, test } from "./support/test";
@@ -72,57 +71,39 @@ const COPY: Record<
   },
 };
 
-let originalFeatures: unknown;
+// D1 keeps `features` as JSON text; the captured text is restored verbatim.
+let originalFeatures: string | null | undefined;
 let originalFeaturesCaptured = false;
-let originalFamilyBFeatures: unknown;
+let originalFamilyBFeatures: string | null | undefined;
 let originalFamilyBFeaturesCaptured = false;
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
-async function restoreFeatures(db?: pg.Client) {
+async function restoreFeatures(db?: E2EDb) {
   if (!originalFeaturesCaptured || !originalFamilyBFeaturesCaptured) {
     throw new Error("Anniversaries fixture feature state was not captured");
   }
-  const restore = async (client: pg.Client) => {
-    await client.query(
-      `UPDATE "Family" SET features = $1::jsonb WHERE id = $2`,
-      [
-        originalFeatures === null ? null : JSON.stringify(originalFeatures),
-        A.family,
-      ],
-    );
-    await client.query(
-      `UPDATE "Family" SET features = $1::jsonb WHERE id = $2`,
-      [
-        originalFamilyBFeatures === null
-          ? null
-          : JSON.stringify(originalFamilyBFeatures),
-        B.family,
-      ],
-    );
+  const restore = async (client: E2EDb) => {
+    await client.query(`UPDATE "Family" SET features = $1 WHERE id = $2`, [
+      originalFeatures ?? null,
+      A.family,
+    ]);
+    await client.query(`UPDATE "Family" SET features = $1 WHERE id = $2`, [
+      originalFamilyBFeatures ?? null,
+      B.family,
+    ]);
   };
   return db ? restore(db) : withDb(restore);
 }
 
-async function enableAnniversaries(db: pg.Client) {
+async function enableAnniversaries(db: E2EDb) {
   await db.query(
     `UPDATE "Family"
-     SET features = COALESCE(features, '{}'::jsonb) || jsonb_build_object('anniversaries', true)
+     SET features = json_patch(COALESCE(features, '{}'), '{"anniversaries":true}')
      WHERE id = ANY($1::text[])`,
     [[A.family, B.family]],
   );
 }
 
-async function cleanupDates(db: pg.Client) {
+async function cleanupDates(db: E2EDb) {
   await db.query(
     `DELETE FROM "Anniversary"
      WHERE id = ANY($1::text[])
@@ -131,7 +112,7 @@ async function cleanupDates(db: pg.Client) {
   );
 }
 
-async function seedDates(db: pg.Client) {
+async function seedDates(db: E2EDb) {
   await cleanupDates(db);
   const rows = [
     [DATE_IDS.parent, A.family, DATE_TITLES.parent, A.parent],
@@ -148,7 +129,8 @@ async function seedDates(db: pg.Client) {
         id,
         familyId,
         name,
-        id === DATE_IDS.parent ? "2026-01-17" : "2026-02-12",
+        // D1 stores the date as Unix ms at UTC midnight, as the app writes it.
+        new Date(id === DATE_IDS.parent ? "2026-01-17" : "2026-02-12"),
         `${name} synthetic notes`,
         createdBy,
         E2E_ANCHOR,
@@ -157,11 +139,11 @@ async function seedDates(db: pg.Client) {
   }
 }
 
-async function cleanupDevice(db: pg.Client) {
+async function cleanupDevice(db: E2EDb) {
   await db.query(`DELETE FROM "HouseholdDevice" WHERE id = $1`, [DEVICE_ID]);
 }
 
-async function seedDevice(db: pg.Client) {
+async function seedDevice(db: E2EDb) {
   await cleanupDevice(db);
   // Credentials must be live for both the fixed calendar clock and the auth clock.
   const credentialNow = Math.max(E2E_ANCHOR.getTime(), Date.now());
@@ -190,7 +172,7 @@ async function seedDevice(db: pg.Client) {
 }
 
 async function guardContext(context: BrowserContext, baseURL: string) {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
     new URL(baseURL).hostname,
   );
@@ -358,7 +340,7 @@ test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
   await withDb(async (db) => {
-    const current = await db.query(
+    const current = await db.query<{ id: string; features: string | null }>(
       `SELECT id, features FROM "Family" WHERE id = ANY($1::text[])`,
       [[A.family, B.family]],
     );

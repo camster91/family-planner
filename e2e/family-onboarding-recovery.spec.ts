@@ -7,7 +7,7 @@
  * invite cases exercise the same pending lock and draft-retention paths the
  * production UI uses: held response, Escape/back, refusal, malformed 2xx,
  * error status, and a delayed roster response that must become truthful
- * stale state. Run only with FAMILY_ONBOARDING_E2E=1 and a loopback database.
+ * stale state. Run only with FAMILY_ONBOARDING_E2E=1 and a loopback E2E server.
  *
  * The first case also proves the default public v1 capability surface keeps
  * the no-email control hidden when the parent-scoped profile endpoint refuses
@@ -17,8 +17,7 @@
  */
 import crypto from "node:crypto";
 import type { BrowserContext, Page, TestInfo } from "@playwright/test";
-import pg from "pg";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
+import { type E2EDb, assertLocalE2ETarget, withDb } from "./support/db";
 import { expect, loginViaUi, test } from "./support/test";
 
 const TARGET_PROJECTS = ["phone-390x844", "desktop-1366x768"];
@@ -71,29 +70,18 @@ function clientIp(info: TestInfo): string {
 }
 
 function loopbackDatabase(): void {
-  const target = assertFixtureTargetAllowed(process.env);
+  const target = assertLocalE2ETarget();
   const host = (target.host ?? "").replace(/^\[|\]$/g, "").toLowerCase();
   if (
     host !== "localhost" &&
     host !== "::1" &&
     !/^127(?:\.\d{1,3}){3}$/.test(host)
   ) {
-    throw new Error("Onboarding E2E requires a loopback DATABASE_URL target");
+    throw new Error("Onboarding E2E requires a loopback E2E server");
   }
 }
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  loopbackDatabase();
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
-async function removeRows(db: pg.Client, x: TestNames): Promise<void> {
+async function removeRows(db: E2EDb, x: TestNames): Promise<void> {
   const users = await db.query<{ id: string; family_id: string | null }>(
     `SELECT id, family_id FROM "User" WHERE email LIKE $1`,
     [`${x.prefix}%`],
@@ -121,30 +109,36 @@ async function removeRows(db: pg.Client, x: TestNames): Promise<void> {
   );
   await db.query(`DELETE FROM "Family" WHERE id = ANY($1)`, [familyIds]);
   await db.query(`DELETE FROM "User" WHERE id = ANY($1)`, [userIds]);
+  // `key LIKE ANY(patterns)` as an EXISTS over the JSON array of patterns
+  // (json_each has its own `key` column, so the table column is qualified).
   await db.query(
     `DELETE FROM "RateLimitEntry"
-       WHERE key = ANY($1::text[]) OR key LIKE ANY($2::text[])`,
+       WHERE key = ANY($1::text[])
+          OR EXISTS (SELECT 1 FROM json_each($2) AS p
+                      WHERE "RateLimitEntry".key LIKE p.value)`,
     [ownedRateLimitKeys, userIds.map((id) => `%${id}%`)],
   );
 
   const remaining = await db.query<{
-    families: string;
-    users: string;
-    members: string;
-    invites: string;
-    rate_limits: string;
+    families: number;
+    users: number;
+    members: number;
+    invites: number;
+    rate_limits: number;
   }>(
     `SELECT
-       (SELECT count(*)::text FROM "Family"
+       (SELECT count(*) FROM "Family"
           WHERE id = ANY($1::text[]) OR name = $2) AS families,
-       (SELECT count(*)::text FROM "User"
+       (SELECT count(*) FROM "User"
           WHERE id = ANY($3::text[]) OR email LIKE $4) AS users,
-       (SELECT count(*)::text FROM "HouseholdMember"
+       (SELECT count(*) FROM "HouseholdMember"
           WHERE family_id = ANY($1::text[])) AS members,
-       (SELECT count(*)::text FROM "FamilyInvite"
+       (SELECT count(*) FROM "FamilyInvite"
           WHERE family_id = ANY($1::text[]) OR created_by = ANY($3::text[])) AS invites,
-       (SELECT count(*)::text FROM "RateLimitEntry"
-          WHERE key = ANY($5::text[]) OR key LIKE ANY($6::text[])) AS rate_limits`,
+       (SELECT count(*) FROM "RateLimitEntry"
+          WHERE key = ANY($5::text[])
+             OR EXISTS (SELECT 1 FROM json_each($6) AS p
+                         WHERE "RateLimitEntry".key LIKE p.value)) AS rate_limits`,
     [
       familyIds,
       x.family,
@@ -156,11 +150,11 @@ async function removeRows(db: pg.Client, x: TestNames): Promise<void> {
   );
   const leftovers = remaining.rows[0];
   if (
-    leftovers.families !== "0" ||
-    leftovers.users !== "0" ||
-    leftovers.members !== "0" ||
-    leftovers.invites !== "0" ||
-    leftovers.rate_limits !== "0"
+    leftovers.families !== 0 ||
+    leftovers.users !== 0 ||
+    leftovers.members !== 0 ||
+    leftovers.invites !== 0 ||
+    leftovers.rate_limits !== 0
   ) {
     throw new Error(
       `Onboarding E2E cleanup left owned rows: ${JSON.stringify(leftovers)}`,
@@ -425,7 +419,7 @@ async function openInvite(page: Page, email: string): Promise<void> {
 test.describe.serial("family onboarding recovery", () => {
   test.beforeEach(async ({}, info) => {
     test.skip(
-      !ONBOARDING_E2E_ON || !process.env.DATABASE_URL,
+      !ONBOARDING_E2E_ON,
       "explicit guarded onboarding E2E gate is off",
     );
     test.skip(

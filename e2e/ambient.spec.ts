@@ -15,9 +15,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { type E2EDb, withDb } from "./support/db";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { expect, test } from "./support/test";
 
@@ -50,25 +49,14 @@ const today = () =>
     ),
   );
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
-async function resetDisplay(db: pg.Client) {
+async function resetDisplay(db: E2EDb) {
   await db.query(
-    `UPDATE "Family" SET ambient_idle_minutes = 5, night_start = NULL, night_end = NULL, ambient_photo_ids = '{}' WHERE id = $1`,
+    `UPDATE "Family" SET ambient_idle_minutes = 5, night_start = NULL, night_end = NULL, ambient_photo_ids = '[]' WHERE id = $1`,
     [A.family],
   );
 }
 
-async function cleanup(db: pg.Client) {
+async function cleanup(db: E2EDb) {
   await resetDisplay(db);
   await db.query(`DELETE FROM "Event" WHERE id = $1`, [IDS.event]);
   await db.query(`DELETE FROM "FamilyMeal" WHERE id = $1`, [IDS.dinner]);
@@ -151,7 +139,7 @@ test("re-fetches the board promptly when the household changes", async ({
   await withDb((db) =>
     db.query(
       `INSERT INTO "Event" (id, family_id, title, start_time, end_time, event_type, is_task, created_by, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, 'family', false, $6, now(), now())`,
+       VALUES ($1, $2, $3, $4, $5, 'family', 0, $6, now(), now())`,
       [IDS.event, A.family, EVENT, at(90 * MIN), at(120 * MIN), A.parent],
     ),
   );
@@ -290,7 +278,11 @@ test("a parent sets a shorter idle time, night hours and a household photo; the 
       )
       .then((r) => r.rows[0]),
   );
-  expect(stored).toEqual({
+  // D1 keeps the photo id list as JSON text.
+  expect({
+    ...stored,
+    ambient_photo_ids: JSON.parse(String(stored.ambient_photo_ids)),
+  }).toEqual({
     ambient_idle_minutes: 1,
     night_start: "06:00",
     night_end: "08:00",

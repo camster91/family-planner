@@ -5,17 +5,16 @@
  * than route handlers. It seeds one disposable device session under the
  * existing Family A fixture, then sends the actual Next cookies through the
  * running server. Run it against the guarded desktop API project only when the
- * loopback E2E server and fixture database are available.
+ * loopback E2E server and its fixture D1 are available.
  *
  * No provider is contacted and no person/device logout is exercised here. The
- * Postgres route integration suite owns logout, expiry, revocation and the
+ * route integration suite owns logout, expiry, revocation and the
  * shared-device kill-switch contract.
  */
 import crypto from "node:crypto";
-import pg from "pg";
+import { type E2EDb, bool, withDb } from "./support/db";
 import type { APIResponse, BrowserContext } from "@playwright/test";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { expect, test } from "./support/test";
 
@@ -28,7 +27,7 @@ const CANARY = "PDAUTH-HTTP-PRIVATE-CANARY";
 const PARENT_EMAIL = "parent.a@example.test";
 
 type FamilyState = {
-  features: unknown;
+  features: string | null;
   deviceWritesEnabled: boolean;
   captureKey: string | null;
   captureBaseUrl: string | null;
@@ -52,18 +51,6 @@ function issueToken(kind: "a" | "r"): string {
   return `fpd1_${kind}_${crypto.randomBytes(32).toString("base64url")}`;
 }
 
-function assertLoopbackDatabase(): void {
-  const target = assertFixtureTargetAllowed(process.env);
-  const host = (target.host ?? "").replace(/^\[|\]$/g, "").toLowerCase();
-  const loopback =
-    host === "localhost" ||
-    host === "::1" ||
-    /^127(?:\.\d{1,3}){3}$/.test(host);
-  if (!loopback) {
-    throw new Error("#510 HTTP E2E requires a loopback DATABASE_URL target");
-  }
-}
-
 function assertLoopbackBaseURL(baseURL: string): void {
   const url = new URL(baseURL);
   const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
@@ -76,18 +63,7 @@ function assertLoopbackBaseURL(baseURL: string): void {
   }
 }
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertLoopbackDatabase();
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
-async function deleteOwnedRows(db: pg.Client): Promise<void> {
+async function deleteOwnedRows(db: E2EDb): Promise<void> {
   const failures: string[] = [];
   const steps: Array<[string, () => Promise<unknown>]> = [
     [
@@ -121,12 +97,12 @@ async function deleteOwnedRows(db: pg.Client): Promise<void> {
   }
 }
 
-async function restoreFamilyState(db: pg.Client): Promise<void> {
+async function restoreFamilyState(db: E2EDb): Promise<void> {
   const state = originalFamilyState;
   if (!state) return;
   await db.query(
     `UPDATE "Family"
-       SET features=$2::jsonb,
+       SET features=$2,
            device_writes_enabled=$3,
            capture_ai_key_enc=$4,
            capture_ai_base_url=$5,
@@ -134,7 +110,8 @@ async function restoreFamilyState(db: pg.Client): Promise<void> {
      WHERE id=$1`,
     [
       FAMILY,
-      JSON.stringify(state.features),
+      // D1 keeps `features` as JSON text: restore the captured text verbatim.
+      state.features,
       state.deviceWritesEnabled,
       state.captureKey,
       state.captureBaseUrl,
@@ -147,8 +124,8 @@ async function seedOwnedDevice(): Promise<void> {
   await withDb(async (db) => {
     await deleteOwnedRows(db);
     const family = await db.query<{
-      features: unknown;
-      device_writes_enabled: boolean;
+      features: string | null;
+      device_writes_enabled: number;
       capture_ai_key_enc: string | null;
       capture_ai_base_url: string | null;
       capture_ai_model: string | null;
@@ -162,7 +139,7 @@ async function seedOwnedDevice(): Promise<void> {
     const row = family.rows[0];
     originalFamilyState = {
       features: row.features,
-      deviceWritesEnabled: row.device_writes_enabled,
+      deviceWritesEnabled: bool(row.device_writes_enabled)!,
       captureKey: row.capture_ai_key_enc,
       captureBaseUrl: row.capture_ai_base_url,
       captureModel: row.capture_ai_model,
@@ -223,8 +200,8 @@ async function snapshotFamily(): Promise<Snapshot> {
   return withDb(async (db) => {
     const [family, events, pairings] = await Promise.all([
       db.query<{
-        features: unknown;
-        device_writes_enabled: boolean;
+        features: string | null;
+        device_writes_enabled: number;
         capture_ai_key_enc: string | null;
         capture_ai_base_url: string | null;
         capture_ai_model: string | null;
@@ -234,12 +211,12 @@ async function snapshotFamily(): Promise<Snapshot> {
            FROM "Family" WHERE id=$1`,
         [FAMILY],
       ),
-      db.query<{ count: string }>(
-        'SELECT COUNT(*)::text AS count FROM "Event" WHERE family_id=$1',
+      db.query<{ count: number }>(
+        'SELECT COUNT(*) AS count FROM "Event" WHERE family_id=$1',
         [FAMILY],
       ),
-      db.query<{ count: string }>(
-        'SELECT COUNT(*)::text AS count FROM "DevicePairing" WHERE family_id=$1',
+      db.query<{ count: number }>(
+        'SELECT COUNT(*) AS count FROM "DevicePairing" WHERE family_id=$1',
         [FAMILY],
       ),
     ]);
@@ -247,7 +224,7 @@ async function snapshotFamily(): Promise<Snapshot> {
     const row = family.rows[0];
     return {
       features: row.features,
-      deviceWritesEnabled: row.device_writes_enabled,
+      deviceWritesEnabled: bool(row.device_writes_enabled)!,
       captureKey: row.capture_ai_key_enc,
       captureBaseUrl: row.capture_ai_base_url,
       captureModel: row.capture_ai_model,

@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
-import pg from "pg";
+import { assertLocalE2ETarget, bool, db } from "./support/db";
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect } from "./support/test";
 import { authFile, E2E_ANCHOR } from "./support/env";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 
 test.use({ storageState: authFile("parentA") });
@@ -13,23 +12,22 @@ test("inline routine steps complete and undo their exact occurrence once", async
   page,
   context,
 }) => {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
+  assertLocalE2ETarget();
   const family = FIXTURE_IDS.familyA;
   const marker = `QA ${randomUUID()}`;
   const ids = [randomUUID(), randomUUID()];
   const titles = [`${marker} pack bag`, `${marker} check lunch`];
   let metrics: boolean | undefined;
   try {
-    const original = await db.query<{ beta_metrics_enabled: boolean }>(
+    const original = await db.query<{ beta_metrics_enabled: number }>(
       'SELECT beta_metrics_enabled FROM "Family" WHERE id = $1',
       [family.family],
     );
     expect(original.rowCount).toBe(1);
-    metrics = original.rows[0].beta_metrics_enabled;
+    // D1 stores the flag as 0/1; it is written back as a boolean (-> 0/1).
+    metrics = bool(original.rows[0].beta_metrics_enabled)!;
     await db.query(
-      'UPDATE "Family" SET beta_metrics_enabled = false WHERE id = $1',
+      'UPDATE "Family" SET beta_metrics_enabled = 0 WHERE id = $1',
       [family.family],
     );
     for (let index = 0; index < ids.length; index++) {
@@ -42,7 +40,7 @@ test("inline routine steps complete and undo their exact occurrence once", async
           family.family,
           titles[index],
           family.parent,
-          E2E_ANCHOR.toISOString(),
+          E2E_ANCHOR,
           marker,
           index + 1,
         ],
@@ -141,33 +139,29 @@ test("inline routine steps complete and undo their exact occurrence once", async
       fullPage: true,
     });
   } finally {
-    try {
+    await db.query(
+      'DELETE FROM "Chore" WHERE family_id = $1 AND id = ANY($2::text[])',
+      [family.family, ids],
+    );
+    await db.query(
+      'DELETE FROM "Activity" WHERE family_id = $1 AND title LIKE $2',
+      [family.family, `%${marker}%`],
+    );
+    await db.query(
+      'DELETE FROM "Notification" WHERE user_id IN (SELECT id FROM "User" WHERE family_id = $1) AND message LIKE $2',
+      [family.family, `%${marker}%`],
+    );
+    if (metrics !== undefined)
       await db.query(
-        'DELETE FROM "Chore" WHERE family_id = $1 AND id = ANY($2::text[])',
-        [family.family, ids],
+        'UPDATE "Family" SET beta_metrics_enabled = $2 WHERE id = $1',
+        [family.family, metrics],
       );
-      await db.query(
-        'DELETE FROM "Activity" WHERE family_id = $1 AND title LIKE $2',
-        [family.family, `%${marker}%`],
-      );
-      await db.query(
-        'DELETE FROM "Notification" WHERE user_id IN (SELECT id FROM "User" WHERE family_id = $1) AND message LIKE $2',
-        [family.family, `%${marker}%`],
-      );
-      if (metrics !== undefined)
-        await db.query(
-          'UPDATE "Family" SET beta_metrics_enabled = $2 WHERE id = $1',
-          [family.family, metrics],
-        );
-      expect(
-        (
-          await db.query('SELECT id FROM "Chore" WHERE id = ANY($1::text[])', [
-            ids,
-          ])
-        ).rows,
-      ).toEqual([]);
-    } finally {
-      await db.end();
-    }
+    expect(
+      (
+        await db.query('SELECT id FROM "Chore" WHERE id = ANY($1::text[])', [
+          ids,
+        ])
+      ).rows,
+    ).toEqual([]);
   }
 });

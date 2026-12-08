@@ -19,9 +19,9 @@ import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
 import type { CaptureRecoveryEnvelope } from "../src/lib/capture-recovery";
 import { captureRecoveryStorageKey } from "../src/lib/capture-recovery";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { authFile } from "./support/env";
 import { browserFetch, browserSend, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 test.use({ storageState: authFile("parentA"), timezoneId: "America/Toronto" });
 
@@ -388,7 +388,7 @@ async function cleanupOwnedCaptureEvents(
   title: string,
   knownEventId: string | null,
 ): Promise<void> {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(fixture.userId).toBe(FIXTURE_IDS.familyA.parent);
   expect(fixture.familyId).toBe(FIXTURE_IDS.familyA.family);
 
@@ -478,7 +478,7 @@ async function cleanupOwnedCaptureEvents(
 }
 
 function assertFixtureAndLoopback(baseURL: string | undefined): void {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(baseURL).toBeTruthy();
   expect(LOOPBACK_HOSTS.has(new URL(baseURL!).hostname)).toBe(true);
 }

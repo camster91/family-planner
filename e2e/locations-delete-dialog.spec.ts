@@ -5,11 +5,11 @@ import fs from "node:fs";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { locationsEnglish, locationsSpanish } from "../src/i18n/locations";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { authFile } from "./support/env";
 import { ownFeatureAudit } from "./support/feature-audit";
 import { browserFetch, browserSend, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 test.use({ storageState: authFile("parentA") });
 const LABEL = "School and after-school activities — family pickup 李";
@@ -23,7 +23,7 @@ for (const locale of ["en", "es"] as const) {
     context,
     baseURL,
   }, info) => {
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
       new URL(baseURL!).hostname,
     );

@@ -24,7 +24,8 @@
  * idempotency records the add created, so seeded data and the visual
  * baselines are unchanged outside this file. Consume/discard history rows go
  * with their items (FK cascade). Runs at 390×844, 430×932, 800×1280,
- * 1280×800 1366×768 and 1920×1200. The fixture guard refuses production-like databases.
+ * 1280×800 1366×768 and 1920×1200. Direct SQL only runs against the loopback
+ * E2E server's local D1.
  */
 import AxeBuilder from "@axe-core/playwright";
 import { inventoryMessages } from "../src/i18n/inventory";
@@ -32,12 +33,11 @@ import { inventoryIntakeInput } from "../src/lib/inventory-intake-contract";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import type { Locator, Page, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { type E2EDb, bool, withDb } from "./support/db";
 import {
   FIXTURE_IDS,
   FIXTURE_LEGACY_MEAL_IDS,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { browserFetch, browserSend, expect, test } from "./support/test";
 
@@ -76,18 +76,10 @@ function onlyOnSomeProjects(testInfo: TestInfo) {
   );
 }
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
-/** The anchor's UTC calendar day plus `n` days (the E2E server's "today"). */
+/**
+ * The anchor's UTC calendar day plus `n` days (the E2E server's "today"). D1
+ * stores a date-only column as that midnight in Unix ms.
+ */
 function anchorDay(n: number): Date {
   return new Date(
     Date.UTC(
@@ -98,7 +90,7 @@ function anchorDay(n: number): Date {
   );
 }
 
-async function removeGroceryAdds(db: pg.Client) {
+async function removeGroceryAdds(db: E2EDb) {
   await db.query(
     `DELETE FROM "ListItem" WHERE source_key = $1 AND source_request_id IS NOT NULL`,
     [`recipe:${L.recipeLasagna}`],
@@ -109,7 +101,7 @@ async function removeGroceryAdds(db: pg.Client) {
   );
 }
 
-async function removeSpecRows(db: pg.Client) {
+async function removeSpecRows(db: E2EDb) {
   // InventoryAdjustment rows go with their items (ON DELETE CASCADE).
   await db.query(
     `DELETE FROM "InventoryItem" WHERE id LIKE 'fx_e2e_inventory_%' OR (family_id IN ($1, $2) AND name LIKE $3)`,
@@ -122,10 +114,10 @@ async function removeSpecRows(db: pg.Client) {
   await removeGroceryAdds(db);
 }
 
-async function setInventoryFeature(db: pg.Client, on: boolean) {
+async function setInventoryFeature(db: E2EDb, on: boolean) {
   const sql = on
     ? `UPDATE "Family" SET features = COALESCE(features, '{}'::jsonb) || '{"inventory":true}'::jsonb WHERE id IN ($1, $2)`
-    : `UPDATE "Family" SET features = features - 'inventory' WHERE id IN ($1, $2) AND features IS NOT NULL`;
+    : `UPDATE "Family" SET features = json_remove(features, '$.inventory') WHERE id IN ($1, $2) AND features IS NOT NULL`;
   await db.query(sql, [A.family, B.family]);
 }
 
@@ -159,7 +151,7 @@ test.beforeAll(async () => {
           extra.amount ?? null,
           extra.unit ?? null,
           location,
-          expires ? expires.toISOString().slice(0, 10) : null,
+          expires,
           addedBy,
           extra.dateKind ?? "best_before",
           extra.category ?? null,
@@ -827,11 +819,11 @@ test.describe("inventory (Family A parent)", () => {
           IDS.yogurt,
           A.family,
           YOGURT,
-          anchorDay(1).toISOString().slice(0, 10),
+          anchorDay(1),
           A.parent,
           IDS.salad,
           SALAD,
-          anchorDay(2).toISOString().slice(0, 10),
+          anchorDay(2),
         ],
       );
     });
@@ -846,7 +838,10 @@ test.describe("inventory (Family A parent)", () => {
              FROM "InventoryAdjustment" WHERE item_id = $1 ORDER BY created_at, id`,
           [id],
         );
-        return { item: item.rows[0], adjustments: adj.rows };
+        return {
+          item: item.rows[0],
+          adjustments: adj.rows.map((r) => ({ ...r, undone: bool(r.undone) })),
+        };
       });
 
     await openInventory(page);

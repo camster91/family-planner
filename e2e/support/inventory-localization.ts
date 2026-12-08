@@ -1,14 +1,13 @@
 /** Isolated #441 data and capture helpers; every record belongs to disposable fixtures. */
 import AxeBuilder from "@axe-core/playwright";
 import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { assertLocalE2ETarget, withDb } from "./db";
 import { expect, browserFetch } from "./test";
 import { E2E_ANCHOR } from "./env";
 import {
   FIXTURE_IDS,
   FIXTURE_LEGACY_MEAL_IDS,
 } from "../../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../../src/lib/fixtures/guard";
 import {
   inventoryMessages,
   type InventoryMessage,
@@ -46,16 +45,7 @@ export function msg(
     (match, key) => String(params[key] ?? match),
   );
 }
-export async function withDb<T>(fn: (db: pg.Client) => Promise<T>) {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
+export { withDb };
 export async function cleanRows() {
   await withDb(async (db) => {
     // Only this spec's records; cascades remove this spec's adjustment history.
@@ -118,7 +108,17 @@ export async function seedRows() {
     ])
       await db.query(
         "INSERT INTO \"InventoryItem\" (id,family_id,added_by,name,location,amount,unit,expires_on,date_kind,category) VALUES ($1,$2,$3,$4,$5,2,$6,$7,$8,'produce')",
-        [id, family, owner, name, location, PRIVATE_UNIT, date, kind],
+        // D1 stores a date-only expiry as its UTC midnight in Unix ms.
+        [
+          id,
+          family,
+          owner,
+          name,
+          location,
+          PRIVATE_UNIT,
+          date === null ? null : Date.parse(date),
+          kind,
+        ],
       );
     await db.query('UPDATE "InventoryItem" SET ingredient_id=$2 WHERE id=$1', [
       ITEM,
@@ -131,7 +131,7 @@ export async function guardContext(
   baseURL: string,
   locale: "en" | "es",
 ) {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
     new URL(baseURL).hostname,
   );

@@ -16,8 +16,8 @@
  *
  * Every device, pairing, PIN, audit and `device-*` rate-limit row is reset
  * before each test; parent-only canaries (ids `fx_e2e_device_*`) are inserted
- * before the tests and removed afterwards. The fixture guard refuses
- * production-like databases.
+ * before the tests and removed afterwards. Direct SQL only reaches the
+ * loopback E2E server's local D1.
  */
 import AxeBuilder from "@axe-core/playwright";
 import {
@@ -25,13 +25,12 @@ import {
   groceryText,
 } from "./support/grocery-localization";
 import type { Browser, BrowserContext, Page, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { bool, type E2EDb, withDb } from "./support/db";
 import {
   FIXTURE_EMAILS,
   FIXTURE_IDS,
   FIXTURE_PASSWORD,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { browserFetch, expect, test } from "./support/test";
 
@@ -82,18 +81,7 @@ const PROHIBITED_KEYS = [
   '"family_id"',
 ];
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
-async function resetDeviceState(db: pg.Client) {
+async function resetDeviceState(db: E2EDb) {
   // HouseholdDevice cascades to DeviceSession.
   await db.query(`DELETE FROM "HouseholdDevice" WHERE family_id = ANY($1)`, [
     FAMILIES,
@@ -116,7 +104,7 @@ async function resetDeviceState(db: pg.Client) {
   );
 }
 
-async function removeCanaries(db: pg.Client) {
+async function removeCanaries(db: E2EDb) {
   await db.query(`DELETE FROM "Transaction" WHERE id = $1`, [IDS.transaction]);
   await db.query(`DELETE FROM "Message" WHERE id = $1`, [IDS.message]);
   await db.query(`DELETE FROM "Medication" WHERE id = $1`, [IDS.medication]);
@@ -133,7 +121,7 @@ test.beforeAll(async () => {
     );
     await db.query(
       `INSERT INTO "Message" (id, family_id, sender_id, content, attachments, read_by, created_at)
-       VALUES ($1, $2, $3, 'DEVICE-CANARY-PRIVATE-MESSAGE', '{}', '{}', $4)`,
+       VALUES ($1, $2, $3, 'DEVICE-CANARY-PRIVATE-MESSAGE', '[]', '[]', $4)`,
       [IDS.message, A.family, A.parent, now],
     );
     await db.query(
@@ -1174,14 +1162,15 @@ test.describe("Shared tablet", () => {
       );
       await expect
         .poll(() =>
-          withDb(
-            async (db) =>
+          withDb(async (db) =>
+            bool(
               (
                 await db.query(
                   'SELECT device_writes_enabled FROM "Family" WHERE id = $1',
                   [A.family],
                 )
               ).rows[0].device_writes_enabled,
+            ),
           ),
         )
         .toBe(true);

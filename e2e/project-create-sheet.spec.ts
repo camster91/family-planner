@@ -10,13 +10,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { projectCreateMessages } from "../src/i18n/project-create";
 import { projectOverviewMessages } from "../src/i18n/project-overview";
 import { authFile } from "./support/env";
 import { ownFeatureAudit } from "./support/feature-audit";
 import { browserFetch, browserSend, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const MUTATING_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
@@ -146,7 +146,7 @@ for (const locale of ["en", "es"] as const) {
       page,
       context,
     }, info) => {
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       const blockedWrites: string[] = [];
       const postBodies: unknown[] = [];
       const ownedProjectIds = new Set<string>();

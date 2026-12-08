@@ -9,13 +9,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Browser, BrowserContext, Page, TestInfo } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import pg from "pg";
+import { type E2EDb, assertLocalE2ETarget, withDb } from "./support/db";
 import {
   FIXTURE_EMAILS,
   FIXTURE_IDS,
   FIXTURE_PASSWORD,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { rewardsEnglish, rewardsSpanish } from "../src/i18n/rewards";
 import { E2E_ANCHOR, authFile } from "./support/env";
@@ -70,19 +69,8 @@ type FeatureSetup = {
   cleanAudit?: (restore: boolean) => Promise<void>;
 };
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
 async function cleanupReward(
-  db: pg.Client,
+  db: E2EDb,
   id: string | undefined,
   name: string | undefined,
   childXp: number | undefined,
@@ -422,7 +410,7 @@ for (const locale of ["en", "es"] as const) {
       browser,
       baseURL,
     }, info) => {
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       const empty = await openEmpty(browser, baseURL, info, locale);
       let setup: FeatureSetup | undefined;
       try {
@@ -430,10 +418,15 @@ for (const locale of ["en", "es"] as const) {
         await expect(empty.page).toHaveURL(/\/dashboard\/today$/);
         setup = await prepareFeatures(empty.page, false);
         await empty.page.goto("/dashboard/rewards");
+        // The board streams inside a Suspense boundary: until React swaps
+        // it in, a second copy of the empty state sits in the hidden
+        // streamed segment, which getByText counts (strict-mode failure).
+        // The accessible heading query only sees the rendered copy.
         await expect(
-          empty.page.getByText(
-            locale === "es" ? "Aún no hay recompensas" : "No rewards yet",
-          ),
+          empty.page.getByRole("heading", {
+            name: locale === "es" ? "Aún no hay recompensas" : "No rewards yet",
+            exact: true,
+          }),
         ).toBeVisible();
         await expect(
           empty.page.getByRole("link", {
@@ -465,7 +458,7 @@ for (const locale of ["en", "es"] as const) {
         info.project.name !== RECOVERY_PROJECT,
         "Transport recovery runs on the smallest phone; the real empty surface retains all six responsive projects.",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       const parent = await openAs(browser, baseURL, info, "parentA", locale);
       const child = await openAs(browser, baseURL, info, "childA", locale);
       let parentSetup: FeatureSetup | undefined;
@@ -623,7 +616,7 @@ for (const locale of ["en", "es"] as const) {
         info.project.name !== RECOVERY_PROJECT,
         "Transport recovery runs on the smallest phone; the real empty surface retains all six responsive projects.",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       const parent = await openAs(browser, baseURL, info, "parentA", locale);
       const child = await openAs(browser, baseURL, info, "childA", locale);
       const runId = randomUUID();
@@ -741,7 +734,7 @@ for (const locale of ["en", "es"] as const) {
         info.project.name !== RECOVERY_PROJECT,
         "Transport recovery runs on the smallest phone; the real empty surface retains all six responsive projects.",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       const parent = await openAs(browser, baseURL, info, "parentA", locale);
       const child = await openAs(browser, baseURL, info, "childA", locale);
       const runId = randomUUID();

@@ -13,13 +13,13 @@ import {
   captureRecoveryStorageKey,
 } from "../src/lib/capture-recovery";
 import { FIXTURE_IDS, FIXTURE_PASSWORD } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { messages as sharedMessages } from "../src/i18n";
 import { accountDeletionMessages } from "../src/i18n/account-deletion";
 import { navigationMessages } from "../src/i18n/navigation";
 import { settingsMessages } from "../src/i18n/settings";
 import { authFile } from "./support/env";
 import { browserFetch, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const PROJECTS = new Set(["phone-390x844", "desktop-1366x768"]);
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -180,7 +180,7 @@ for (const locale of ["en", "es"] as const) {
           !PROJECTS.has(info.project.name),
           "Capture purge runs on representative phone and desktop sizes",
         );
-        assertFixtureTargetAllowed(process.env);
+        assertLocalE2ETarget();
         expect(LOOPBACK_HOSTS.has(new URL(baseURL!).hostname)).toBe(true);
 
         let guardInstalled = false;
@@ -260,7 +260,7 @@ for (const locale of ["en", "es"] as const) {
             !PROJECTS.has(info.project.name),
             "Capture purge runs on representative phone and desktop sizes",
           );
-          assertFixtureTargetAllowed(process.env);
+          assertLocalE2ETarget();
           expect(LOOPBACK_HOSTS.has(new URL(baseURL!).hostname)).toBe(true);
 
           let guardInstalled = false;

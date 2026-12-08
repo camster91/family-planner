@@ -7,12 +7,11 @@
  * shows "Saved, will sync", then syncs once when the connection returns (one
  * completion, one stored receipt); a tick queued before the chore was done and
  * undone elsewhere is refused on replay, the chore comes back and the child is
- * told briefly. The fixture guard refuses production-like databases.
+ * told briefly. Direct SQL only reaches the loopback E2E server's local D1.
  */
 import type { Page, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { type E2EDb, withDb } from "./support/db";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { goOffline, goOnline } from "./support/network";
 import { expect, test } from "./support/test";
@@ -23,18 +22,7 @@ const PROJECTS = ["phone-390x844", "desktop-1366x768"];
 const CHORE = "fx_e2e_kid_offline_chore";
 const TITLE = "E2E offline feed the fish";
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
-async function removeSpecRows(db: pg.Client) {
+async function removeSpecRows(db: E2EDb) {
   await db.query(`DELETE FROM "Chore" WHERE id = $1`, [CHORE]);
   await db.query(
     `DELETE FROM "Activity" WHERE family_id = $1 AND title LIKE $2`,
@@ -46,7 +34,7 @@ async function removeSpecRows(db: pg.Client) {
   );
 }
 
-async function insertSpecRows(db: pg.Client) {
+async function insertSpecRows(db: E2EDb) {
   const today = new Date(
     Date.UTC(
       E2E_ANCHOR.getUTCFullYear(),

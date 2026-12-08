@@ -2,14 +2,14 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, browserFetch } from "./support/test";
 import { authFile } from "./support/env";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { familyOverviewMessages } from "../src/i18n/family-overview";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
+import { assertLocalE2ETarget } from "./support/db";
 
 test.use({ storageState: authFile("parentA") });
 test.beforeEach(async ({ context, baseURL }) => {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
     new URL(baseURL!).hostname,
   );

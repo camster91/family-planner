@@ -21,8 +21,7 @@ import type {
   TestInfo,
 } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import pg from "pg";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
+import { assertLocalE2ETarget, bool, ms, withDb } from "./support/db";
 import { E2E_ANCHOR } from "./support/env";
 import { onboardingEnglish } from "../src/i18n/onboarding";
 import { browserFetch, expect, loginViaUi, test } from "./support/test";
@@ -104,27 +103,14 @@ function clientIp(info: TestInfo): string {
 }
 
 function loopbackDatabase(): void {
-  const target = assertFixtureTargetAllowed(process.env);
+  const target = assertLocalE2ETarget();
   const host = (target.host ?? "").replace(/^\[|\]$/g, "").toLowerCase();
   if (!(
     host === "localhost" ||
     host === "::1" ||
     /^127(?:\.\d{1,3}){3}$/.test(host)
   )) {
-    throw new Error(
-      "Profile chore E2E requires a loopback DATABASE_URL target",
-    );
-  }
-}
-
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  loopbackDatabase();
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
+    throw new Error("Profile chore E2E requires a loopback E2E server");
   }
 }
 
@@ -327,7 +313,7 @@ async function enableOwnedDeviceWrites(
   x: OwnedNames,
 ): Promise<{ familyId: string; original: boolean }> {
   return withDb(async (db) => {
-    const row = await db.query<{ id: string; device_writes_enabled: boolean }>(
+    const row = await db.query<{ id: string; device_writes_enabled: number }>(
       `SELECT f.id, f.device_writes_enabled FROM "Family" f JOIN "User" u ON u.family_id=f.id WHERE u.email=$1 AND f.name=$2`,
       [x.parent.email, x.family],
     );
@@ -338,7 +324,7 @@ async function enableOwnedDeviceWrites(
     );
     return {
       familyId: row.rows[0].id,
-      original: row.rows[0].device_writes_enabled,
+      original: bool(row.rows[0].device_writes_enabled) === true,
     };
   });
 }
@@ -749,11 +735,11 @@ async function cleanupOwned(x: OwnedNames): Promise<void> {
     ];
     if (!familyIds.length && !users.rows.length) return;
     const deviceRows = await db.query<{ id: string }>(
-      `SELECT id FROM "HouseholdDevice" WHERE family_id=ANY($1)`,
+      `SELECT id FROM "HouseholdDevice" WHERE family_id = ANY($1)`,
       [familyIds],
     );
     const pairingRows = await db.query<{ id: string }>(
-      `SELECT id FROM "DevicePairing" WHERE family_id=ANY($1)`,
+      `SELECT id FROM "DevicePairing" WHERE family_id = ANY($1)`,
       [familyIds],
     );
     const rateLimitKeys = [
@@ -768,22 +754,24 @@ async function cleanupOwned(x: OwnedNames): Promise<void> {
       ]),
       ...familyIds.map((id) => `device-pair-create-fam:${id}`),
     ];
-    await db.query(`DELETE FROM "HouseholdDevice" WHERE family_id=ANY($1)`, [
+    await db.query(`DELETE FROM "HouseholdDevice" WHERE family_id = ANY($1)`, [
       familyIds,
     ]);
-    await db.query(`DELETE FROM "DevicePairing" WHERE family_id=ANY($1)`, [
+    await db.query(`DELETE FROM "DevicePairing" WHERE family_id = ANY($1)`, [
       familyIds,
     ]);
-    await db.query(`DELETE FROM "DeviceAuditEvent" WHERE family_id=ANY($1)`, [
+    await db.query(`DELETE FROM "DeviceAuditEvent" WHERE family_id = ANY($1)`, [
       familyIds,
     ]);
-    await db.query(`DELETE FROM "Chore" WHERE family_id=ANY($1)`, [familyIds]);
-    await db.query(`DELETE FROM "Family" WHERE id=ANY($1)`, [familyIds]);
-    await db.query(`DELETE FROM "User" WHERE id=ANY($1)`, [
+    await db.query(`DELETE FROM "Chore" WHERE family_id = ANY($1)`, [
+      familyIds,
+    ]);
+    await db.query(`DELETE FROM "Family" WHERE id = ANY($1)`, [familyIds]);
+    await db.query(`DELETE FROM "User" WHERE id = ANY($1)`, [
       users.rows.map((row) => row.id),
     ]);
     await db.query(
-      `DELETE FROM "RateLimitEntry" WHERE key LIKE $1 OR key=ANY($2)`,
+      `DELETE FROM "RateLimitEntry" WHERE key LIKE $1 OR key = ANY($2)`,
       [`%${x.prefix}%`, rateLimitKeys],
     );
   });
@@ -799,7 +787,7 @@ test.describe.serial("email-free profile chore vertical", () => {
       "Requires HOUSEHOLD_PROFILE_SETUP_ENABLED=1, HOUSEHOLD_PROFILE_CHORE_ENABLED=1 and HOUSEHOLD_PROFILE_CHORE_ROLLBACK_READY=1",
     );
     test.setTimeout(240_000);
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     const x = names(info);
     const ip = clientIp(info);
     let tabletContext: BrowserContext | undefined;
@@ -900,16 +888,32 @@ test.describe.serial("email-free profile chore vertical", () => {
         tablet.page.getByTestId("board-chore").filter({ hasText: x.chore }),
       ).toBeVisible();
 
-      const completeAgain = tablet.page.waitForResponse(
-        (response) =>
-          response.url().endsWith(`/api/device/chores/${choreId}/complete`) &&
-          response.request().method() === "POST",
+      const isCompleteAgain = (request: { url(): string; method(): string }) =>
+        request.url().endsWith(`/api/device/chores/${choreId}/complete`) &&
+        request.method() === "POST";
+      const completeAgain = tablet.page.waitForResponse((response) =>
+        isCompleteAgain(response.request()),
       );
-      await tablet.page
-        .getByTestId("board-chore")
-        .filter({ hasText: x.chore })
-        .getByRole("button")
-        .click();
+      // The board keeps the chore "busy" until the Undo request's body has
+      // been read, a moment after the response event the wait above saw. A
+      // tap in that window is ignored without a request (board-actions.ts
+      // tickChore), so tap again only while no completion has been sent.
+      let completeAgainSent = false;
+      tablet.page.on("request", (request) => {
+        if (isCompleteAgain(request)) completeAgainSent = true;
+      });
+      await expect(async () => {
+        if (!completeAgainSent) {
+          await tablet.page
+            .getByTestId("board-chore")
+            .filter({ hasText: x.chore })
+            .getByRole("button")
+            .click({ timeout: 5_000 });
+        }
+        await expect
+          .poll(() => completeAgainSent, { timeout: 2_000 })
+          .toBe(true);
+      }).toPass({ timeout: 30_000 });
       expect((await completeAgain).status()).toBe(200);
       await expect(tablet.page.getByTestId("undo-toast")).toBeVisible();
 
@@ -992,7 +996,7 @@ test.describe.serial("email-free profile chore vertical", () => {
       "Requires all profile gates plus HOUSEHOLD_PROFILE_CHORE_RECURRENCE_ENABLED=1",
     );
     test.setTimeout(300_000);
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     const x = names(info);
     const ip = clientIp(info);
     const today = E2E_ANCHOR.toISOString().slice(0, 10);
@@ -1019,12 +1023,12 @@ test.describe.serial("email-free profile chore vertical", () => {
       const rows = await withDb(async (db) => {
         const result = await db.query<{
           id: string;
-          due_date: Date;
+          due_date: number;
           status: string;
           frequency: string;
-          weekly_days: number[];
+          weekly_days: string;
           recurrence_id: string | null;
-          is_template: boolean;
+          is_template: number;
           assigned_member_id: string | null;
         }>(
           `SELECT id, due_date, status, frequency, weekly_days, recurrence_id, is_template, assigned_member_id
@@ -1033,7 +1037,12 @@ test.describe.serial("email-free profile chore vertical", () => {
             ORDER BY due_date, id`,
           [familyId, recurring.recurrenceId],
         );
-        return result.rows;
+        return result.rows.map((row) => ({
+          ...row,
+          due_date: ms(row.due_date)!,
+          weekly_days: JSON.parse(row.weekly_days) as number[],
+          is_template: bool(row.is_template) === true,
+        }));
       });
       expect(rows.length).toBeGreaterThanOrEqual(2);
       expect(rows.length).toBeLessThanOrEqual(8);
@@ -1153,7 +1162,7 @@ test.describe.serial("email-free profile chore vertical", () => {
       const afterDevice = await withDb(async (db) => {
         const result = await db.query<{
           id: string;
-          due_date: Date;
+          due_date: number;
           status: string;
         }>(
           `SELECT id, due_date, status FROM "Chore"
@@ -1161,7 +1170,10 @@ test.describe.serial("email-free profile chore vertical", () => {
             ORDER BY due_date, id`,
           [familyId, recurring.recurrenceId],
         );
-        return result.rows;
+        return result.rows.map((row) => ({
+          ...row,
+          due_date: ms(row.due_date)!,
+        }));
       });
       expect(afterDevice.find((row) => row.id === current!.id)?.status).toBe(
         "completed",
@@ -1212,7 +1224,7 @@ test.describe.serial("email-free profile chore vertical", () => {
       const afterVerify = await withDb(async (db) => {
         const result = await db.query<{
           id: string;
-          due_date: Date;
+          due_date: number;
           status: string;
         }>(
           `SELECT id, due_date, status FROM "Chore"
@@ -1220,7 +1232,10 @@ test.describe.serial("email-free profile chore vertical", () => {
             ORDER BY due_date, id`,
           [familyId, recurring.recurrenceId],
         );
-        return result.rows;
+        return result.rows.map((row) => ({
+          ...row,
+          due_date: ms(row.due_date)!,
+        }));
       });
       expect(afterVerify.find((row) => row.id === current!.id)?.status).toBe(
         "verified",
@@ -1287,7 +1302,7 @@ test.describe.serial("email-free profile chore vertical", () => {
       "Requires HOUSEHOLD_PROFILE_SETUP_ENABLED=1, HOUSEHOLD_PROFILE_CHORE_ENABLED=1 and HOUSEHOLD_PROFILE_CHORE_ROLLBACK_READY=1",
     );
     test.setTimeout(300_000);
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     const x = names(info);
     const ip = clientIp(info);
     // Keep the fixture within ROUTINE_NAME_MAX (40) while retaining a unique

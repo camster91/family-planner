@@ -10,12 +10,11 @@ import AxeBuilder from "@axe-core/playwright";
 import type { BrowserContext, Page, Route, TestInfo } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import pg from "pg";
+import { withDb } from "./support/db";
 import { choreOverviewMessages } from "../src/i18n/chore-overview";
 import { choreVerificationMessages } from "../src/i18n/chore-verification";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { expect, test } from "./support/test";
@@ -47,17 +46,6 @@ function fixtureFor(info: TestInfo, locale: Locale): Fixture {
   };
 }
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
 async function seedFixture(fixture: Fixture) {
   await withDb(async (db) => {
     await db.query(`DELETE FROM "Chore" WHERE id = $1`, [fixture.id]);
@@ -71,7 +59,8 @@ async function seedFixture(fixture: Fixture) {
         A.family,
         fixture.title,
         A.child,
-        FIXTURE_TIMESTAMP,
+        // D1 timestamps are Unix ms; db.ts sends a Date as ms.
+        E2E_ANCHOR,
         A.parent,
       ],
     );
