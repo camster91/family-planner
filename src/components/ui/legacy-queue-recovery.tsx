@@ -21,12 +21,12 @@ export function LegacyQueueRecovery({ queue }: { queue: OfflineQueue }) {
   const [page, setPage] = useState(0);
   const action = useRef(false);
   const identity = useRef(queue);
-  identity.current = queue;
   const generation = useRef(0);
   usePendingFormNavigationController(busy);
-  useEffect(() => {
-    generation.current++;
-    action.current = false;
+  // A different queue starts a fresh review.
+  const [reviewed, setReviewed] = useState(queue);
+  if (reviewed !== queue) {
+    setReviewed(queue);
     setPreview(null);
     setChoices({});
     setFrozen(false);
@@ -37,8 +37,15 @@ export function LegacyQueueRecovery({ queue }: { queue: OfflineQueue }) {
     setError(null);
     setMoved(false);
     setPage(0);
+  }
+  useEffect(() => {
+    // The counter itself, not a value read from it, is bumped on cleanup.
+    const generations = generation;
+    identity.current = queue;
+    generations.current++;
+    action.current = false;
     return () => {
-      generation.current++;
+      generations.current++;
     };
   }, [queue]);
   async function load() {

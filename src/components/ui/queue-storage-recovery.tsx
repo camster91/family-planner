@@ -41,11 +41,16 @@ export function QueueStorageRecovery({
   const [busy, setBusy] = React.useState(false);
   const generation = React.useRef(0);
   const retrying = React.useRef(false);
+  // A different queue starts with no retry in progress.
+  const [busyQueue, setBusyQueue] = React.useState(queue);
+  if (busyQueue !== queue) {
+    setBusyQueue(queue);
+    setBusy(false);
+  }
 
   React.useEffect(() => {
     const current = ++generation.current;
     retrying.current = false;
-    setBusy(false);
     return () => {
       generation.current = current + 1;
     };

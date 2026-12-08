@@ -42,6 +42,9 @@ function needsReview(op: QueuedOperation) {
     (op.state === "failed" || op.state === "conflict")
   );
 }
+function reviewOps(queue: OfflineQueue | null): QueuedOperation[] {
+  return queue?.usesOwnerRecovery?.() ? queue.list().filter(needsReview) : [];
+}
 /** Names come only from current scoped canonical reads; old content is hidden until validated. */
 export function RecoveredQueueChanges({
   queue,
@@ -61,9 +64,11 @@ export function RecoveredQueueChanges({
   const open = externalOpen ?? localOpen;
   const setOpen = (value: boolean) =>
     onOpenChange ? onOpenChange(value) : setLocalOpen(value);
-  const [ops, setOps] = useState<QueuedOperation[]>([]);
+  const [ops, setOps] = useState<QueuedOperation[]>(() => reviewOps(queue));
   const [reviewed, setReviewed] = useState<Record<string, Reviewed>>({});
-  const [loading, setLoading] = useState(false);
+  const hasReviewOps = ops.length > 0;
+  const shouldReview = Boolean(open && queue && hasReviewOps);
+  const [loading, setLoading] = useState(shouldReview);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<"retryRequested" | "discarded" | null>(
@@ -71,39 +76,53 @@ export function RecoveredQueueChanges({
   );
   const [discard, setDiscard] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  // A different queue starts clean, with its rows read straight away.
+  const [shownQueue, setShownQueue] = useState(queue);
+  if (shownQueue !== queue) {
+    setShownQueue(queue);
+    setBusy(false);
+    setDiscard(null);
+    setNotice(null);
+    setOps(reviewOps(queue));
+  }
+  // Each open/refresh (and each new queue or device) drops the earlier
+  // verdicts and starts a new review read when there are rows to review.
+  const reviewKey = [open, queue, deviceClient, reload, hasReviewOps] as const;
+  const [readKey, setReadKey] = useState(reviewKey);
+  if (reviewKey.some((value, index) => value !== readKey[index])) {
+    setReadKey(reviewKey);
+    setReviewed({});
+    setLoading(shouldReview);
+    if (shouldReview) setFailed(false);
+  }
   const busyRef = useRef(false);
   const sequence = useRef(0);
   const mounted = useRef(true);
   const queueIdentity = useRef(queue);
-  queueIdentity.current = queue;
   const entriesRef = useRef<QueueReviewEntry[]>([]);
   const payloadsRef = useRef(new Map<string, string>());
   usePendingFormNavigationController(busy);
   useEffect(() => {
+    // The counter itself, not a value read from it, is bumped on cleanup.
+    const sequences = sequence;
     mounted.current = true;
     return () => {
       mounted.current = false;
-      sequence.current++;
+      sequences.current++;
     };
   }, []);
   useEffect(() => {
+    queueIdentity.current = queue;
     busyRef.current = false;
-    setBusy(false);
-    setDiscard(null);
-    setNotice(null);
-    if (!queue) {
-      setOps([]);
-      return;
-    }
+    if (!queue) return;
     let current = true;
     const update = () => {
       if (!current) return;
-      setOps(
-        queue.usesOwnerRecovery?.() ? queue.list().filter(needsReview) : [],
-      );
+      setOps(reviewOps(queue));
       if (queue.hasStorageReadError()) setReviewed({});
     };
-    update();
+    // The rows were read while rendering; anything that changed before this
+    // subscription is picked up once the queue is ready.
     const unsubscribe = queue.subscribe(update);
     void queue.ready.then(update);
     return () => {
@@ -111,22 +130,18 @@ export function RecoveredQueueChanges({
       unsubscribe();
     };
   }, [queue]);
-  entriesRef.current = ops.map(reviewEntry);
-  payloadsRef.current = new Map(
-    ops.map((op) => [op.id, canonicalBodySignature(op.payload)]),
-  );
-  const hasReviewOps = ops.length > 0;
+  // The review read below sends the rows as they were when it started.
+  useEffect(() => {
+    entriesRef.current = ops.map(reviewEntry);
+    payloadsRef.current = new Map(
+      ops.map((op) => [op.id, canonicalBodySignature(op.payload)]),
+    );
+  }, [ops]);
   useEffect(() => {
     const current = ++sequence.current;
-    setReviewed({});
     const entries = entriesRef.current;
     const payloads = payloadsRef.current;
-    if (!open || !queue || !hasReviewOps) {
-      setLoading(false);
-      return;
-    }
-    setFailed(false);
-    setLoading(true);
+    if (!open || !queue || !hasReviewOps) return;
     void (async () => {
       try {
         let body: unknown;
