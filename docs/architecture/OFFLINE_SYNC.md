@@ -2,6 +2,8 @@
 
 Family Planner should remain useful during short home-network outages without creating duplicate or conflicting household state.
 
+> PostgreSQL was retired on 2026-12-08; dated notes below that mention Postgres, migrate.js or PG suites are history. Schema now lives in `database/cloudflare/`.
+
 ## MVP read behaviour
 
 Personal inventory (#125, source candidate 2026-10-19) keeps its last successful
@@ -63,8 +65,8 @@ account/auth/password/PIN, pairing/elevation, invites, exports and medical recor
   (Undo is never queued). Target `chore:<id>`, so a repeat tap replaces the earlier intent.
 - **Retries:** the receipt (action `chore.complete`, user scope, 7 days) is checked before
   anything else. A retry after a lost response replays the first answer
-  (`Idempotency-Replayed: true`) and never completes or adds an activity twice. PostgreSQL uses
-  `withIdempotency`; D1 writes the receipt in the same native batch as the completion. Completion
+  (`Idempotency-Replayed: true`) and never completes or adds an activity twice. D1 writes the receipt in the same native batch as the
+  completion. Completion
   never awards XP (only a parent's check does), so there is nothing to double-award.
 - **Conflicts (all final for the queue, never retried):** reassigned since the tap → 409
   `CHORE_REASSIGNED`; completion state moved and the chore is open again (done then undone, or
@@ -78,7 +80,7 @@ account/auth/password/PIN, pairing/elevation, invites, exports and medical recor
   kid home opens the person queue on mount (like the grocery list) so its owner is confirmed
   while online. Code: `src/components/dashboard/use-chore-completion-sync.ts`.
 - **Tests:** `src/lib/__tests__/offline-queue.test.ts` (entry), `src/app/api/chores/__tests__/complete-offline-replay.test.ts`
-  (PostgreSQL harness), `scripts/cloudflare/fixtures/chore-state.ts` (D1 smoke),
+  (two-household in-memory harness), `scripts/cloudflare/fixtures/chore-state.ts` (D1 smoke),
   `src/components/dashboard/__tests__/KidHome-offline.test.tsx` (UI states),
   `e2e/kid-offline-chore.spec.ts`.
 
@@ -117,7 +119,7 @@ Personal `list-item.grocery-add` v1 fixes POST `/api/lists/items/grocery-add` an
 submitted grocery/shopping text, never generic list notes, unsubmitted drafts, quantity, price,
 attribution names, credentials or extra fields. The strict new route requires a key, current person
 session, lists feature, household ownership and current grocery/shopping type before replay, and
-rechecks type under the canonical list-row lock. Quantity is 1 and attribution is the signed-in
+rechecks type inside the D1 batch that writes the item (read witness, retried on conflict). Quantity is 1 and attribution is the signed-in
 person. Item and replay response commit atomically through the same canonical writer as the generic
 and tablet routes. Device identity cannot authenticate this route.
 
@@ -139,8 +141,8 @@ browser tablet receives the updated canonical shopping count/version through its
 version timer without reloading; the board deliberately shows only the oldest five rows, so this
 is count/version propagation evidence, not every-item visibility or all collaborative-edit convergence.
 The queue/component tests cover memory-only warnings, limits, late persistence, namespace isolation
-and immutable expired/reused keys; PostgreSQL tests prove strict-route concurrency and a list type
-change during the lock wait. Local captures include pending, failed, missing-list and confirmed states.
+and immutable expired/reused keys; D1 tests (`src/app/api/lists/__tests__/create-idempotency.d1.test.ts`) prove strict-route
+concurrency and that a list changed away from grocery refuses the strict add. Local captures include pending, failed, missing-list and confirmed states.
 
 Compatibility/rollback: the new route is additive, with no schema change, and old generic create
 clients retain their existing behavior. Existing v1 tick/device queue envelopes are unchanged.
@@ -273,10 +275,11 @@ one is in flight, the newer one waits behind it so the server receives them in o
 Tick/untick sends the explicit desired state (`checked: true|false`), never a toggle. Two devices converge
 by **last write received by the server wins**. Setting an item to the state it already has is a no-op, so a
 duplicate, a replay or a second device making the same change keeps the original `checked_by`/`checked_at`.
-The compare-and-write is atomic: `src/lib/list-item-update.ts` locks the item row (`SELECT … FOR UPDATE`) in
-one transaction, so concurrent requests apply in lock order, each compares against its predecessor's committed
-state, and each response is the row exactly as that request left it (proved against Postgres with deliberately
-contended opposite updates in `src/lib/__tests__/list-item-update.d1.test.ts`).
+The compare-and-write is atomic: on D1 (`updateD1ListItem`, `src/lib/cloudflare/list-write.ts`) the update and
+its receipt are one batch that first re-checks the item row it read (read witness) and is planned again on a write
+conflict, so each request compares against the committed state and each response is the row exactly as that
+request left it (proved on the D1 harness with deliberately contended opposite updates in
+`src/lib/__tests__/list-item-update.d1.test.ts`).
 A late replay of an old key never re-applies it (the stored response is returned). The known cost: an offline
 device that reconnects after another person changed the same item overwrites that change; for a grocery tick
 the result is visible on both devices and one tap undoes it. Quantity/text edits will need version checks when
@@ -327,8 +330,8 @@ they become queueable.
 - `src/lib/__tests__/idempotency.test.ts`: replay, 422 key reuse, cross-user and cross-household isolation,
   in-progress 409, lock takeover, error release, expiry, pruning and the body cap.
 - `src/app/api/lists/__tests__/idempotency.test.ts`: the route on the two-household harness.
-- `src/lib/__tests__/idempotency.integration.test.ts` (`RUN_DB_INTEGRATION=1`): concurrent duplicates against
-  Postgres run the effect exactly once.
+- `src/lib/cloudflare/__tests__/idempotency.d1.test.ts` (D1 harness): concurrent duplicates with one key apply
+  the effect exactly once.
 - `src/lib/__tests__/list-item-update.d1.test.ts` (D1 harness): contended opposite ticks
   end in the last received state, each response is its real outcome, and same-state ticks keep attribution.
 - `e2e/sync.spec.ts`: offline tick → pending → reload → reconnect → synced once; lost response → replay;
