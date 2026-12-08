@@ -1,18 +1,11 @@
-jest.mock('next/server', () => require('@/__tests__/helpers/two-household').nextServerMock)
-jest.mock('next/headers', () => require('@/__tests__/helpers/two-household').nextHeadersMock)
-jest.mock('@/lib/session', () => require('@/__tests__/helpers/two-household').sessionMock)
-jest.mock('@/lib/feature-gate-server', () => ({ featureGate: jest.fn(async () => null) }))
-
-import { POST } from '../create/route'
-import { db, req, writesTo } from '@/__tests__/helpers/two-household'
+// Custom lists stay plain checklists, and list names are validated. Pure
+// schema/display checks: no route or database is involved (the list create
+// route's household behaviour is covered by create-idempotency.d1.test.ts).
 import { createListSchema } from '@/lib/validations'
 import { isGroceryListType } from '@/lib/grocery-display'
 
-beforeEach(() => { db.reset(); jest.clearAllMocks() })
 it('keeps custom as a plain checklist and validates names', () => {
   expect(isGroceryListType('custom')).toBe(false)
   expect(createListSchema.safeParse({ name: ' ', type: 'custom' }).success).toBe(false)
   expect(createListSchema.safeParse({ name: 'Trip', type: 'unrecognized' }).success).toBe(false)
 })
-
-const cover = '/api/files/chores/abcdef0123456789.jpg'
