@@ -729,6 +729,15 @@ jobs:
         # Retained PostgreSQL modules still need their generated types while
         # D1 routes are ported. Generation does not connect to a database.
         run: npx prisma generate
+      # Next.js build cache only (compiler output keyed by source); the built
+      # Worker and household data are never cached.
+      - name: Cache Next.js build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'public/**', 'next.config.*', 'tsconfig.json', 'postcss.config.*') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
       - name: Build Worker without deployment
         shell: bash
         run: |
