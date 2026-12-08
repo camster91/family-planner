@@ -4,10 +4,9 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 const globLiteral = (path) => path.replace(/[[\]]/g, '\\$&')
 
 // React Compiler lint backlog: files not yet reviewed for these rules.
-// react-hooks/set-state-in-effect: 128 findings left in 96 files (count per file).
+// react-hooks/set-state-in-effect: 125 findings left in 95 files (count per file).
 const SET_STATE_IN_EFFECT_TODO = [
-  'src/app/dashboard/inventory/InventoryClient.tsx', // 2
-  'src/app/dashboard/inventory/ScanFridgeDialog.tsx', // 2
+  'src/app/dashboard/inventory/InventoryClient.tsx', // 1
   'src/app/dashboard/lists/ListsClient.tsx', // 1
   'src/app/dashboard/lists/PendingTickRecovery.tsx', // 1
   'src/app/dashboard/lists/[listId]/ListDetailClient.tsx', // 1
@@ -104,10 +103,8 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/lib/person-filter-preference.ts', // 1
 ]
 
-// react-hooks/refs: 409 findings left in 66 files (count per file).
+// react-hooks/refs: 357 findings left in 64 files (count per file).
 const REFS_TODO = [
-  'src/app/dashboard/inventory/InventoryClient.tsx', // 48
-  'src/app/dashboard/inventory/ScanFridgeDialog.tsx', // 4
   'src/app/dashboard/lists/PendingTickRecovery.tsx', // 1
   'src/app/dashboard/lists/[listId]/ListDetailClient.tsx', // 1
   'src/app/dashboard/lists/[listId]/use-list-item-sync.ts', // 1

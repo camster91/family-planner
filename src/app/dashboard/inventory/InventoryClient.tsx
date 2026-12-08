@@ -98,13 +98,18 @@ function InventoryContent({
   const { change: sendStockChange } = useInventoryWrites()
   const recoveryBlocked = useInventoryRecoveryBlocked()
   const readScope = intakeContext ? inventoryReadScopeValue(intakeContext) : undefined
-  const originalReadScope = React.useRef(readScope).current
+  // The scope this page opened with; a different one later blocks reads.
+  const [originalReadScope] = React.useState(readScope)
   const scopeRef = React.useRef(readScope)
-  scopeRef.current = readScope
   const [readAccessLost, setReadAccessLost] = React.useState<InventoryReadAccess>(null)
   const readBlocked = readAccessLost !== null || readScope !== originalReadScope
+  // Read by stock-change callbacks after their requests settle; load() also
+  // marks a lost read as blocked at once, before the next render.
   const blockedRef = React.useRef(readBlocked)
-  blockedRef.current = readBlocked
+  React.useLayoutEffect(() => {
+    scopeRef.current = readScope
+    blockedRef.current = readBlocked
+  })
   const readGeneration = React.useRef(0)
   const readRequest = React.useRef<AbortController | null>(null)
   const mounted = React.useRef(true)
@@ -127,7 +132,14 @@ function InventoryContent({
   const [scanning, setScanning] = React.useState(false)
   const [barcodeScanning, setBarcodeScanning] = React.useState(false)
   const [cookingOpen, setCookingOpen] = React.useState(!!cookingSource)
-  React.useEffect(() => { setCookingOpen(!!cookingSource) }, [cookingSource?.kind, cookingSource?.id, cookingSource?.kind === 'recipe' ? cookingSource.servings : undefined])
+  // A new cooking source (another recipe, meal or serving count) reopens or
+  // closes the sheet while rendering (previous-value pattern).
+  const cookingKey = JSON.stringify([cookingSource?.kind, cookingSource?.id, cookingSource?.kind === 'recipe' ? cookingSource.servings : undefined])
+  const [shownCookingKey, setShownCookingKey] = React.useState(cookingKey)
+  if (shownCookingKey !== cookingKey) {
+    setShownCookingKey(cookingKey)
+    setCookingOpen(!!cookingSource)
+  }
   const [restockItem, setRestockItem] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState<string | null>(null)
   const [stockChange, setStockChange] = React.useState<PendingStockChange | null>(null)
