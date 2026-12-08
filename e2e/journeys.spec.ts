@@ -9,7 +9,7 @@ import {
   FIXTURE_LONG_TEXT,
 } from "../src/lib/fixtures/dataset";
 import { authFile, E2E_ANCHOR, E2E_BASE_URL } from "./support/env";
-import { delayRoute, goOffline, goOnline } from "./support/network";
+import { goOffline, goOnline } from "./support/network";
 import {
   browserFetch,
   browserSend,
@@ -122,11 +122,21 @@ test.describe("signed out", () => {
   });
 
   test("slow sign-in shows a busy state", async ({ page }) => {
-    await delayRoute(page, "**/api/auth/login", 1_500);
+    // Hold the login request until the busy state has been seen, then let it
+    // through: deterministic, and no fixed delay.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/auth/login", async (route) => {
+      await held;
+      await route.continue();
+    });
     await loginViaUi(page, FIXTURE_EMAILS.familyA.parent);
     await expect(
       page.getByRole("button", { name: "Signing in..." }),
     ).toBeDisabled();
+    release();
     // One home (#269): a parent lands on the Today board.
     await expect(page).toHaveURL(/\/dashboard\/today$/);
   });
