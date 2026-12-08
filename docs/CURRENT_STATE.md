@@ -31,7 +31,8 @@ One page. Update it when something here stops being true; put history in
 - **Daily cron:** a Cloudflare cron trigger in `wrangler.jsonc` (09:00 UTC)
   calls `/api/cron/recurring-chores` through the Worker's `scheduled`
   handler (`src/cloudflare/scheduled-jobs.ts`). It needs the `CRON_SECRET`
-  secret. It does not sync calendars.
+  secret. It syncs stale calendar connections only when
+  `CALENDAR_AUTO_SYNC_ENABLED` is exactly `1` (off; not in `wrangler.jsonc`).
 
 ## Local development and CI
 
@@ -63,8 +64,9 @@ One page. Update it when something here stops being true; put history in
 ## Known gaps
 
 - The calendar page no longer starts an opportunistic two-way calendar
-  refresh (there is no D1 version). Connections sync with "Sync now" in
-  Settings; the daily cron does not sync them.
+  refresh. Connections sync with "Sync now" in Settings. A D1 daily refresh
+  exists behind `CALENDAR_AUTO_SYNC_ENABLED` (off; owner decision in
+  `product/CALENDAR_INTEROPERABILITY.md`).
 - About 14 library files still hold unreachable Prisma-typed helper code
   (household-lock, event-preparation runtime/storage/state-store, ai/meter,
   ai/household-setting, recurringChores, routine-schedule-expansion,
@@ -80,6 +82,7 @@ One page. Update it when something here stops being true; put history in
 |---|---|---|
 | `FAMILY_CLAUDE_AI_READY` = `"0"` | Smart Add and Ask (Claude) | Set the `FAMILY_AI_ANTHROPIC_API_KEY` secret, then `"1"` |
 | `SHARED_DEVICE_ENABLED` (unset) | Paired fridge tablets | Owner decision, then `"1"` |
+| `CALENDAR_AUTO_SYNC_ENABLED` (unset) | Daily sync of connected calendars in the existing cron | Owner decision, then `"1"` |
 
 Pull requests still open on 2026-12-07 add more: iCloud two-way calendar sync
 (#680, off by default, needs a real Apple ID test), simple mode (#677) and

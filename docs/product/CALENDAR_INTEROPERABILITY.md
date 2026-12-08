@@ -256,9 +256,10 @@ connection; they are not new offline queue actions. No background calendar
 permission, native Apple/Android calendar-store bridge or device-side credential
 store is added. Existing personal/shared-device capability boundaries stand.
 
-Supported page-triggered stale refresh and explicit Sync now are event-driven,
-not a guarantee of instant/push/continuous background sync. Source code uses
-rate limiting against stampedes; no new cron/webhook/scheduler is approved.
+Explicit Sync now is event-driven, not a guarantee of instant/push/continuous
+background sync (the page-triggered stale refresh was PostgreSQL-only and is
+gone; the optional daily refresh is below and off). Source code uses rate
+limiting against stampedes; no new cron/webhook/scheduler is approved.
 Offline/stale UI must label last-known data and preserve local drafts under the
 existing calendar/offline contract, never claim a provider accepted a change.
 Later QA must cover reconnect/callback return, lock/unmount, revoked session,
@@ -412,3 +413,45 @@ next 24 hours. In-app only: no push, email, sound or lock-screen surface.
   (local workerd/D1), `scripts/cloudflare/fixtures/event-participants.ts`
   (PostgreSQL), unit tests for the rules, validation and picker. No edge,
   production or device acceptance is claimed.
+
+## Daily background sync (owner decision; off by default) — 2026-12-08
+
+**What it does.** When switched on, the existing daily cron (09:00 UTC,
+`/api/cron/recurring-chores`) also syncs connected Google, Outlook and iCloud
+calendars that have not synced in the last 12 hours. Today a calendar only
+syncs when a parent presses **Sync now** in Settings, so changes made in
+Google can sit unseen for days. With the switch on, every calendar catches up
+at least once a day even if nobody opens the app.
+
+**How it works.** It uses the same sync as **Sync now**
+(`src/lib/cloudflare/calendar-auto-sync.ts`). At most 20 calendars per run,
+oldest first, and it stops starting new ones after 5 minutes; the rest wait
+for the next day. Each calendar is synced as the parent who connected it, only
+inside their own household. One calendar failing does not stop the others.
+Calendars that need a reconnect are skipped. Problems show the same way as
+today (the Settings banner and the health check). Logs hold counts only.
+
+**Cost and risk.**
+- No new paid service and no new schedule: it rides on the cron that already
+  runs once a day. It adds a few calls to Google/Microsoft/Apple per calendar
+  per day, well inside their free limits.
+- More Worker time and outbound requests in that one daily run. A normal
+  calendar needs a handful of requests, but one with many local changes can
+  push up to 100 events. In the worst case (all 20 pushing 100) a run could
+  reach the Workers per-run request limit; the calendars after that point
+  fail for the day and retry the next. Watch the cron's logs the first week
+  (`calendar_auto_sync.finished`, counts only).
+- It writes to people's own calendars without anyone pressing a button (only
+  the changes **Sync now** would also send). A bug would spread to every
+  connected household once a day instead of one calendar at a time.
+- Once a day is not real time. Anything faster needs a new schedule, which
+  needs a separate approval.
+
+**How to turn it on.** Set the Worker variable `CALENDAR_AUTO_SYNC_ENABLED`
+to exactly `1` (any other value, or unset, is off), then deploy. It is not
+in `wrangler.jsonc` today on purpose. To turn it off, remove it or set it to
+`0`. The cron response then reports `calendarAutoSync` counts instead of
+`{ "skipped": "disabled" }`.
+
+**Recommendation.** Turn it on after the first real Google test with a beta
+family passes, not before.
