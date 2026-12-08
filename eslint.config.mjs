@@ -15,9 +15,8 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/components/budget/BudgetDashboard.tsx', // 1
 ]
 
-// react-hooks/refs: 28 findings left in 1 files (count per file).
+// react-hooks/refs: 0 findings left in 0 files (count per file).
 const REFS_TODO = [
-  'src/components/meals/RecipeDraftBoundary.tsx', // 28
 ]
 
 const config = [
