@@ -19,8 +19,6 @@ import { lookup as dnsLookup } from 'node:dns/promises'
 import type { LookupAddress, LookupOptions } from 'node:dns'
 import { Agent, fetch as undiciFetch } from 'undici'
 import { assertPublicProviderUrl, checkProviderUrlShape, isPrivateAddress } from './outbound-url'
-import { storageBackend } from './storage-backend'
-
 export type ResolvedAddress = { address: string; family: number }
 export type Resolver = (hostname: string) => Promise<ResolvedAddress[]>
 
@@ -99,7 +97,7 @@ export interface SafeFetchOptions {
 export async function safeFetch(url: string, init: RequestInit = {}, options: SafeFetchOptions = {}): Promise<Response> {
   const shapeError = checkProviderUrlShape(url)
   if (shapeError) throw new UnsafeAddressError(shapeError)
-  if (storageBackend() === 'd1' && !options.dispatcher) {
+  if (!options.dispatcher) {
     // Native Workers global outbound only reaches the public Internet, including
     // after DNS resolution/rebinding. Keep global_fetch_strictly_public enabled
     // so same-zone requests also traverse the public front door. Never replace

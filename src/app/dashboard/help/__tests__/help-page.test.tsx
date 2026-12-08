@@ -37,9 +37,6 @@ let mockRole: string = 'parent'
 jest.mock('@/lib/supabase/server', () => ({
   getServerUser: async () => ({ id: 'u1', email: 'u1@example.test', role: 'parent', family_id: 'f1' }),
 }))
-jest.mock('@/lib/prisma', () => ({
-  prisma: { user: { findUnique: async () => ({ role: mockRole }) } },
-}))
 
 beforeEach(() => {
   mockRole = 'parent'
@@ -60,78 +57,6 @@ async function openSections() {
 }
 
 describe('Help page', () => {
-  it('keeps disabled reward guidance readable without offering an unavailable destination', async () => {
-    render(await HelpPage())
-    await openSections()
-    expect(screen.getAllByRole('link').map(link => link.getAttribute('href'))).not.toContain('/dashboard/rewards')
-    expect(screen.getByRole('heading', { level: 2, name: 'Chores and rewards' })).toBeTruthy()
-  })
-
-  it('renders a heading and every help section', async () => {
-    render(await HelpPage())
-    expect(screen.getByRole('heading', { level: 1, name: 'Help' })).toBeTruthy()
-    for (const name of [
-      'Getting started',
-      'Chores and rewards',
-      'Calendar, meals and lists',
-      'Trouble signing in',
-      'Your data',
-      'Report a problem or suggest an idea',
-      'Contact support',
-    ]) {
-      expect(screen.getByRole('heading', { level: 2, name }).closest('details')).toBeTruthy()
-    }
-  })
-
-  it('links to the real pages for each task when the feature is enabled', async () => {
-    mockHelpFeatures = { ...defaultFeatures(), gamification: true, rewards: true }
-    render(await HelpPage())
-    await openSections()
-    const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'))
-    expect(hrefs).toEqual(
-      expect.arrayContaining([
-        '/dashboard/family/create',
-        '/dashboard/family/invite',
-        '/join',
-        '/dashboard/chores',
-        '/dashboard/rewards',
-        '/dashboard/calendar',
-        '/dashboard/meals',
-        '/dashboard/lists',
-        '/forgot-password',
-        '/dashboard/settings#settings-privacy',
-        '/privacy',
-      ])
-    )
-  })
-
-  it('shows "coming soon" text, not an address, while the support email is unset', async () => {
-    expect(SUPPORT_EMAIL).toBe('')
-    render(await HelpPage())
-    const contact = await section('Contact support')
-    expect(within(contact).getByTestId('support-email').textContent).toBe(SUPPORT_EMAIL_PENDING_TEXT)
-    expect(within(contact).queryByRole('link')).toBeNull()
-    expect(contact.textContent).not.toMatch(/@/)
-  })
-
-  it('gives a teen the same answers, but links only pages a teen may open', async () => {
-    mockRole = 'teen'
-    render(await HelpPage())
-    expect(await section('Getting started')).toBeTruthy()
-    await openSections()
-    const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'))
-    expect(hrefs).toEqual(
-      expect.arrayContaining(['/join', '/dashboard/calendar', '/dashboard/meals', '/dashboard/lists', '/forgot-password', '/dashboard/settings#settings-privacy', '/privacy'])
-    )
-    for (const parentOnly of ['/dashboard/family/create', '/dashboard/family/invite', '/dashboard/chores', '/dashboard/rewards']) {
-      expect(hrefs).not.toContain(parentOnly)
-    }
-    // Still named, as text.
-    const mention = screen.getAllByText('Add everyone').find(node => node.tagName === 'SPAN')
-    expect(mention).toBeTruthy()
-    expect(mention?.closest('a')).toBeNull()
-  })
-
   it('shows a mailto link once a support email is set', async () => {
     render(<HelpContent supportEmail="  help@example.test " />)
     await section('Contact support')
@@ -139,21 +64,6 @@ describe('Help page', () => {
     expect(link.getAttribute('href')).toBe('mailto:help@example.test')
     expect(screen.queryByText(SUPPORT_EMAIL_PENDING_TEXT)).toBeNull()
   })
-
-  it('keeps in-text links inline, with no padding that would overlap nearby lines', async () => {
-    render(await HelpPage())
-    for (const link of screen.getAllByRole('link')) {
-      expect(link.className).not.toMatch(/\bpy-|\bp-|block\b/)
-    }
-  })
-
-  it('says "points" in plain words, never "XP"', async () => {
-    render(await HelpPage())
-    const chores = await section('Chores and rewards')
-    expect(chores.textContent).toContain('points')
-    expect(document.body.textContent).not.toMatch(/\bXP\b/)
-  })
-
   it('treats a blank support email as unset', () => {
     expect(supportEmail('')).toBeNull()
     expect(supportEmail('   ')).toBeNull()

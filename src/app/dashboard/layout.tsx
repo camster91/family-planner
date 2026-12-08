@@ -1,6 +1,5 @@
 import { eventRemindersReady } from "@/lib/event-reminders";
 import { EventRemindersProvider } from "@/components/providers/event-reminders-provider";
-import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
 import { readD1DashboardShell } from "@/lib/cloudflare/dashboard-shell";
 import { FoodPlanningAccess } from "@/components/meals/planning/FoodPlanningAccess";
@@ -25,7 +24,6 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import DashboardNav, { TabBar } from "@/components/layout/DashboardNav";
 import { getServerUser } from "@/lib/supabase/server";
-import { prisma } from "@/lib/prisma";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { OfflineBanner } from "@/components/ui/offline-banner";
 import CommandPaletteHost from "@/components/layout/CommandPaletteHost";
@@ -70,21 +68,14 @@ export default async function DashboardLayout({
     family_id: true,
   } as const;
   const nativeShell =
-    storageBackend() === "d1"
-      ? await readD1DashboardShell(
-          await getD1Database(),
-          sessionUser.id,
-          sessionUser.family_id ?? null,
-        )
-      : null;
+    await readD1DashboardShell(
+                await getD1Database(),
+                sessionUser.id,
+                sessionUser.family_id ?? null,
+              );
   const profile =
-    storageBackend() === "d1"
-      ? nativeShell?.profile
-      : await prisma!.user.findUnique({
-          where: { id: sessionUser.id },
-          select: profileSelect,
-        });
-  if (storageBackend() === "d1" && !profile) return <SignedOutDashboard />;
+    nativeShell?.profile;
+  if (!profile) return <SignedOutDashboard />;
   const role = profile?.role || sessionUser.role || "parent";
 
   // Server-side role gate, second line of defence behind the middleware
@@ -121,12 +112,7 @@ export default async function DashboardLayout({
 
   // Get user's family features so the client can hydrate without a roundtrip
   const familyFeatures = sessionUser?.family_id
-    ? storageBackend() === "d1"
-      ? nativeShell?.familyFeatures
-      : await prisma!.family.findUnique({
-          where: { id: sessionUser.family_id },
-          select: { features: true },
-        })
+    ? nativeShell?.familyFeatures
     : null;
   const initialFeatures = familyFeatures?.features
     ? normalizeFeatures(familyFeatures.features)
