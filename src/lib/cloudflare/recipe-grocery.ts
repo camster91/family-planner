@@ -7,7 +7,6 @@
  */
 import { randomUUID } from "node:crypto";
 import type { EffectResult } from "@/lib/idempotency";
-import type { PrismaClient } from "@prisma/client";
 import {
   ADD_FROM_RECIPE_ACTION,
   DEFAULT_GROCERY_LIST_NAME,
@@ -325,7 +324,7 @@ export async function readD1RecipeGroceryReview(
       if (isFeatureEnabled(normalizeFeatures(family?.features), "inventory")) {
         const today = resolveToday(null)!;
         const loaded = await loadCookInventory(
-          db as unknown as Pick<PrismaClient, "inventoryItem">,
+          db,
           actor.familyId,
           {
             from: today,
