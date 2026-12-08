@@ -21,7 +21,7 @@ const run = args => execFileSync(process.execPath, [wrangler, ...args], { cwd: r
 try {
   await writeFile(configPath, JSON.stringify({
     name: 'herewoven-local-list-smoke', main: path.join(root, 'scripts/cloudflare/fixtures/list-worker.ts'),
-    tsconfig: 'tsconfig.json', compatibility_date: '2026-10-13', compatibility_flags: ['nodejs_compat'],
+    tsconfig: 'tsconfig.json', compatibility_date: '2026-10-13', compatibility_flags: ['nodejs_compat'], define: { 'process.env.NODE_ENV': '"production"' },
     workers_dev: false, preview_urls: false,
     d1_databases: [{ binding: 'DB', database_name: 'local-list-smoke', database_id: '00000000-0000-0000-0000-000000000001', migrations_dir: path.join(root, 'database/cloudflare') }],
   }))
