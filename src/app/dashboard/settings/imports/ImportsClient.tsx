@@ -104,9 +104,10 @@ export default function ImportsClient({
   const suppliedOwnerKey = suppliedOwner.success
     ? JSON.stringify(suppliedOwner.data)
     : null;
-  const boundOwner = useRef<ImportOwner | null>(
+  // The owner this form was opened for; a later owner never rebinds it.
+  const [boundOwner] = useState<ImportOwner | null>(() =>
     suppliedOwner.success ? suppliedOwner.data : null,
-  ).current;
+  );
   const boundOwnerKey = boundOwner ? JSON.stringify(boundOwner) : null;
   const ownerChanged = suppliedOwnerKey !== boundOwnerKey;
   const [authorityHold, setAuthorityHold] = useState<
@@ -156,9 +157,23 @@ export default function ImportsClient({
     [],
   );
 
+  // Never rebind the old file/map/review after an account or generation
+  // change: the visible state resets while rendering, the effect retires the
+  // in-flight work.
+  const [shownOwnerChanged, setShownOwnerChanged] = useState(ownerChanged);
+  if (shownOwnerChanged !== ownerChanged) {
+    setShownOwnerChanged(ownerChanged);
+    if (ownerChanged) {
+      setPreviewReady(false);
+      setConfirmed(false);
+      setResult(null);
+      setLoading(false);
+      setReading(false);
+      setAuthorityHold("scopeChanged");
+    }
+  }
   useEffect(() => {
     if (!ownerChanged) return;
-    // Never rebind the old file/map/review after an account or generation change.
     operation.current++;
     fileRequest.current++;
     activeFileRead.current?.abort();
@@ -168,12 +183,6 @@ export default function ImportsClient({
     reviewed.current = null;
     pending.current = false;
     fileReading.current = false;
-    setPreviewReady(false);
-    setConfirmed(false);
-    setResult(null);
-    setLoading(false);
-    setReading(false);
-    setAuthorityHold("scopeChanged");
   }, [ownerChanged]);
 
   useEffect(() => {
