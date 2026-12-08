@@ -451,7 +451,9 @@ export default function RoutineStackEditor({
     [t],
   );
   const msgRef = React.useRef(msg);
-  msgRef.current = msg;
+  React.useLayoutEffect(() => {
+    msgRef.current = msg;
+  });
   const occurrenceDate = dateOnly(params.get("occurrence_date") || todayDate());
   const displayLocale = useDisplayLocale();
   // Plain words for the day, never an ISO date: "Today", "Tomorrow" or
@@ -517,7 +519,9 @@ export default function RoutineStackEditor({
   const dirtyRef = React.useRef(false);
   const savingRef = React.useRef(false);
   const draftIdRef = React.useRef(0);
-  const initialIdsRef = React.useRef<Set<string>>(new Set());
+  const [initialIds, setInitialIds] = React.useState<Set<string>>(
+    () => new Set(),
+  );
   const historyEntryRef = React.useRef<RoutineHistoryEntry | null>(null);
   const releasingHistoryRef = React.useRef<RoutineHistoryEntry | null>(null);
   const afterHistoryReleaseRef = React.useRef<(() => void) | null>(null);
@@ -703,24 +707,25 @@ export default function RoutineStackEditor({
     };
   }, [retireHistoryEntry]);
 
-  React.useEffect(() => {
-    const controller = new AbortController();
-    catalogGeneration.current++;
-    pagingController.current?.abort();
-    pagingController.current = null;
-    loadingMoreRef.current = false;
-    consumedCursors.current.clear();
+  // A new stack/day/reload starts from an empty, loading editor.
+  const loadKey = { familyId, occurrenceDate, reloadVersion, requestedStackId };
+  const [loadedKey, setLoadedKey] = React.useState<typeof loadKey | null>(null);
+  if (
+    !loadedKey ||
+    loadedKey.familyId !== familyId ||
+    loadedKey.occurrenceDate !== occurrenceDate ||
+    loadedKey.reloadVersion !== reloadVersion ||
+    loadedKey.requestedStackId !== requestedStackId
+  ) {
+    setLoadedKey(loadKey);
     setLoadingMore(false);
     setPagingError(null);
-    let active = true;
     setLoading(true);
     setLoadError(null);
     setScheduleHandoff(false);
     setSaveError(null);
-    setSubmissionState(null);
-    idempotencyKeyRef.current = null;
-    resetHistoryOwnership();
-    clearDirty();
+    setSubmission(null);
+    setDirty(false);
     setNextCursor(null);
     setCandidates([]);
     setAssignmentOptions([]);
@@ -730,6 +735,19 @@ export default function RoutineStackEditor({
     setNewTitle("");
     setNewAssignee("");
     setStackId(requestedStackId);
+  }
+  React.useEffect(() => {
+    const controller = new AbortController();
+    catalogGeneration.current++;
+    pagingController.current?.abort();
+    pagingController.current = null;
+    loadingMoreRef.current = false;
+    consumedCursors.current.clear();
+    let active = true;
+    submissionRef.current = null;
+    idempotencyKeyRef.current = null;
+    resetHistoryOwnership();
+    dirtyRef.current = false;
 
     const load = async () => {
       try {
@@ -787,8 +805,10 @@ export default function RoutineStackEditor({
         const loadedSteps = stack
           ? stack.steps.map((step) => fromReadStep(step, step.id))
           : [];
-        initialIdsRef.current = new Set(
-          loadedSteps.flatMap((step) => (step.choreId ? [step.choreId] : [])),
+        setInitialIds(
+          new Set(
+            loadedSteps.flatMap((step) => (step.choreId ? [step.choreId] : [])),
+          ),
         );
         setSteps(loadedSteps);
         clearDirty();
@@ -833,10 +853,8 @@ export default function RoutineStackEditor({
     setSubmissionState,
   ]);
 
-  React.useEffect(() => {
-    if (!newAssignee && assignmentOptions[0])
-      setNewAssignee(assignmentOptionValue(assignmentOptions[0]));
-  }, [assignmentOptions, newAssignee]);
+  if (!newAssignee && assignmentOptions[0])
+    setNewAssignee(assignmentOptionValue(assignmentOptions[0]));
 
   const editingLocked = saving || submission !== null;
 
@@ -940,7 +958,7 @@ export default function RoutineStackEditor({
     setSteps((current) =>
       current.filter((item) => item.draftId !== step.draftId),
     );
-    if (step.choreId && initialIdsRef.current.has(step.choreId)) {
+    if (step.choreId && initialIds.has(step.choreId)) {
       setRemoveChoreIds((current) =>
         current.includes(step.choreId!) ? current : [...current, step.choreId!],
       );
@@ -1326,7 +1344,7 @@ export default function RoutineStackEditor({
                         {step.title}
                       </p>
                       <p className="text-footnote text-label-secondary">
-                        {step.choreId && initialIdsRef.current.has(step.choreId)
+                        {step.choreId && initialIds.has(step.choreId)
                           ? msg("existing")
                           : msg("drafted")}{" "}
                         · {dayLabel(step.dueDate)}

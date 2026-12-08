@@ -72,7 +72,10 @@ export function RoutineScheduleEditor({
   const [stage, setStage] = React.useState(0),
     [selected, setSelected] = React.useState(0),
     [localError, setLocalError] = React.useState(false);
-  const reviewed = React.useRef<{ at: Date; zone: string } | null>(null);
+  const [reviewed, setReviewed] = React.useState<{
+    at: Date;
+    zone: string;
+  } | null>(null);
   const formId = React.useId();
   React.useEffect(() => {
     if (!open) return;
@@ -88,9 +91,9 @@ export function RoutineScheduleEditor({
       ?.focus();
   }, [open, stage, formId]);
   function reviewFirstDay() {
-    if (!reviewed.current) return "";
+    if (!reviewed) return "";
     try {
-      const day = routineViewerDay(reviewed.current.zone, reviewed.current.at),
+      const day = routineViewerDay(reviewed.zone, reviewed.at),
         floor = parseDateOnly(day)!;
       if (draft.stackId) floor.setUTCDate(floor.getUTCDate() + 1);
       const first = firstRoutineOccurrence(
@@ -177,10 +180,10 @@ export function RoutineScheduleEditor({
     setLocalError(!valid);
     if (valid) {
       if (stage === 1)
-        reviewed.current = {
+        setReviewed({
           at: new Date(),
           zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        };
+        });
       setStage(stage + 1);
     }
   }
@@ -232,7 +235,7 @@ export function RoutineScheduleEditor({
         onSubmit={(event) => {
           event.preventDefault();
           if (stage < 2) next();
-          else if (reviewed.current) onSave(reviewed.current);
+          else if (reviewed) onSave(reviewed);
         }}
       >
         <ol
