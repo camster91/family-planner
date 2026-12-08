@@ -2,6 +2,8 @@
 
 This document defines product/engineering requirements; exact legal copy is finalized before public launch.
 
+> PostgreSQL was retired on 2026-12-08; dated notes below that mention Postgres, migrate.js or PG suites are history. Schema now lives in `database/cloudflare/`.
+
 ## Principles
 - Account deletion must be discoverable in-app for eligible account owners and satisfy current Play requirements at release time.
 - Destructive actions require fresh authorization and explicit confirmation.
@@ -104,7 +106,7 @@ not get that menu entry; they use Settings. The API rule is the same for every r
 
 ### Member account deletion (`deleteMemberAccount`)
 
-One transaction, after the rules are checked again inside it under a per-household advisory lock:
+One D1 batch, after the rules are checked again inside it (read witness, see "Concurrency"):
 
 1. **Sessions and credentials.** `token_version` is bumped and reset/verification tokens cleared (then the user row
    is deleted, which ends every JWT). A tablet in parent mode for this member leaves it (elevation fields cleared).
@@ -157,8 +159,8 @@ Household Upload photos remain under the retention exception above.
 
 ### Whole household deletion (`deleteHousehold`)
 
-1. Check: the actor is a parent of this household and its only parent (again inside the transaction, under the lock).
-2. **In one transaction** (under the household membership lock, see "Concurrency"):
+1. Check: the actor is a parent of this household and its only parent (again inside the batch, through the read witness).
+2. **In one D1 batch** (see "Concurrency"):
    1. Every member's `token_version` is bumped and reset/verification tokens cleared; every device session is
       marked revoked; the calendar feed token is cleared.
    2. Every calendar connection is read (encrypted grants kept in memory for step 4) and its links, imported events
@@ -213,7 +215,14 @@ again, they find nothing and return `deleted: false`.
 
 ### Concurrency
 
-Two transaction-scoped advisory locks (`src/lib/household-lock.ts`), always taken in the same order, **user lock
+On D1 there are no locks. `src/lib/cloudflare/account-deletion.ts` re-runs every read the deletion relied on as a
+check inside the single D1 batch that deletes (`captureD1Reads`, `src/lib/cloudflare/read-witness.ts`), so a join or
+other write that changed those rows makes the batch fail, and the deletion plans again (up to 8 attempts). R2
+object removal and provider revoke run only after the batch commits. `src/app/api/family/__tests__/join-vs-deletion.d1.test.ts`
+proves the join and invite-registration races below on D1 (404 / 400, no orphaned account). The calendar OAuth and
+upload rows of the table are Postgres-era proof; their D1 equivalent is not separately proven.
+
+The rest of this section describes the retired PostgreSQL path. Two transaction-scoped advisory locks (`src/lib/household-lock.ts`), always taken in the same order, **user lock
 first, then household lock** (nothing takes a user lock while holding a household lock, so there is no deadlock):
 
 | Lock | Held by deletion | Taken by | Outcome of a write that loses the race |
@@ -243,12 +252,13 @@ provider and keep nothing; recipe images are URLs; calm-display photos are ids o
 
 ### Partial failure
 
-- Database work is all-or-nothing (one transaction). If it fails, nothing is deleted and the request can be retried.
+- Database work is all-or-nothing (one D1 batch). If it fails, nothing is deleted and the request can be retried.
 - Provider revoke runs only after commit and is best effort. A revoke cannot be undone, so doing it first would
   leave calendar rows with a dead grant whenever the transaction failed; after commit it only ever affects data that
   is already deleted. If the provider is unreachable, the stored tokens are still gone; the grant can outlive the
   account at the provider until the member revokes it there or it expires. A failed transaction leaves every
-  calendar connection, link and imported event as it was (proved in the Postgres suite).
+  calendar connection, link and imported event as it was (proved in the retired Postgres suite; on D1 this follows
+  from batch atomicity and is not separately proven).
 - File removal runs after commit. A file that cannot be removed is counted in `filesNotRemoved` and logged by file
   name only; it is no longer reachable through the app (its `Upload` row and every chore reference are gone, and
   both file routes serve a file only through those).
