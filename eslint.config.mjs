@@ -1,15 +1,5 @@
 import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 
-// Route folders such as [listId] are literal path segments, not glob classes.
-const globLiteral = (path) => path.replace(/[[\]]/g, '\\$&')
-
-// React Compiler lint backlog: files not yet reviewed for these rules.
-// react-hooks/set-state-in-effect: 2 findings left in 2 files (count per file).
-const SET_STATE_IN_EFFECT_TODO = [
-  'src/components/assistant/AiUsagePanel.tsx', // 1
-  'src/components/budget/BudgetDashboard.tsx', // 1
-]
-
 const config = [
   {
     ignores: [
@@ -49,10 +39,6 @@ const config = [
       'react-hooks/config': 'off',
       'react-hooks/gating': 'off',
     },
-  },
-  {
-    files: SET_STATE_IN_EFFECT_TODO.map(globLiteral),
-    rules: { 'react-hooks/set-state-in-effect': 'off' },
   },
 ]
 
