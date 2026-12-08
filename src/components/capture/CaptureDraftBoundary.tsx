@@ -70,12 +70,14 @@ export function CaptureDraftBoundary(
   const text = useCaptureDraftText(),
     router = useRouter();
   const textRef = React.useRef(text);
-  textRef.current = text;
   const recoveryText = useReviewRecoveryText();
   const recoveryTextRef = React.useRef(recoveryText);
-  recoveryTextRef.current = recoveryText;
   const callbacks = React.useRef(props);
-  callbacks.current = props;
+  React.useLayoutEffect(() => {
+    textRef.current = text;
+    recoveryTextRef.current = recoveryText;
+    callbacks.current = props;
+  });
   const context = React.useRef<ReviewDocumentContext | null>(null);
   const store = React.useRef<ReturnType<typeof browserReviewDocument> | null>(
     null,
@@ -111,6 +113,27 @@ export function CaptureDraftBoundary(
       Array<ReviewReceiptState | null>
     >([]),
     [showLegacy, setShowLegacy] = React.useState(false);
+  // Render reads these mirrors; the refs stay authoritative for async work.
+  const [shown, setShown] = React.useState<{
+    context: ReviewDocumentContext | null;
+    entry: ReviewDocumentEntry | null;
+    provenance: ReturnType<typeof manual>;
+    uncertain: boolean;
+  }>(() => ({
+    context: null,
+    entry: null,
+    provenance: manual(),
+    uncertain: false,
+  }));
+  const [savingOnlyShown, setSavingOnlyShown] = React.useState(false);
+  function publish() {
+    setShown({
+      context: context.current,
+      entry: entry.current,
+      provenance: provenance.current,
+      uncertain: Boolean(store.current?.hasUncertainStorage()),
+    });
+  }
   function setPhase(next: Phase) {
     phaseRef.current = next;
     setPhaseState(next);
@@ -129,6 +152,7 @@ export function CaptureDraftBoundary(
     latest.current = document.draft;
     provenance.current = document.provenance;
     acknowledged.current = fingerprint(document.draft, document.provenance);
+    publish();
     setDraftState(document.draft);
     setFocusRow(document.draft.rows[0]?.clientId ?? null);
     setDirty(false);
@@ -139,6 +163,7 @@ export function CaptureDraftBoundary(
     latest.current = empty();
     provenance.current = manual();
     acknowledged.current = "";
+    publish();
     setDraftState(latest.current);
     setFocusRow(null);
     setDirty(false);
@@ -162,6 +187,7 @@ export function CaptureDraftBoundary(
     )
       throw new OwnedRequestRecoveryError("OWNER_CHANGED");
     context.current = next;
+    publish();
     return next;
   }
   async function run(
@@ -171,6 +197,7 @@ export function CaptureDraftBoundary(
     if (flight.current) return false;
     flight.current = true;
     savingOnly.current = draftOnly;
+    setSavingOnlyShown(draftOnly);
     setBusy(true);
     let release!: () => void;
     idle.current = new Promise<void>((resolve) => {
@@ -208,6 +235,8 @@ export function CaptureDraftBoundary(
       savingOnly.current = false;
       release();
       if (mounted.current) {
+        setSavingOnlyShown(false);
+        publish();
         setBusy(false);
         if (token !== epoch.current && document.visibilityState !== "hidden")
           void run(load);
@@ -239,6 +268,7 @@ export function CaptureDraftBoundary(
     await current();
     if (!live(token)) return;
     entry.current = rows[0] ?? null;
+    publish();
     if (entry.current && unpack(entry.current).phase === "submitted") {
       install(entry.current);
       setPhase("submitted");
@@ -335,6 +365,7 @@ export function CaptureDraftBoundary(
           newReviewDocument(next, value, source, Date.now()),
         );
     acknowledged.current = fingerprint(value, source);
+    publish();
   }
   React.useEffect(() => {
     if (
@@ -405,6 +436,7 @@ export function CaptureDraftBoundary(
           await flush(value, source);
           latest.current = value;
           provenance.current = source;
+          publish();
           if (!live(work)) return;
           setDraftState(value);
           setFocusRow(value.rows[0]?.clientId ?? null);
@@ -453,8 +485,7 @@ export function CaptureDraftBoundary(
         hasInput ||
         props.presentation === "sheet"),
     {
-      warnOnUnload:
-        dirty || extracting || choreBusy || activity.current.hasInput,
+      warnOnUnload: dirty || extracting || choreBusy || hasInput,
       onBack: () => {
         void close();
       },
@@ -563,6 +594,7 @@ export function CaptureDraftBoundary(
       await current();
       if (!live(token)) return;
       entry.current = rows[0] ?? null;
+      publish();
       setResults([]);
       setNotice(null);
       setVisible(true);
@@ -678,6 +710,7 @@ export function CaptureDraftBoundary(
         saved.body,
         requests.map((request) => ({ ...request, key: newIdempotencyKey() })),
       );
+      publish();
       if (!live(token)) return;
       setPhase("submitted");
       setDirty(false);
@@ -751,13 +784,13 @@ export function CaptureDraftBoundary(
   if (phase === "legacy")
     return props.renderLegacy({ privacyHidden: !visible });
   const disabled =
-    (busy && !savingOnly.current) ||
+    (busy && !savingOnlyShown) ||
     extracting ||
     choreBusy ||
     !visible ||
-    !context.current?.enabled ||
-    Boolean(store.current?.hasUncertainStorage());
-  const savedDocument = entry.current ? unpack(entry.current) : null;
+    !shown.context?.enabled ||
+    shown.uncertain;
+  const savedDocument = shown.entry ? unpack(shown.entry) : null;
   const requestCount =
     savedDocument?.phase === "submitted" ? savedDocument.requests.length : 0;
   const allKnown =
@@ -781,7 +814,7 @@ export function CaptureDraftBoundary(
         </p>
       )}
       <div hidden={!visible} className="space-y-4">
-        {!context.current?.enabled && <p role="status">{text.paused}</p>}
+        {!shown.context?.enabled && <p role="status">{text.paused}</p>}
         {phase === "choose" && (
           <div className="space-y-2">
             <p>{text.found}</p>
@@ -810,16 +843,16 @@ export function CaptureDraftBoundary(
             <p className="text-footnote text-label-secondary">
               {text.saveHint}
             </p>
-            {provenance.current.source !== "manual" &&
-              (provenance.current.confidence === "low" ||
-                provenance.current.confidence === "unknown") && (
+            {shown.provenance.source !== "manual" &&
+              (shown.provenance.confidence === "low" ||
+                shown.provenance.confidence === "unknown") && (
                 <p role="note" className="text-footnote text-label-secondary">
                   {text.lowConfidence}
                 </p>
               )}
 
             <fieldset disabled={disabled}>
-              {props.renderExtractor(extraction)}
+              <RenderSlot render={props.renderExtractor} value={extraction} />
             </fieldset>
             {extracting && (
               <button
@@ -848,7 +881,7 @@ export function CaptureDraftBoundary(
               >
                 {text.manualGrocery}
               </button>
-              {context.current?.role === "parent" && (
+              {shown.context?.role === "parent" && (
                 <button
                   type="button"
                   className="btn-plain min-h-11"
@@ -863,11 +896,11 @@ export function CaptureDraftBoundary(
               value={draft}
               onChange={change}
               disabled={disabled}
-              parent={context.current?.role === "parent"}
+              parent={shown.context?.role === "parent"}
               focusClientId={focusRow}
               onChoreBusyChange={setChoreBusy}
             />
-            {(draft.rows.length > 0 || entry.current) && (
+            {(draft.rows.length > 0 || shown.entry) && (
               <>
                 <p role="status" className="text-footnote text-label-secondary">
                   {dirty || busy ? text.saving : text.saved}
@@ -887,7 +920,7 @@ export function CaptureDraftBoundary(
                       ? text.groceryConfirm
                       : text.confirm}
                   </button>
-                  {entry.current && (
+                  {shown.entry && (
                     <button
                       type="button"
                       className="btn-plain min-h-11"
@@ -961,7 +994,7 @@ export function CaptureDraftBoundary(
               <button
                 type="button"
                 className="btn-tinted min-h-11"
-                disabled={busy || !context.current?.enabled}
+                disabled={busy || !shown.context?.enabled}
                 onClick={() => void run(send)}
               >
                 {text.retry}
@@ -990,14 +1023,18 @@ export function CaptureDraftBoundary(
           <p className="text-footnote text-label-secondary">
             {text.legacyHint}
           </p>
-          {showLegacy &&
-            props.renderLegacy({
-              presentation: "inline",
-              recoveryOnly: true,
-              onAvailabilityChange: legacyAvailability,
-              onDraftStateChange: undefined,
-              onClose: undefined,
-            })}
+          {showLegacy && (
+            <RenderSlot
+              render={props.renderLegacy}
+              value={{
+                presentation: "inline",
+                recoveryOnly: true,
+                onAvailabilityChange: legacyAvailability,
+                onDraftStateChange: undefined,
+                onClose: undefined,
+              }}
+            />
+          )}
         </details>
       </div>
       {(notice || !visible) && (
@@ -1035,4 +1072,16 @@ export function CaptureDraftBoundary(
       {content}
     </section>
   );
+}
+
+/** Calls a render prop from its own render, so the owner never hands its
+ * ref-backed controller objects to a function while it is rendering. */
+function RenderSlot<T>({
+  render,
+  value,
+}: {
+  render: (value: T) => React.ReactNode;
+  value: T;
+}) {
+  return render(value);
 }
