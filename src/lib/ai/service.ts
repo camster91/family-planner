@@ -20,7 +20,7 @@ import {
   settleManagedAi,
   type ManagedAiActor,
 } from "./meter";
-import type { AiSettingDb } from "./household-setting";
+import type { D1Store } from "@/lib/cloudflare/database";
 
 /** The provider for a feature, or null when it may not run on this deployment. */
 export function providerFor(feature: AiFeature<unknown>): AiProvider | null {
@@ -44,7 +44,7 @@ export interface ManagedRun<T> {
  * `settleStatus` lets the caller record the HTTP status it finally returns.
  */
 export async function runManagedFeature<T>(input: {
-  db: AiSettingDb;
+  db: D1Store;
   actor: ManagedAiActor;
   feature: AiFeature<T>;
   provider: AiProvider;
