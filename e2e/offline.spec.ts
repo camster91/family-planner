@@ -74,6 +74,9 @@ test.describe("offline: Family A parent", () => {
 
     await goOnline(page);
     await expect(banner(page)).toHaveText("Back online.");
+    // The pinned page clock passes the three-second deadline (BACK_ONLINE_MS)
+    // instead of waiting for it in real time.
+    await page.clock.runFor(3_000);
     await expect(banner(page)).toHaveCount(0, { timeout: 10_000 });
   });
 
