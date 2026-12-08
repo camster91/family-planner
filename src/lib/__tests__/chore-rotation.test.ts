@@ -1,10 +1,8 @@
 // Take turns (O-39): who gets the next copy of a rotating series.
 //
-// The pure rule (wrap-around, skipping members who left, idempotent planning)
-// and the series generation against the two-household fake database: a hand
-// reassign of one copy never changes the order, a repeated top-up never
-// reshuffles copies already made, and removing a member hands their place to
-// the person after them. Real Postgres: chore-rotation.integration.test.ts.
+// The pure rule: wrap-around, skipping members who left, idempotent planning.
+// Series generation itself is the D1 expansion
+// (src/lib/cloudflare/recurring-chores.ts).
 
 
 import {
@@ -14,8 +12,6 @@ import {
   planRotationTurns,
   sameRotation,
 } from '@/lib/chore-rotation'
-import { expandSeriesInTx } from '@/lib/recurringChores'
-import { FAMILY_A, FAMILY_B, db, fakePrisma } from '@/__tests__/helpers/two-household'
 
 const S = 'parent-a'
 const A = 'teen-a'
@@ -73,110 +69,5 @@ describe('helpers', () => {
     expect(nextRotationMember([S, A, J], 2)).toBe(S)
     expect(nextRotationMember([S, A, J], null)).toBeNull()
     expect(nextRotationMember([S], 0)).toBeNull()
-  })
-})
-
-describe('series generation with take turns (fake database)', () => {
-  // A Monday. The template is due that day; weekly keeps 4 upcoming.
-  const NOW = new Date('2099-01-05T12:00:00Z')
-  const day = (iso: string) => new Date(`${iso}T00:00:00Z`)
-  const TEMPLATE = 'dishes-template'
-
-  function addTemplate(rotation: string[], familyId = FAMILY_A) {
-    db.rows('chore').push({
-      id: TEMPLATE,
-      family_id: familyId,
-      title: 'Dishes',
-      description: null,
-      points: 10,
-      difficulty: 'easy',
-      assigned_to: rotation[0],
-      created_by: S,
-      due_date: day('2099-01-05'),
-      status: 'pending',
-      frequency: 'weekly',
-      recurrence_id: TEMPLATE,
-      is_template: true,
-      icon: null,
-      routine: null,
-      routine_order: null,
-      rotation_member_ids: rotation,
-      rotation_index: 0,
-      created_at: NOW,
-    })
-  }
-
-  const series = () =>
-    db
-      .rows('chore')
-      .filter((c) => c.recurrence_id === TEMPLATE)
-      .sort((a, b) => a.due_date.getTime() - b.due_date.getTime())
-  const people = () => series().map((c) => c.assigned_to)
-
-  beforeEach(() => db.reset())
-
-  it('copies go to the next person in order, wrapping around', async () => {
-    addTemplate([S, A, J])
-    await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW)
-    expect(people()).toEqual([S, A, J, S])
-    expect(series().map((c) => c.rotation_index)).toEqual([0, 1, 2, 0])
-  })
-
-  it('a repeated top-up adds nothing and moves nobody', async () => {
-    addTemplate([S, A, J])
-    await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW)
-    const before = series().map((c) => [c.id, c.assigned_to, c.rotation_index])
-    expect(await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW)).toBe(0)
-    expect(series().map((c) => [c.id, c.assigned_to, c.rotation_index])).toEqual(before)
-  })
-
-  it('reassigning one copy by hand does not change the order', async () => {
-    addTemplate([S, A, J])
-    await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW)
-    // The last copy (S's turn, 2099-01-26) is handed to J by a parent.
-    const last = series()[3]
-    last.assigned_to = J
-    // A week later the window refills: the next copy is A's turn, after S's place.
-    const added = await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, new Date('2099-01-12T12:00:00Z'))
-    expect(added).toBe(1)
-    expect(people()).toEqual([S, A, J, J, A])
-    expect(series()[4].rotation_index).toBe(1)
-  })
-
-  it('who ticked it does not matter, and a skipped one keeps its person', async () => {
-    addTemplate([S, A])
-    await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW)
-    // A ticks S's chore; the 2099-01-12 one (A's) is never done.
-    series()[0].status = 'completed'
-    await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, new Date('2099-01-20T12:00:00Z'))
-    const rows = series()
-    expect(rows[1]).toMatchObject({ assigned_to: A, status: 'pending' })
-    expect(people()).toEqual([S, A, S, A, S, A, S])
-  })
-
-  it('a member who left the household is skipped', async () => {
-    addTemplate([S, A, J])
-    db.find('user', A)!.family_id = null
-    await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW)
-    expect(people()).toEqual([S, J, S, J])
-  })
-
-  it('never assigns a member of another household', async () => {
-    addTemplate([S, 'child-b'])
-    await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW)
-    expect(people()).toEqual([S, S, S, S])
-  })
-
-  it('a template of another household is not expanded', async () => {
-    addTemplate([S, A], FAMILY_B)
-    expect(await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW)).toBe(0)
-  })
-
-  it('without a rotation copies go to the template assignee, as before', async () => {
-    addTemplate([J])
-    db.find('chore', TEMPLATE)!.rotation_member_ids = []
-    await expandSeriesInTx(fakePrisma, TEMPLATE, FAMILY_A, NOW)
-    expect(people()).toEqual([J, J, J, J])
-    expect(series().slice(1).every((c) => c.rotation_index === null)).toBe(true)
   })
 })

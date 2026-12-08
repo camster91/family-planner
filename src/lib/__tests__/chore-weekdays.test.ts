@@ -1,5 +1,5 @@
 import { formatWeeklyDays, nextSelectedWeekday } from '@/lib/chore-weekdays'
-import { nextDueDate, expandSeriesInTx } from '@/lib/recurringChores'
+import { nextDueDate } from '@/lib/recurringChores'
 import { createChoreSchema, updateChoreSchema } from '@/lib/validations'
 const day = (date: string) => new Date(date + 'T00:00:00Z')
 
@@ -37,13 +37,4 @@ it('short-circuits an oversized bounded weekday array before inspecting malforme
   if (result.success) throw new Error('expected oversized weekday array to be refused')
   expect(result.error.issues).toHaveLength(1)
   expect(result.error.issues[0]).toMatchObject({ code: 'too_big', path: ['weekly_days'] })
-})
-it('expands a bounded four-week multi-day window and is idempotent', async () => {
-  const original = { id:'t',family_id:'f',frequency:'weekly',weekly_days:[1,4],due_date:day('2026-10-12'),rotation_member_ids:[],title:'Trash',description:null,points:10,difficulty:'easy',assigned_to:'kid',created_by:'parent',icon:null,routine:null,routine_order:null }
-  const rows: any[] = [{due_date:original.due_date}]
-  const tx: any = {$queryRaw:async()=>[{locked:1}], user:{findFirst:async({where}:any)=>where.id==="kid" && where.family_id==="f" ? {id:"kid"}:null},householdMemberLegacyMapping:{findMany:async()=>[]},householdMemberAccountLink:{findMany:async()=>[]},chore:{findUnique:async()=>original, findMany:async()=>rows, findFirst:async()=>rows[rows.length-1], createMany:async({data}:any)=>{rows.push(...data);return {count:data.length}}}}
-  expect(await expandSeriesInTx(tx,'t','f',day('2026-10-12'))).toBe(7)
-  expect(rows.map(r=>r.due_date.toISOString().slice(0,10))).toEqual(['2026-10-12','2026-10-15','2026-10-19','2026-10-22','2026-10-26','2026-10-29','2026-11-02','2026-11-05'])
-  expect(await expandSeriesInTx(tx,'t','f',day('2026-10-12'))).toBe(0)
-  expect(await expandSeriesInTx(tx,'t','foreign',day('2026-10-12'))).toBe(0)
 })

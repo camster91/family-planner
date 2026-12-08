@@ -1,8 +1,6 @@
 /** Authored for consolidated QA; no DB, browser or household mutations. */
-import type { Prisma } from "@prisma/client";
 import {
   routineOccurrencePolicy,
-  routineOccurrencePolicyInTx,
   hiddenRoutineOccurrenceIds,
   scheduledOnceRoutineOccurrenceIds,
   type RoutineOccurrenceSnapshot,
@@ -157,10 +155,6 @@ describe("routine occurrence read/action policy source", () => {
   });
 });
 
-// Authored for the deferred QA pass; actual PostgreSQL/window acceptance remains.
 it("does not read metadata for an explicitly empty selection", async () => {
-  const raw = jest.fn();
-  const tx = { $queryRaw: raw } as unknown as Prisma.TransactionClient;
   expect(await hiddenRoutineOccurrenceIds("family-a", { ids: [] })).toEqual([]);
-  expect(raw).not.toHaveBeenCalled();
 });
