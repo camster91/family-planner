@@ -1,6 +1,6 @@
 # SLOs and performance budgets (beta)
 
-Issues: #137 (reliability) and #134 (API contracts). Scope: the design-partner beta of about 5 households on the one VPS.
+Issues: #137 (reliability) and #134 (API contracts). Scope: the design-partner beta of about 5 households on the Cloudflare Worker + D1 runtime (`docs/architecture/CLOUDFLARE_RUNTIME.md`). The earlier VPS/Docker route was retired on 2026-12-07.
 
 This page says how fast and how reliable the app should be during the beta, what we can measure today, and what we cannot measure yet. It adds no new servers, services, cron jobs or schedulers.
 
@@ -38,7 +38,7 @@ Measured over a rolling 30 days. Beta size: about 5 households, one Cloudflare W
 | Core API  | `GET /api/chores`, `GET /api/events`, `GET /api/lists`, `GET /api/family/board-version`, `GET /api/device/today` and `/version`, and their common writes (create, update, complete) | 99.0% | about 7 hours 12 minutes     |
 | Readiness | `GET /api/health` returns 200                                                                                                                                                       | 99.0% | about 7 hours 12 minutes     |
 
-Why 99.0% and not higher: there is one server, one database and a deploy that swaps containers. A single bad deploy or a VPS reboot can eat hours. 99.0% is honest for that setup. Raise it only after we have real numbers and a second instance or faster rollback.
+Why 99.0% and not higher: there is one Worker, one D1 database and a manual owner deploy. A single bad deploy can eat hours before someone rolls back. 99.0% is honest for that setup. Raise it only after we have real numbers and a second instance or faster rollback.
 
 ### Latency (server time, p95)
 
@@ -53,7 +53,7 @@ Why 99.0% and not higher: there is one server, one database and a deploy that sw
 | Common writes (create/complete chore, tick list item, add event) |                                       1000 ms |                                   not measured |
 | `GET /api/health`                                                |                                        200 ms |                                        17.1 ms |
 
-The baseline is a dev server on tiny fixture households, so it is a floor, not a promise. The goals leave room for real households, a production VPS and cold caches.
+The baseline is a dev server on tiny fixture households, so it is a floor, not a promise. The goals leave room for real households, the production Worker and D1, and cold isolates.
 
 These sit under the product targets in [`FRIDGE_TABLET_PROGRAM.md`](../FRIDGE_TABLET_PROGRAM.md) §22 (for example "server-confirmed common mutations in <=2 seconds p95", which includes the network).
 
@@ -77,24 +77,25 @@ Some failures are never "budget". A data leak between households, a lost write, 
 
 | Signal                 | How it works                                                                                                                                                                                            | Where to see it                               | Gaps                                                                                                                                                                     |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Container health       | Docker `HEALTHCHECK` calls `/api/health` every 30 s (`Dockerfile`). `/api/health` runs `SELECT 1` and returns 200 `healthy` or 503 `degraded`.                                                          | `docker ps` (healthy / unhealthy) on the VPS  | Nobody is alerted. Docker does not restart on "unhealthy" by itself.                                                                                                     |
-| Deploy gate            | `deploy-vps.sh` waits for the new container to be healthy before stopping the old one. The release workflow then checks the public `/api/health` returns 200 and the `X-Release-Commit` of the release. | GitHub Actions run log                        | Only checked at deploy time, not between deploys.                                                                                                                        |
+| Health route           | `/api/health` runs `SELECT 1` on D1 (`src/app/api/health/route.ts`) and returns 200 `healthy` or 503 `degraded`. It adds `X-Release-Commit` only when `RELEASE_SHA` is set in the Worker environment (production `wrangler.jsonc` does not set it). | `curl` on the public URL | Nothing calls it on a schedule and nobody is alerted. |
+| Deploy gate            | CI builds the production Worker on every PR and main push without deploying it. Deployment is a separate owner action (`docs/engineering/CI_AND_RELEASE.md`, `docs/architecture/CLOUDFLARE_RUNTIME.md` "Release and recovery"). | GitHub Actions run log; Cloudflare dashboard, the Worker's Deployments | Only checked at deploy time, not between deploys. |
+| Worker and D1 metrics  | Standard Cloudflare dashboard metrics: Worker requests, errors, CPU time and duration; D1 queries, rows read/written and query duration. | Cloudflare dashboard: the Worker's Metrics; D1 `herewoven` Metrics | Owner account access only. Not split per route; retention is Cloudflare's, not ours. |
 | Request ids            | Every response through `src/middleware.ts` has `X-Request-Id` (`src/lib/request-id.ts`). Adopted error bodies repeat it as `requestId`.                                                                 | Browser dev tools, bug reports                | None for this purpose.                                                                                                                                                   |
-| Server errors          | Unexpected route failures write one JSON line `{ event: 'route.error', route, requestId, errorName, ... }` (`logRouteError`, `src/lib/api-error.ts`). No private content.                               | `docker logs` on the VPS                      | Logs rotate at 3 x 10 MB, so they cover days, not 30 days. No counts are kept.                                                                                           |
-| Route timing           | `withRouteTelemetry` writes `{ event: 'http.request', route, status, durationMs, ... }` when `ROUTE_TIMING_LOG=1`.                                                                                      | `docker logs`                                 | Off by default. Only on 4 routes today: `/api/audit`, `/api/search`, `/api/users/preferences`, `/api/version`. **Not** on chores, events, lists, board-version or login. |
+| Server errors          | Unexpected route failures write one JSON line `{ event: 'route.error', route, requestId, errorName, ... }` (`logRouteError`, `src/lib/api-error.ts`). No private content.                               | `wrangler tail` (live only; the owner runs it) | `wrangler.jsonc` does not turn on Workers Logs (`observability`), so nothing is kept after the tail closes. No counts are kept.                                                                                           |
+| Route timing           | `withRouteTelemetry` writes `{ event: 'http.request', route, status, durationMs, ... }` when `ROUTE_TIMING_LOG=1`.                                                                                      | `wrangler tail`                               | Off by default. Wrapped routes today: audit, capabilities, chores, events, lists, search, version, users/preferences, family/board-version, auth/login, device/today and device/today/version. |
 | Local latency baseline | `npm run perf:baseline` times 10 endpoints against a local server on fixture data and prints p50/p95/max.                                                                                               | Terminal; record in `PERFORMANCE_BASELINE.md` | Local only (it refuses non-loopback targets). No production-build API latency numbers yet.                                                                                           |
 | Slow queries           | Removed with PostgreSQL (`PRISMA_QUERY_TIMING` no longer exists). Use `EXPLAIN QUERY PLAN` on the local D1. | Local terminal | No query timing log on D1. |
 | Beta product metrics   | `npm run beta:scorecard` reads daily counts per household.                                                                                                                                              | Terminal                                      | Product use, not reliability.                                                                                                                                            |
 
 ### Not measured yet
 
-- **Uptime between deploys.** Nothing outside the VPS checks `/api/health`. If the site goes down at night, nobody knows until a family says so.
+- **Uptime between deploys.** Nothing checks `/api/health` on a schedule. If the site goes down at night, nobody knows until a family says so.
 - **Availability numbers.** We have no count of good vs. bad requests over 30 days. The SLO tables above cannot be scored yet.
 - **Observed core-route latency in production.** Source now wraps chores/events/lists GET, family board-version GET, login POST, device Today GET and device Today/version GET with the default-off `withRouteTelemetry`. That source instrumentation is not proof of current production activation or collected timings. `/dashboard/today` rendering and other unwrapped handlers need separate coverage; no production latency result is established here.
 - **Client-side speed.** No Web Vitals (time to first paint, interaction delay) from real phones or the fridge tablet.
 - **Android crashes and ANRs** (app not responding).
 - **Wider client performance.** The automated core JavaScript gate covers Today, calendar, chores, lists, meals and settings in cold fixture contexts. Other dashboard routes, images, real-device/warm-launch/tap/network timings and production field performance still need their own evidence.
-- **Log history.** Logs rotate after about 30 MB, so a month of history does not exist.
+- **Log history.** Workers Logs is not turned on and `wrangler tail` is live only, so a month of history does not exist.
 
 ## Web client performance budgets
 
@@ -114,13 +115,13 @@ New big dependencies (charts, editors, date libraries) on a dashboard route shou
 
 ## How to check
 
-All of these use tools already in the repo or on the VPS. None changes production.
+All of these use tools already in the repo, the Wrangler CLI or the Cloudflare dashboard. None changes production.
 
-**Is the site up, and which build is it?** (public, read-only)
+**Is the site up, and which build is it?** (public, read-only; `family.ashbi.ca` reaches the same Worker through the legacy alias)
 
 ```bash
-curl -sS -D - -o /dev/null https://family.ashbi.ca/api/health | grep -iE '^HTTP|^x-release-commit'
-curl -sS https://family.ashbi.ca/api/version
+curl -sS -D - -o /dev/null https://herewoven.com/api/health | grep -iE '^HTTP|^x-release-commit'
+curl -sS https://herewoven.com/api/version
 ```
 
 **How fast are the key routes?** (local, on fixtures; steps in `docs/testing/PERFORMANCE_BASELINE.md`)
@@ -131,24 +132,25 @@ PERF_BASE_URL=http://localhost:3161 npm run perf:baseline
 
 Compare p95 with the latency table above. Compare dev numbers only with dev numbers.
 
-**What failed on the server?** (on the VPS, read-only; the container is named `family-planner-<tag>`)
+**What failed on the server?** (read-only and live: the owner runs it with an authenticated Wrangler. `wrangler tail` shows only requests from the moment it starts.)
 
 ```bash
-C="$(docker ps --format '{{.Names}}' | grep '^family-planner-' | head -n1)"
-docker inspect --format '{{.State.Health.Status}}' "$C"
-docker logs "$C" 2>&1 | jq -R -c 'fromjson? | select(.event == "route.error") | .route' | sort | uniq -c | sort -rn
+npx wrangler tail --format json \
+  | jq -c '.logs[]?.message[]? | fromjson? | select(.event == "route.error") | .route'
 ```
 
-Look up one report by its request id:
+For past traffic use the Cloudflare dashboard: the Worker's Metrics (requests, errors, CPU time) and the D1 `herewoven` Metrics (queries, rows, query duration).
+
+Look up one report by its request id (only while a tail is running when it happens):
 
 ```bash
-docker logs "$C" 2>&1 | grep '"requestId":"<id from the report>"'
+npx wrangler tail --format json --search '<id from the report>'
 ```
 
-**p95 for a timed route** (only when `ROUTE_TIMING_LOG=1` is set; turning it on in production is an environment change that needs Cameron's approval):
+**p95 for a timed route** (only when `ROUTE_TIMING_LOG=1` is set; turning it on in production is an environment change that needs Cameron's approval). Save a tail to `tail.json` for a while, then:
 
 ```bash
-docker logs "$C" 2>&1 | jq -R 'fromjson? | select(.event == "http.request" and .route == "/api/search") | .durationMs' \
+jq -r '.logs[]?.message[]? | fromjson? | select(.event == "http.request" and .route == "/api/search") | .durationMs' tail.json \
   | sort -n | awk '{a[NR]=$1} END { if (NR) print "p95:", a[int(NR*0.95 + 0.999)] }'
 ```
 
@@ -169,7 +171,7 @@ Remaining work needs its own scoped issue. None adds a cron job. Source implemen
 1. Core-route timing adoption exists in current source (historical #417/#418): `GET /api/chores`, `/api/events`, `/api/lists`, `/api/family/board-version`, `POST /api/auth/login`, `GET /api/device/today` and `/api/device/today/version` use the existing default-off `withRouteTelemetry`. Actual-handler tests verify preserved responses/cookies and content-free fixed templates. See `OBSERVABILITY.md` for the command and exact fields. This supplies instrumentation only; production activation, representative production latency/history and the wider SLO criteria remain open.
 2. Ask Cameron whether to turn on `ROUTE_TIMING_LOG=1` (maybe with `ROUTE_TIMING_SAMPLE_RATE=0.2`) in production. Environment change: needs approval.
 3. An outside uptime check of `/api/health` with an alert. Needs Cameron's approval for the provider (a free self-hosted or hosted pinger) and where alerts go.
-4. Keep more log history (larger rotation, or ship JSON lines to a self-hosted store) so a 30-day SLO can be scored.
+4. Keep more log history (turn on Workers Logs with `observability` in `wrangler.jsonc`, or Logpush) so a 30-day SLO can be scored. A configuration change: needs Cameron's approval.
 5. Record a production-build baseline in `PERFORMANCE_BASELINE.md` on the CI runner.
 6. Implemented in #413 / #414 as the fail-closed cold-navigation browser gate and gzip helper, rather than an unrelated static-file/manifest sum. It enforces the original 250,000/300,000-byte limits for six routes at six viewports. See [INITIAL_JS_BUDGET.md](../testing/INITIAL_JS_BUDGET.md) for source/build identities and exact-head hosted results; wider route/device/network/SLO acceptance stays open.
 7. Client Web Vitals from the fridge tablet and phones, content-free, after a privacy review (`OBSERVABILITY.md` "Privacy review").
