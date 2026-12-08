@@ -3,7 +3,6 @@ import { normalizeFeatures, type FamilyFeatures } from "./features";
  * Canonical effects own permission, membership locks, validation and receipts. */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import type { Prisma } from "@prisma/client";
 import type { NextRequest } from "next/server";
 import { getJwtSecret } from "./auth";
 import { memberIdentityIdSchema as id } from "./member-subject-contract";
@@ -167,8 +166,6 @@ export type AssistantSourceGuard = {
   actor: AssistantProofActor;
   /** Original signed context; only native D1 verification may consume it. */
   d1?: { token: string; kind: AssistantConfirmationKind };
-  /** Caller already holds actor and household membership locks. */
-  authorize: (tx: Prisma.TransactionClient) => Promise<void>;
   /** Recheck gates/lease after any intervening canonical target-lock waits. */
   assertCurrent?: () => void;
   /** After completed-receipt replay, before the first effect in the same tx. */
@@ -181,25 +178,9 @@ export function assistantSourceGuard(
   const token = request.headers.get(ASSISTANT_SOURCE_PROOF_HEADER);
   if (token === null) return undefined;
   const payload = readAssistantSourceProof(token, actor, kind);
-  const authorize = async (tx: Prisma.TransactionClient) => {
-    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id"=${actor.userId} AND "family_id"=${actor.familyId} FOR SHARE`;
-    await tx.$queryRaw`SELECT "id" FROM "Family" WHERE "id"=${actor.familyId} FOR SHARE`;
-    const current = await tx.user.findUnique({
-      where: { id: actor.userId },
-      select: { family_id: true, role: true, token_version: true },
-    });
-    if (
-      !current ||
-      current.family_id !== actor.familyId ||
-      current.role !== actor.role ||
-      current.token_version !== actor.generation
-    )
-      throw new AssistantSourceRefused();
-  };
   return {
     actor,
     d1: { token, kind },
-    authorize,
     assertCurrent() {
       if (
         !isAssistantConfirmationEnabled() ||
