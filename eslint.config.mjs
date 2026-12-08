@@ -10,10 +10,6 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/components/budget/BudgetDashboard.tsx', // 1
 ]
 
-// react-hooks/refs: 0 findings left in 0 files (count per file).
-const REFS_TODO = [
-]
-
 const config = [
   {
     ignores: [
@@ -57,10 +53,6 @@ const config = [
   {
     files: SET_STATE_IN_EFFECT_TODO.map(globLiteral),
     rules: { 'react-hooks/set-state-in-effect': 'off' },
-  },
-  {
-    files: REFS_TODO.map(globLiteral),
-    rules: { 'react-hooks/refs': 'off' },
   },
 ]
 
