@@ -4,36 +4,19 @@
 // CHORE_UNPAGED_MAX by due date. The web chores page's "current" read
 // (`currentChoreQueries`) is pinned here too.
 
-jest.mock('next/server', () => require('@/__tests__/helpers/two-household').nextServerMock)
-jest.mock('next/headers', () => require('@/__tests__/helpers/two-household').nextHeadersMock)
-jest.mock('@/lib/session', () => require('@/__tests__/helpers/two-household').sessionMock)
-jest.mock('@/lib/rate-limit-db', () => require('@/__tests__/helpers/two-household').rateLimitMock)
+// The checks left here are pure (no database); the opt-in paging walk runs on
+// D1 in paging.d1.test.ts.
 
-import { GET } from '../route'
-import { CHORE_CURRENT_MAX, CHORE_UNPAGED_MAX, currentChoreQueries, parseChoreDateRange } from '@/lib/chore-paging'
-import { FAMILY_A, bodyOf, db, req } from '@/__tests__/helpers/two-household'
+import { CHORE_CURRENT_MAX, currentChoreQueries, parseChoreDateRange } from '@/lib/chore-paging'
 
+const FAMILY_A = 'family-A'
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`)
 
-function addChore(id: string, due: string, over: Record<string, unknown> = {}) {
-  db.rows('chore').push({ ...db.find('chore', 'chore-a')!, id, due_date: day(due), status: 'pending', ...over })
-}
-
-beforeEach(() => db.reset())
-
-describe('GET /api/chores?id=', () => {
-})
 describe('GET /api/chores from/to', () => {
   it('parseChoreDateRange makes `to` inclusive', () => {
     const range = parseChoreDateRange(new URLSearchParams('from=2026-10-01&to=2026-10-05'))
     expect(range).toEqual({ ok: true, from: day('2026-10-01'), toExclusive: day('2026-10-06') })
   })
-})
-
-describe('GET /api/chores without limit', () => {
-})
-
-describe('GET /api/chores?order=desc (chores page history)', () => {
 })
 
 describe('currentChoreQueries (web chores page)', () => {
