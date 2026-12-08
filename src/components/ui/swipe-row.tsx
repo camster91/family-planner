@@ -39,17 +39,17 @@ export function SwipeRow({
   const currentXRef = React.useRef(0)
   const captureTargetRef = React.useRef<HTMLElement | null>(null)
 
+  // Measured when a drag starts, so it follows rotation and reflow. The ref
+  // serves the pointer handlers; the state drives the reveal while rendering.
   const rowWidth = React.useRef(0)
+  const [measuredWidth, setMeasuredWidth] = React.useState(0)
 
-  React.useLayoutEffect(() => {
-    if (containerRef.current) {
-      rowWidth.current = containerRef.current.offsetWidth
-    }
-  }, [])
-
-  const threshold = Math.max(THRESHOLD_PX, rowWidth.current * 0.4)
+  const threshold = Math.max(THRESHOLD_PX, measuredWidth * 0.4)
 
   const onPointerDown = (e: React.PointerEvent) => {
+    const width = containerRef.current?.offsetWidth ?? 0
+    rowWidth.current = width
+    setMeasuredWidth(width)
     setIsDragging(true)
     startXRef.current = e.clientX
     currentXRef.current = e.clientX

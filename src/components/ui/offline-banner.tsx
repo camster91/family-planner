@@ -40,20 +40,19 @@ export function OfflineBanner({ className }: { className?: string }) {
     t(key, undefined, offlineBannerMessages);
   const online = useOnline();
   const [backOnline, setBackOnline] = React.useState(false);
-  const wasOffline = React.useRef(false);
+  // Going offline drops "Back online."; coming back (only possible after
+  // being offline) shows it.
+  const [prevOnline, setPrevOnline] = React.useState(online);
+  if (online !== prevOnline) {
+    setPrevOnline(online);
+    setBackOnline(online);
+  }
 
   React.useEffect(() => {
-    if (!online) {
-      wasOffline.current = true;
-      setBackOnline(false);
-      return;
-    }
-    if (!wasOffline.current) return;
-    wasOffline.current = false;
-    setBackOnline(true);
+    if (!backOnline) return;
     const timer = window.setTimeout(() => setBackOnline(false), BACK_ONLINE_MS);
     return () => window.clearTimeout(timer);
-  }, [online]);
+  }, [backOnline]);
 
   const state = !online ? "offline" : backOnline ? "back" : "hidden";
 

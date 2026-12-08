@@ -94,7 +94,9 @@ export function useKeepClearOfUndoToast(endRef: React.RefObject<HTMLElement | nu
   const ctx = useContext(ToastAreaContext)
   const undoId = ctx?.undoId ?? null
   const area = ctx?.area
-  const [room, setRoom] = useState(0)
+  // The room measured for one Undo; any other (or none) reserves nothing.
+  const [measured, setMeasured] = useState<{ undoId: string; room: number } | null>(null)
+  const room = undoId && measured?.undoId === undoId ? measured.room : 0
   // Bumped when the layout changes under a showing Undo (rotation, rewrap),
   // so the room and the lift below are worked out again.
   const [layout, setLayout] = useState(0)
@@ -103,12 +105,9 @@ export function useKeepClearOfUndoToast(endRef: React.RefObject<HTMLElement | nu
   // Measure again whenever the window or the toast stack changes size: the
   // stack moves between the phone and md+ positions and can rewrap.
   useEffect(() => {
-    if (!undoId) {
-      setRoom(0)
-      return
-    }
+    if (!undoId) return
     const measure = () => {
-      setRoom((area?.current?.offsetHeight ?? 0) + gap)
+      setMeasured({ undoId, room: (area?.current?.offsetHeight ?? 0) + gap })
       setLayout((n) => n + 1)
     }
     measure()
