@@ -24,7 +24,7 @@ calendars**, chooses one of their writable calendars, and events flow both ways:
 | Sync engine | `src/lib/calendar-sync/sync.ts` |
 | API | `src/app/api/calendar/connections/**`, `src/app/api/calendar/sync-connections/**` |
 | UI | `src/app/dashboard/settings/CalendarSyncSection.tsx`; opportunistic sync in `src/app/dashboard/calendar/page.tsx` |
-| Tests | `src/lib/calendar-sync/__tests__/**`, `src/app/api/calendar/connections/__tests__/routes.test.ts`, `src/app/dashboard/settings/__tests__/calendar-sync-section.test.tsx`, `src/app/api/__tests__/device-route-allowlist.test.ts`, opt-in `sync.integration.test.ts` |
+| Tests | `src/lib/calendar-sync/__tests__/**`, `src/app/api/calendar/connections/__tests__/routes.test.ts`, `src/app/dashboard/settings/__tests__/calendar-sync-section.test.tsx`, `src/app/api/__tests__/device-route-allowlist.test.ts`, `src/lib/cloudflare/__tests__/calendar-two-way-sync.d1.test.ts` (D1 harness) |
 
 ## Kill switch
 

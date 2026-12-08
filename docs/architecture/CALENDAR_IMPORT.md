@@ -154,7 +154,7 @@ Limits: 10 subscriptions per household, and creation is rate-limited to 10 per h
 - `src/lib/calendar-import/__tests__/parse.test.ts`: simple, all-day, weekly + EXDATE + RECURRENCE-ID override, Toronto DST March/November, gap/ambiguous resolution, VTIMEZONE-only TZID, floating time, window and caps, cancelled and no-UID events, malformed input.
 - `fetch.test.ts`: webcal rewrite, SSRF refusals, per-hop redirect validation, redirect limit, size limit (declared and streamed), timeout, HTTP/network errors without URL.
 - `sync.test.ts`: import-twice idempotency, removal from feed, override update, local and foreign events untouched, malformed feed leaves events and records the error, 304, content-free logs, cross-family no-op, stale refresh lease.
-- `sync.integration.test.ts`: opt-in (`RUN_DB_INTEGRATION=1`) real-Postgres check of the unique key, idempotency and removal.
+- `src/lib/cloudflare/__tests__/calendar-import-sync.d1.test.ts`: D1 harness check of the unique key, idempotency and removal.
 - `src/app/api/calendar/subscriptions/__tests__/isolation.test.ts` and `src/app/api/events/__tests__/imported.test.ts`: two-household CRUD/refresh isolation, role gates, URL never echoed, 409 on imported events, no cross-household source names.
 
 E2E is not included. The public-URL guard deliberately refuses a local fixture HTTP server, so UI behaviour is covered at route level instead.

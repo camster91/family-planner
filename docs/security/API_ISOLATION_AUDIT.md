@@ -79,7 +79,7 @@ Every connection lookup is `where { id, family_id }` (another household's id = 4
 engine scopes every event and link statement by `family_id` and connection id. OAuth `state` is single use,
 10-minute, and bound to member + household + provider. Tokens are AES-256-GCM encrypted with household-bound AAD
 and never returned. Tests: `src/app/api/calendar/connections/__tests__/routes.test.ts`,
-`src/lib/calendar-sync/__tests__/*.test.ts`, opt-in `sync.integration.test.ts`.
+`src/lib/calendar-sync/__tests__/*.test.ts`, `src/lib/cloudflare/__tests__/calendar-two-way-sync.d1.test.ts` (D1 harness).
 
 **Update 2026-09-29 (#274): tablet writes and board setup on the tablet.** 7 handlers in 6 new route files
 under `/api/device/*`, all behind `SHARED_DEVICE_ENABLED` and added to `DEVICE_ALLOWED_ROUTES`. The four write
@@ -96,7 +96,7 @@ read or accept photo ids, and return the weather place label without coordinates
 (`device.member_action` / `device.elevated_action`). Tests: `src/app/api/device/__tests__/device-writes.test.ts`
 (D1/D1b/D2, revoked tablet, kill switch, flag off, foreign member/list/item/chore, not due today, idempotent
 replay, per-tablet keys, rate limit, audit rows, Undo window, elevation missing/expired, token bound to its tablet),
-the opt-in `device-writes.integration.test.ts`, and the route-allowlist test.
+the `device-writes.d1.test.ts` (D1 harness), and the route-allowlist test.
 
 **Update 2026-09-28 (#271): visible sync and calm display.** 2 handlers in 2 new route files, both read-only
 and returning only `{ version }` (an opaque hash of the caller's own Today board, built by `loadTodayBoard` from the
@@ -110,7 +110,7 @@ missing id). Photos appear only in the person board DTO; the device audience nev
 `src/app/api/family/board-version/__tests__/board-version.test.ts` (two households, parent/teen/child, device
 D1/D2, revoked tablet, kill switch, rate limits, photos person-only),
 `src/app/api/family/board-settings/__tests__/display.test.ts`, the opt-in
-`src/app/dashboard/today/__tests__/board-snapshot.integration.test.ts`.
+`src/app/dashboard/today/__tests__/board-snapshot.d1.test.ts`.
 
 **Update 2026-09-28 (#251): canonical meal, recipe and grocery APIs (ADR-0007).** New family-scoped
 `/api/recipes` and `/api/recipes/[id]` (every lookup `where { id, family_id }`, so another household's recipe is a
@@ -120,8 +120,8 @@ revealed); nested recipe ingredients are resolved in the household only (a name 
 ingredient). Every `/api/lists/**` handler now has `featureGate('lists')` (O-11). The meal-planner importer writes
 `FamilyMeal`/`List`/`ListItem` and resolves every reference inside the importing household. Tests:
 `recipes/__tests__/isolation.test.ts`, `meals/__tests__/recipe-link.test.ts`, `lists/__tests__/provenance.test.ts`,
-`users/export/__tests__/canonical.test.ts`, and the opt-in `recipes/__tests__/recipes.integration.test.ts`,
-`src/lib/__tests__/list-item-provenance.integration.test.ts` and
+`users/export/__tests__/canonical.test.ts`, and the `src/app/api/recipes/__tests__/recipes.d1.test.ts` (D1 harness),
+`src/lib/__tests__/list-item-provenance.d1.test.ts` and
 `src/lib/imports/__tests__/meal-planner-canonical.integration.test.ts`.
 
 **Update 2026-09-28 (#253): recipe → grocery add (ADR-0007 child D).** `POST /api/lists/items/from-recipe`,
@@ -130,7 +130,7 @@ ingredient). Every `/api/lists/**` handler now has `featureGate('lists')` (O-11)
 household's recipe, never from the body. A paired shared device is refused with 403 `DEVICE_WRITE_NOT_ALLOWED`
 before person auth (`refusePairedDevice`), and the route-allowlist test lists both routes. Undo is limited to the
 original caller's own request (idempotency record `user_id`), their own unticked rows and a 10-minute window. Tests:
-`src/app/api/lists/__tests__/from-recipe.test.ts` and the opt-in `from-recipe.integration.test.ts`.
+`src/app/api/lists/__tests__/from-recipe.test.ts` and the `from-recipe.d1.test.ts` (D1 harness).
 
 **Update 2026-09-28 (#263): food inventory.** New family-owned `InventoryItem` with `/api/inventory`,
 `/api/inventory/[id]`, `/api/inventory/use-soon` and `/api/inventory/cook`, all behind `featureGate('inventory')`
@@ -193,7 +193,7 @@ updates `Ingredient.section` only `where { id, family_id }`. New `PATCH /api/lis
 `POST /api/lists/items/create` and the list page read overrides only for the caller's household and only for names on
 the list; the walking order reads only the household's trips. A tick records its trip under the item's household. The
 export adds the household's preferences and trips. Tests: `src/app/api/lists/__tests__/sections.test.ts`
-(two-household harness, same name in both households) and the opt-in `sections.integration.test.ts`.
+(two-household harness, same name in both households) and the `sections.d1.test.ts` (D1 harness).
 
 **Update 2026-09-29 (route inventory F-3, #101 D-2): household search.** New `GET /api/search?q=` replaces the
 placeholder `/dashboard/search`. It reads no new table and writes nothing. A paired shared device is refused (403
@@ -207,7 +207,7 @@ allowance, projects, rewards and wishlist are never searched. Results carry type
 subtitle, the link and (events/chores) a time; note bodies are matched but never returned, and members never carry
 an email. `%`, `_` and `\` in the words are escaped, because Prisma's `contains` does not escape LIKE wildcards
 (checked against Postgres). Tests: `src/app/api/search/__tests__/search.test.ts` (two households, roles, features,
-validation, limits, device) and the opt-in `search.integration.test.ts`.
+validation, limits, device) and the `search.d1.test.ts` (D1 harness).
 
 **Update 2026-09-29 (route inventory F-4): ICS calendar subscriptions (#232).** 5 handlers in 3 route files
 (`/api/calendar/subscriptions`, `…/[id]`, `…/[id]/refresh`) were missing from this table and are added below, read
@@ -235,7 +235,7 @@ its same-household check (403) and now also rejects a type outside the policy ta
 (password reset, email verification, invites) and `system` notices are always sent. Tests:
 `src/app/api/users/__tests__/preferences.test.ts` (two households, every role, strict body, device, idempotency),
 `src/lib/__tests__/notification-delivery.test.ts`, `notification-policy.test.ts` and the opt-in
-`preferences.integration.test.ts`.
+`preferences.d1.test.ts`.
 
 **Update 2026-10-01 (#141, O-32): quiet hours.** The same `PATCH /api/users/preferences` accepts an optional strict
 `quietHours: { enabled, start, end, timeZone? }` object and writes the four `quiet_hours_*` columns on the caller's
@@ -265,7 +265,7 @@ values changed.
 The account export adds the last 12 months (parent: all rows; teen/child: own rows). Tests:
 `src/app/api/audit/__tests__/audit.test.ts` (two households, roles, device, paging, retention),
 `audit-writes.test.ts` (every write path, refused and foreign requests write nothing), the opt-in
-`src/lib/__tests__/household-audit.integration.test.ts` (atomic commit/rollback, household deletion) and
+`src/lib/__tests__/household-audit.d1.test.ts` (atomic commit/rollback, household deletion) and
 `users/export/__tests__/canonical.test.ts`.
 
 **Update 2026-09-29 (#289, route inventory F-5/F-6): unused and duplicate routes.** New `DELETE
@@ -281,7 +281,7 @@ old delete add a `Deprecation` header only. The chores status routes are unchang
 `completeChore` / `reopenCompletedChoreInTx`; `PATCH /api/chores` never writes status). Tests:
 `src/app/api/lists/__tests__/item-delete.test.ts`, `src/app/api/projects/__tests__/isolation.test.ts`,
 `src/app/api/chores/__tests__/status-single-path.test.ts`, the route allowlist and the opt-in
-`src/lib/__tests__/list-item-delete.integration.test.ts`.
+`src/lib/__tests__/list-item-delete.d1.test.ts`.
 
 **Update 2026-09-29 (#287, PR101 D-6): beta usage counts.** New household-scoped table `BetaMetricDaily`
 (`family_id` NOT NULL, `ON DELETE CASCADE`; columns `family_id`, `day`, `metric`, `count` only: no user id, text or
@@ -346,7 +346,7 @@ recorded in route comments, as the de facto matrix.
 | /api/auth/login | POST | public | n/a | n/a | none | src/app/api/auth/login/__tests__/device-guard.test.ts | ok; 409 `DEVICE_MODE_LOGIN_BLOCKED` while a live device credential is present (#240, switch on only) |
 | /api/auth/logout | POST | cookie clear | n/a | n/a | none | — | ok |
 | /api/auth/me | GET | session | n/a (self) | all | none | — | ok |
-| /api/auth/register | POST | public | invite binds family; invite path runs in one transaction under the household membership lock (400 if the household was deleted meanwhile, D-3) | n/a | invite token + email match; 409 `DEVICE_MODE_LOGIN_BLOCKED` on a paired device (#240) | family/__tests__/join-vs-deletion.integration.test.ts | ok |
+| /api/auth/register | POST | public | invite binds family; invite path runs in one transaction under the household membership lock (400 if the household was deleted meanwhile, D-3) | n/a | invite token + email match; 409 `DEVICE_MODE_LOGIN_BLOCKED` on a paired device (#240) | src/app/api/family/__tests__/join-vs-deletion.d1.test.ts | ok |
 | /api/auth/resend-verification | POST | public | n/a | n/a | none | — | ok |
 | /api/auth/reset-password | POST | token | n/a | n/a | none | src/__tests__/auth-tokens.test.ts, device/__tests__/device-routes.test.ts | ok; also deletes the parent's `ParentElevationPin` (#240) |
 | /api/auth/verify-email | GET, POST | token | n/a | n/a | none | src/__tests__/auth-tokens.test.ts, auth/__tests__/verify-email.test.ts | ok; GET only redirects to the `/verify-email` confirm page, POST consumes the token, rate limited per address (O-24) |
@@ -391,14 +391,14 @@ recorded in route comments, as the de facto matrix.
 | /api/device/label | PATCH | device + elevation | this device only | elevated parent (role, family, token_version re-read) | elevation token bound to this device | device/__tests__/device-routes.test.ts, src/app/api/__tests__/device-route-allowlist.test.ts | implemented (behind SHARED_DEVICE_ENABLED); #285 `device.renamed` row (`actor_kind: device`) in the same transaction |
 | /api/device/me | GET | device | where (device's family) | n/a | none | device/__tests__/device-routes.test.ts, src/app/api/__tests__/device-route-allowlist.test.ts | implemented (behind SHARED_DEVICE_ENABLED) |
 | /api/device/pair/claim | POST | public (pairing code) | household from the code only; body family/member ids ignored | n/a | none | family/devices/__tests__/devices.test.ts | implemented (behind SHARED_DEVICE_ENABLED) |
-| /api/device/pair/status | POST | token (claim token, body) | the claimed pairing's family | n/a | none | family/devices/__tests__/devices.test.ts, src/lib/__tests__/device.integration.test.ts | implemented (behind SHARED_DEVICE_ENABLED); #285 `device.paired` (and the replaced tablet's `device.removed`) rows in the issue transaction |
+| /api/device/pair/status | POST | token (claim token, body) | the claimed pairing's family | n/a | none | family/devices/__tests__/devices.test.ts, src/lib/cloudflare/__tests__/device.d1.test.ts | implemented (behind SHARED_DEVICE_ENABLED); #285 `device.paired` (and the replaced tablet's `device.removed`) rows in the issue transaction |
 | /api/device/revoke-self | POST | device + elevation | this device only | elevated parent | elevation token bound to this device | device/__tests__/device-routes.test.ts, src/app/api/__tests__/device-route-allowlist.test.ts | implemented (behind SHARED_DEVICE_ENABLED); #285 `device.removed` row (`actor_kind: device`) in the revoke transaction |
 | /api/device/session/refresh | POST | device (refresh cookie) | session's device/family | n/a | none | device/__tests__/device-routes.test.ts, src/app/api/__tests__/device-route-allowlist.test.ts, src/lib/__tests__/device-session.test.ts | implemented (behind SHARED_DEVICE_ENABLED) |
 | /api/device/today | GET | device | where (device's family); device-audience DTO; weather (#262) from the device household's own settings and `WeatherCache` row only; `display` (#271) idle minutes and night hours only, photo ids never read | n/a | none | device/__tests__/device-routes.test.ts, family/board-version/__tests__/board-version.test.ts, src/app/api/__tests__/device-route-allowlist.test.ts | implemented (behind SHARED_DEVICE_ENABLED) |
-| /api/device/lists/items/[id] | PATCH | device | item where list.family_id = device's family and list type grocery/shopping (404) | n/a (household opt-in `device_writes_enabled`) | `actingMemberId` verified in device family (400); `Idempotency-Key` required, scope `device:<id>`; rate limit `device-write:<deviceId>` 300/h | device-writes.test.ts, device-writes.integration.test.ts, src/app/api/__tests__/device-route-allowlist.test.ts | implemented (#274, behind SHARED_DEVICE_ENABLED and the opt-in) |
-| /api/device/lists/[id]/items | POST | device | list where id + device's family, grocery/shopping only (404) | n/a (opt-in) | as above | device-writes.test.ts, device-writes.integration.test.ts, src/app/api/__tests__/device-route-allowlist.test.ts | implemented (#274, behind SHARED_DEVICE_ENABLED and the opt-in) |
-| /api/device/chores/[id]/complete | POST | device | chore where id + device's family (404); due today (409) | n/a (opt-in) | as above | device-writes.test.ts, device-writes.integration.test.ts, src/app/api/__tests__/device-route-allowlist.test.ts | implemented (#274, behind SHARED_DEVICE_ENABLED and the opt-in) |
-| /api/device/chores/[id]/uncomplete | POST | device | chore where id + device's family (404); this device's own `chore_complete` audit row within 2 min (403) | n/a (opt-in) | as above | device-writes.test.ts, device-writes.integration.test.ts, src/app/api/__tests__/device-route-allowlist.test.ts | implemented (#274, behind SHARED_DEVICE_ENABLED and the opt-in) |
+| /api/device/lists/items/[id] | PATCH | device | item where list.family_id = device's family and list type grocery/shopping (404) | n/a (household opt-in `device_writes_enabled`) | `actingMemberId` verified in device family (400); `Idempotency-Key` required, scope `device:<id>`; rate limit `device-write:<deviceId>` 300/h | device-writes.test.ts, device-writes.d1.test.ts, src/app/api/__tests__/device-route-allowlist.test.ts | implemented (#274, behind SHARED_DEVICE_ENABLED and the opt-in) |
+| /api/device/lists/[id]/items | POST | device | list where id + device's family, grocery/shopping only (404) | n/a (opt-in) | as above | device-writes.test.ts, device-writes.d1.test.ts, src/app/api/__tests__/device-route-allowlist.test.ts | implemented (#274, behind SHARED_DEVICE_ENABLED and the opt-in) |
+| /api/device/chores/[id]/complete | POST | device | chore where id + device's family (404); due today (409) | n/a (opt-in) | as above | device-writes.test.ts, device-writes.d1.test.ts, src/app/api/__tests__/device-route-allowlist.test.ts | implemented (#274, behind SHARED_DEVICE_ENABLED and the opt-in) |
+| /api/device/chores/[id]/uncomplete | POST | device | chore where id + device's family (404); this device's own `chore_complete` audit row within 2 min (403) | n/a (opt-in) | as above | device-writes.test.ts, device-writes.d1.test.ts, src/app/api/__tests__/device-route-allowlist.test.ts | implemented (#274, behind SHARED_DEVICE_ENABLED and the opt-in) |
 | /api/device/elevated/board-settings | GET | device + elevation | own (device's) family; no photo ids, no coordinates | elevated parent | elevation token bound to this device | device-writes.test.ts, src/app/api/__tests__/device-route-allowlist.test.ts | implemented (#274, behind SHARED_DEVICE_ENABLED) |
 | /api/device/elevated/board-settings | PATCH | device + elevation | own family; `memberColors` ids verified in the household (400); `display.photoIds` refused | elevated parent | as above; audited `update_board_settings` | device-writes.test.ts, src/app/api/__tests__/device-route-allowlist.test.ts | implemented (#274, behind SHARED_DEVICE_ENABLED); #285 `board_settings.changed` row (`actor_kind: device`) in the same transaction |
 | /api/device/elevated/board-settings/places | GET | device + elevation | n/a (fixed Open-Meteo host only) | elevated parent | rate limit `weather-places:device:<deviceId>` | device-writes.test.ts, src/app/api/__tests__/device-route-allowlist.test.ts | implemented (#274, behind SHARED_DEVICE_ENABLED) |
@@ -414,7 +414,7 @@ recorded in route comments, as the de facto matrix.
 | /api/family | POST | session | creates own family; under the caller's user lock, re-checked (D-3) | n/a (rejects if already in a family) | none | family/iso, lib/__tests__/membership-locks.integration.test.ts | ok |
 | /api/family | GET | family | own family; invite_code parent-only | all | none | family/iso | ok |
 | /api/family | PATCH | family | familyId must equal session family (403) | P | familyId verified | family/iso | ok |
-| /api/family | DELETE | family (person only; device 403 before auth) | familyId must equal session family (403); deletes only that household's rows and its members (explicit plan, `src/lib/account-deletion.ts`) | P, only parent (409 `OTHER_PARENTS_EXIST`); current password + household name (D-3) | familyId verified | family/iso, users/__tests__/deletion.test.ts, lib/__tests__/account-deletion.test.ts, lib/__tests__/account-deletion.integration.test.ts | ok (D-3: re-auth, only-parent rule, explicit sequence) |
+| /api/family | DELETE | family (person only; device 403 before auth) | familyId must equal session family (403); deletes only that household's rows and its members (explicit plan, `src/lib/account-deletion.ts`) | P, only parent (409 `OTHER_PARENTS_EXIST`); current password + household name (D-3) | familyId verified | family/iso, users/__tests__/deletion.test.ts, lib/__tests__/account-deletion.test.ts, lib/cloudflare/__tests__/account-deletion.d1.test.ts | ok (D-3: re-auth, only-parent rule, explicit sequence) |
 | /api/family/ai-settings | GET | family | own family | P | none | family/iso | ok |
 | /api/family/ai-settings | POST | family | own family | P | none | family/iso | ok |
 | /api/family/beta-metrics | PATCH | device refused (403) + family | update and count delete `where` session `family_id` under a `Family` row lock; strict body (`enabled` only) | P (teen/child 403) | none (no ids accepted) | family/__tests__/beta-metrics.test.ts, beta-metrics.integration, device-route-allowlist | implemented (#287) |
@@ -438,7 +438,7 @@ recorded in route comments, as the de facto matrix.
 | /api/family/invites | POST | family | session family | P | none | family/iso, audit-writes.test.ts | ok; #285 `invite.created` row (role only, no email) in the invite's transaction, removed with the invite if the email fails; a still-valid pending invite to the same address that it replaces gets an `invite.revoked` row |
 | /api/family/invites/[id] | DELETE | family | where id + family (404) | P | none | family/iso, audit-writes.test.ts | ok; #285 `invite.revoked` row in the same transaction |
 | /api/family/invites/preview | GET | token | token's family only | n/a | none | family/membership.test.ts | ok |
-| /api/family/join | POST | session | token/code's family; refuses if already in a family; joins in one transaction under the household membership lock, 404 if the household was deleted meanwhile (D-3) | n/a | invite email must match | family/membership.test.ts, family/__tests__/join-vs-deletion.integration.test.ts, audit/__tests__/audit-writes.test.ts | ok; #285 `member.joined` row (name and role) inside the locked join transaction |
+| /api/family/join | POST | session | token/code's family; refuses if already in a family; joins in one transaction under the household membership lock, 404 if the household was deleted meanwhile (D-3) | n/a | invite email must match | family/membership.test.ts, src/app/api/family/__tests__/join-vs-deletion.d1.test.ts, audit/__tests__/audit-writes.test.ts | ok; #285 `member.joined` row (name and role) inside the locked join transaction |
 | /api/family/lookup | GET | session | code lookup (name only) | n/a | none | family/lookup/__tests__/route.test.ts | ok |
 | /api/family/members | GET | jwt | where | all | none | family/iso | ok |
 | /api/family/travel | GET | jwt (**now** 401 when signed out; was 400) | own family | P (was all) | none | family/iso | fixed |

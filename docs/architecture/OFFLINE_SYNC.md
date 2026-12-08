@@ -276,7 +276,7 @@ duplicate, a replay or a second device making the same change keeps the original
 The compare-and-write is atomic: `src/lib/list-item-update.ts` locks the item row (`SELECT … FOR UPDATE`) in
 one transaction, so concurrent requests apply in lock order, each compares against its predecessor's committed
 state, and each response is the row exactly as that request left it (proved against Postgres with deliberately
-contended opposite updates in `src/lib/__tests__/list-item-update.integration.test.ts`).
+contended opposite updates in `src/lib/__tests__/list-item-update.d1.test.ts`).
 A late replay of an old key never re-applies it (the stored response is returned). The known cost: an offline
 device that reconnects after another person changed the same item overwrites that change; for a grocery tick
 the result is visible on both devices and one tap undoes it. Quantity/text edits will need version checks when
@@ -329,7 +329,7 @@ they become queueable.
 - `src/app/api/lists/__tests__/idempotency.test.ts`: the route on the two-household harness.
 - `src/lib/__tests__/idempotency.integration.test.ts` (`RUN_DB_INTEGRATION=1`): concurrent duplicates against
   Postgres run the effect exactly once.
-- `src/lib/__tests__/list-item-update.integration.test.ts` (`RUN_DB_INTEGRATION=1`): contended opposite ticks
+- `src/lib/__tests__/list-item-update.d1.test.ts` (D1 harness): contended opposite ticks
   end in the last received state, each response is its real outcome, and same-state ticks keep attribution.
 - `e2e/sync.spec.ts`: offline tick → pending → reload → reconnect → synced once; lost response → replay;
   failed with Retry; removed item → conflict with Discard; sign-out drops the queue.
