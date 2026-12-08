@@ -66,52 +66,61 @@ export default function InviteMemberPage() {
       `${window.location.origin}/join?code=${encodeURIComponent(code)}`,
     );
   }, []);
-  const load = useCallback(async () => {
+  // Applies a read only once it settles and only while it is the latest
+  // one, so the mount effect starts it directly (state starts "loading").
+  // Later reads show loading first (load).
+  const read = useCallback(
+    async (sequence: number) => {
+      try {
+        const meRes = await fetch("/api/auth/me", { cache: "no-store" });
+        const meData = await meRes.json();
+        if (sequence !== loadSequence.current) return;
+        if (!meRes.ok || !meData?.user || !isRole(meData.user.role))
+          throw new Error();
+        if (meData.user.role !== "parent") {
+          setState("forbidden");
+          return;
+        }
+        const [familyRes, inviteRes] = await Promise.all([
+          fetch("/api/family", { cache: "no-store" }),
+          fetch("/api/family/invites", { cache: "no-store" }),
+        ]);
+        const [familyData, inviteData] = await Promise.all([
+          familyRes.json(),
+          inviteRes.json(),
+        ]);
+        if (sequence !== loadSequence.current) return;
+        const code: unknown = familyData?.family?.invite_code;
+        if (
+          !familyRes.ok ||
+          !inviteRes.ok ||
+          typeof code !== "string" ||
+          !code ||
+          !Array.isArray(inviteData?.invites) ||
+          !inviteData.invites.every(isInvite)
+        )
+          throw new Error();
+        showCode(code);
+        setInvites(inviteData.invites);
+        setState("ready");
+      } catch {
+        if (sequence === loadSequence.current) setState("error");
+      }
+    },
+    [showCode],
+  );
+  const load = () => {
     const sequence = ++loadSequence.current;
     setState("loading");
-    try {
-      const meRes = await fetch("/api/auth/me", { cache: "no-store" });
-      const meData = await meRes.json();
-      if (sequence !== loadSequence.current) return;
-      if (!meRes.ok || !meData?.user || !isRole(meData.user.role))
-        throw new Error();
-      if (meData.user.role !== "parent") {
-        setState("forbidden");
-        return;
-      }
-      const [familyRes, inviteRes] = await Promise.all([
-        fetch("/api/family", { cache: "no-store" }),
-        fetch("/api/family/invites", { cache: "no-store" }),
-      ]);
-      const [familyData, inviteData] = await Promise.all([
-        familyRes.json(),
-        inviteRes.json(),
-      ]);
-      if (sequence !== loadSequence.current) return;
-      const code: unknown = familyData?.family?.invite_code;
-      if (
-        !familyRes.ok ||
-        !inviteRes.ok ||
-        typeof code !== "string" ||
-        !code ||
-        !Array.isArray(inviteData?.invites) ||
-        !inviteData.invites.every(isInvite)
-      )
-        throw new Error();
-      showCode(code);
-      setInvites(inviteData.invites);
-      setState("ready");
-    } catch {
-      if (sequence === loadSequence.current) setState("error");
-    }
-  }, [showCode]);
+    return read(sequence);
+  };
   useEffect(() => {
-    void load();
+    void read(++loadSequence.current);
     return () => {
       loadSequence.current += 1;
       if (copyTimer.current) clearTimeout(copyTimer.current);
     };
-  }, [load]);
+  }, [read]);
 
   const start = (action: string) => {
     if (busyRef.current || state !== "ready") return false;

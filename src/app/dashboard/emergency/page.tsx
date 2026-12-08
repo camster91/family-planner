@@ -189,6 +189,18 @@ const FORM_GROUPS: Array<{
   },
 ];
 
+/** The household's emergency contacts; rejects when they cannot be read. */
+async function readEmergencyContacts(): Promise<EmergencyContact[]> {
+  const res = await fetch("/api/emergency-contacts", {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error("Failed to load");
+  const data = await res.json();
+  if (!Array.isArray(data.contacts) || !data.contacts.every(isEmergencyContact))
+    throw new Error("Invalid contacts response");
+  return data.contacts;
+}
+
 function isEmergencyContact(value: unknown): value is EmergencyContact {
   if (!value || typeof value !== "object") return false;
   const row = value as Record<string, unknown>;
@@ -687,9 +699,9 @@ function EmergencyPageInner() {
   const [roleError, setRoleError] = React.useState(false);
   const [roleLoading, setRoleLoading] = React.useState(true);
   const roleReadRef = React.useRef(0);
-  const fetchRole = React.useCallback(async () => {
-    const read = ++roleReadRef.current;
-    setRoleLoading(true);
+  // Role reads apply only while current and only once settled, so the mount
+  // effect starts one directly (roleLoading starts true); Retry sets it first.
+  const readRole = React.useCallback(async (read: number) => {
     try {
       const response = await fetch("/api/auth/me", { cache: "no-store" });
       if (!response.ok) throw new Error("Role unavailable");
@@ -713,12 +725,17 @@ function EmergencyPageInner() {
       if (read === roleReadRef.current) setRoleLoading(false);
     }
   }, []);
+  const fetchRole = () => {
+    const read = ++roleReadRef.current;
+    setRoleLoading(true);
+    void readRole(read);
+  };
   React.useEffect(() => {
-    void fetchRole();
+    void readRole(++roleReadRef.current);
     return () => {
       roleReadRef.current += 1;
     };
-  }, [fetchRole]);
+  }, [readRole]);
 
   // Member roles let a teen's or child's view name a linked card "Parent" or
   // "Teen". Optional: without them the labels fall back to the card itself.
@@ -765,48 +782,46 @@ function EmergencyPageInner() {
     }, 0);
   };
 
-  const fetchContacts = React.useCallback(
-    async (background = false) => {
-      const readId = ++contactsReadRef.current;
-      const revision = contactsRevisionRef.current;
-      const isCurrentRead = () =>
-        readId === contactsReadRef.current &&
-        revision === contactsRevisionRef.current;
-      try {
-        if (!background) setLoading(true);
-        const res = await fetch("/api/emergency-contacts", {
-          cache: "no-store",
-        });
-        if (!res.ok) throw new Error("Failed to load");
-        const data = await res.json();
-        if (!isCurrentRead()) return;
-        if (
-          !Array.isArray(data.contacts) ||
-          !data.contacts.every(isEmergencyContact)
-        )
-          throw new Error("Invalid contacts response");
-        const currentContacts: EmergencyContact[] = data.contacts;
-        setContacts(currentContacts);
-        setPreviewContact((current) =>
-          current
-            ? (currentContacts.find((contact) => contact.id === current.id) ??
-              null)
-            : null,
-        );
-        setError(null);
-      } catch {
-        if (!isCurrentRead()) return;
-        setError(t("common.error"));
-      } finally {
+  // Starts a contacts read. Its result is applied in the settled callbacks,
+  // and only while it is still the latest read, so the mount effect can start
+  // it directly (loading starts true). fetchContacts shows loading first
+  // unless the read is a background refresh.
+  const startContactsRead = React.useCallback(() => {
+    const readId = ++contactsReadRef.current;
+    const revision = contactsRevisionRef.current;
+    const isCurrentRead = () =>
+      readId === contactsReadRef.current &&
+      revision === contactsRevisionRef.current;
+    return readEmergencyContacts()
+      .then(
+        (currentContacts) => {
+          if (!isCurrentRead()) return;
+          setContacts(currentContacts);
+          setPreviewContact((current) =>
+            current
+              ? (currentContacts.find((contact) => contact.id === current.id) ??
+                null)
+              : null,
+          );
+          setError(null);
+        },
+        () => {
+          if (!isCurrentRead()) return;
+          setError(t("common.error"));
+        },
+      )
+      .finally(() => {
         if (isCurrentRead()) setLoading(false);
-      }
-    },
-    [t],
-  );
+      });
+  }, [t]);
+  const fetchContacts = (background = false) => {
+    if (!background) setLoading(true);
+    return startContactsRead();
+  };
 
   React.useEffect(() => {
-    fetchContacts();
-  }, [fetchContacts]);
+    void startContactsRead();
+  }, [startContactsRead]);
 
   const handleSave = async (form: ContactFormData) => {
     if (!isParent || mutationInFlightRef.current) return;

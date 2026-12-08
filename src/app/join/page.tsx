@@ -9,6 +9,9 @@ import { useJoinFamilyText } from '@/i18n/join-family'
 import { usePendingFormNavigationController } from '@/components/layout/pending-form-navigation'
 import { useFamilyCodeEntryText } from '@/i18n/family-code-entry'
 import { clearPendingJoin, joinReturnPath } from '@/lib/pending-join'
+import { useClientValue } from '@/components/ui/use-hydrated'
+
+const readLocationSearch = () => window.location.search
 
 export const dynamic = 'force-dynamic'
 
@@ -82,16 +85,15 @@ export default function JoinFamilyPage() {
     },
     [releaseBeforeNavigation, router],
   )
-  const checkFamilyCode = useCallback(async (familyCode: string) => {
-    if (submittingRef.current) return
+  // A lookup changes state only once its request settles (and only while it
+  // is the latest), so the page effect can start one for a ?code= link; the
+  // "checking" state for that link is set while rendering (below), and
+  // checkFamilyCode sets it before a lookup the person asks for.
+  const lookUpFamilyCode = useCallback(async (familyCode: string) => {
     const own = ++lookupGeneration.current
     lookupRequest.current?.abort()
     const controller = new AbortController()
     lookupRequest.current = controller
-    setChecking(true)
-    setFamilyInfo(null)
-    setSignedOutCode(false)
-    setError(null)
     try {
       const res = await fetch(`/api/family/lookup?code=${encodeURIComponent(familyCode)}`, { cache: 'no-store', signal: controller.signal })
       if (own !== lookupGeneration.current) return
@@ -110,12 +112,39 @@ export default function JoinFamilyPage() {
       if (own === lookupGeneration.current) setChecking(false)
     }
   }, [])
+  const startFamilyCodeCheck = () => {
+    setChecking(true)
+    setFamilyInfo(null)
+    setSignedOutCode(false)
+    setError(null)
+  }
+  const checkFamilyCode = async (familyCode: string) => {
+    if (submittingRef.current) return
+    startFamilyCodeCheck()
+    await lookUpFamilyCode(familyCode)
+  }
+
+  // The invite link's ?token= or ?code=, read on the client only, fills the
+  // page once while rendering; the effect below starts its requests.
+  const search = useClientValue(readLocationSearch, null)
+  const [linkRead, setLinkRead] = useState(false)
+  if (search !== null && !linkRead) {
+    setLinkRead(true)
+    const params = new URLSearchParams(search)
+    const urlToken = params.get('token')
+    const urlCode = params.get('code')
+    if (urlToken) setToken(urlToken)
+    else if (urlCode) {
+      setCode(urlCode)
+      startFamilyCodeCheck()
+    }
+  }
 
   useEffect(() => {
     pageGeneration.current++
     let active = true
     const controller = new AbortController()
-    const searchParams = new URLSearchParams(window.location.search)
+    const searchParams = new URLSearchParams(readLocationSearch())
     const urlToken = searchParams.get('token')
     const urlCode = searchParams.get('code')
     void fetch('/api/auth/me', { cache: 'no-store', signal: controller.signal })
@@ -124,7 +153,6 @@ export default function JoinFamilyPage() {
       .catch(() => { if (active) setLoggedIn(false) })
 
     if (urlToken) {
-      setToken(urlToken)
       void fetch(`/api/family/invites/preview?token=${encodeURIComponent(urlToken)}`, { cache: 'no-store', signal: controller.signal })
         .then(async res => {
           const data = await res.json()
@@ -135,9 +163,8 @@ export default function JoinFamilyPage() {
           setEmailInvite(data)
         })
         .catch(() => { if (active) setError('network') })
-    } else if (urlCode) {
-      setCode(urlCode)
-      void checkFamilyCode(urlCode)
+    } else if (urlCode && !submittingRef.current) {
+      void lookUpFamilyCode(urlCode)
     }
     return () => {
       active = false
@@ -147,7 +174,7 @@ export default function JoinFamilyPage() {
       lookupRequest.current?.abort()
       if (redirectTimer.current) clearTimeout(redirectTimer.current)
     }
-  }, [checkFamilyCode])
+  }, [lookUpFamilyCode])
 
   const acceptEmailInvite = async () => {
     if (!token || submittingRef.current) return

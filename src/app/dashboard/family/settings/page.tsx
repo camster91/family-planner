@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { LargeHeader } from "@/components/ui/large-header";
 import BoardSettings from "@/components/fridge/BoardSettings";
@@ -22,7 +22,9 @@ export default function FamilySettingsPage() {
   const [checking, setChecking] = useState(false);
   const [needsReview, setNeedsReview] = useState(false);
   const [reviewed, setReviewed] = useState(false);
-  const familyIdRef = useRef(familyId); familyIdRef.current = familyId;
+  // Read when a check starts; kept current before any handler or effect runs.
+  const familyIdRef = useRef(familyId);
+  useLayoutEffect(() => { familyIdRef.current = familyId; });
   const loadController = useRef<AbortController | null>(null);
   const saveController = useRef<AbortController | null>(null);
   const [state, setState] = useState<State>("loading");
@@ -33,13 +35,13 @@ export default function FamilySettingsPage() {
   const [saved, setSaved] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   usePendingFormNavigationController(saving);
-  const load = useCallback(async (preserve = false) => {
-    if (savingRef.current) return;
-    const sequence = ++loadSequence.current;
+  // A read changes state only once it settles (and only while current), so
+  // the mount effect starts one directly (state starts "loading"). load()
+  // shows loading or checking first.
+  const read = useCallback(async (sequence: number, preserve: boolean) => {
     const originalFamilyId = familyIdRef.current;
     loadController.current?.abort();
     const controller = new AbortController(); loadController.current = controller;
-    if (preserve) setChecking(true); else setState("loading");
     try {
       const result = await requestOwnedJson("/api/auth/me", { signal: controller.signal }, 256 * 1024);
       if (sequence !== loadSequence.current) return;
@@ -65,14 +67,19 @@ export default function FamilySettingsPage() {
       if (loadController.current === controller) { loadController.current = null; setChecking(false); }
     }
   }, []);
+  const load = (preserve = false) => {
+    if (savingRef.current) return;
+    if (preserve) setChecking(true); else setState("loading");
+    void read(++loadSequence.current, preserve);
+  };
   useEffect(() => {
-    void load();
+    if (!savingRef.current) void read(++loadSequence.current, false);
     return () => {
       loadSequence.current++;
       loadController.current?.abort(); loadController.current = null;
       saveController.current?.abort(); saveController.current = null;
     };
-  }, [load]);
+  }, [read]);
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     const name = familyName.trim();

@@ -13,6 +13,7 @@ import { useHandoffRecoveryText } from '@/i18n/handoff-recovery'
 import { isoToLocalDateTimeInput, localDateTimeToISO } from '@/lib/dates'
 import { canShareAppLink, shareAppLink } from '@/lib/native-app'
 import { useDisplayLocale } from '@/components/ui/use-display-locale'
+import { useClientValue } from '@/components/ui/use-hydrated'
 import { PhoneLink, TextWithPhoneLinks } from '@/components/ui/phone-link'
 import { formatHandoffTime } from '@/lib/handoff-format'
 
@@ -441,6 +442,16 @@ function isShareLinkLive(handoff: Pick<Handoff, 'share_token' | 'share_expires_a
   return Number.isFinite(expires) && expires > now
 }
 
+/** The family's handoffs; rejects when they cannot be read. */
+async function readHandoffList(): Promise<Handoff[]> {
+  const res = await fetch('/api/handoff')
+  if (!res.ok) throw new Error('Failed to load')
+  const data = await res.json()
+  const parsed = parseHandoffList(data)
+  if (!parsed) throw new Error('Malformed handoff response')
+  return parsed
+}
+
 /**
  * Share with the sitter. Shows the current link instead of making a new one on
  * every tap (a new link stops the one the sitter already has). Copy runs inside
@@ -464,18 +475,19 @@ function ShareLinkDialog({
   const { t } = useTranslation()
   const text = useHandoffRecoveryText()
   const [confirmingReset, setConfirmingReset] = React.useState(false)
-  const [canNativeShare, setCanNativeShare] = React.useState(false)
+  // Known on the client only, so the server render and hydration match.
+  const canNativeShare = useClientValue(canShareAppLink, false)
   const urlId = React.useId()
 
-  React.useEffect(() => {
-    setCanNativeShare(canShareAppLink())
-  }, [])
-
-  // A fresh start each time the dialog opens or a new link arrives.
+  // A fresh start each time the dialog opens or a new link arrives
+  // (previous-value pattern: reset while rendering).
   const token = handoff?.share_token
-  React.useEffect(() => {
+  const shownLink = `${handoff?.id ?? ''}\n${token ?? ''}`
+  const [confirmingFor, setConfirmingFor] = React.useState(shownLink)
+  if (confirmingFor !== shownLink) {
+    setConfirmingFor(shownLink)
     setConfirmingReset(false)
-  }, [handoff?.id, token])
+  }
 
   if (!handoff) return null
   const live = isShareLinkLive(handoff)
@@ -758,21 +770,21 @@ function HandoffPageInner() {
   const { addToast } = useToast()
   const shareHandoff = shareId ? (handoffs.find((h) => h.id === shareId) ?? null) : null
 
-  const fetchHandoffs = React.useCallback(async () => {
-    try {
-      const res = await fetch('/api/handoff')
-      if (!res.ok) throw new Error('Failed to load')
-      const data = await res.json()
-      const parsed = parseHandoffList(data)
-      if (!parsed) throw new Error('Malformed handoff response')
-      setHandoffs(parsed)
-      setLoadError(false)
-    } catch {
-      setLoadError(true)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  // State changes only once the read settles, so the mount effect can start
+  // it directly (loading starts true); a retry shows loading first.
+  const fetchHandoffs = React.useCallback(
+    () =>
+      readHandoffList()
+        .then(
+          (parsed) => {
+            setHandoffs(parsed)
+            setLoadError(false)
+          },
+          () => setLoadError(true),
+        )
+        .finally(() => setLoading(false)),
+    [],
+  )
 
   // Get user role
   React.useEffect(() => {
@@ -785,7 +797,7 @@ function HandoffPageInner() {
   }, [])
 
   React.useEffect(() => {
-    fetchHandoffs()
+    void fetchHandoffs()
   }, [fetchHandoffs])
 
   const retryHandoffs = () => {
