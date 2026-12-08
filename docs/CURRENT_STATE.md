@@ -72,9 +72,9 @@ One page. Update it when something here stops being true; put history in
 - No non-test source uses `$queryRaw`, `$executeRaw`, `$transaction` or
   `Prisma.TransactionClient` any more. About 20 files still import
   `@prisma/client` *types* (select shapes) for the generated D1 read
-  client, and 24 older tests still use the `fakePrisma` helper in
-  `src/__tests__/helpers/two-household.ts`; porting those tests to the D1
-  harness is optional clean-up.
+  client. Every route test now runs on the in-memory D1 harness
+  (`src/__tests__/helpers/d1-harness.ts`); the old fake Prisma test
+  database is deleted.
 - `src/lib/capacity` and the Postgres fixture guard are deleted. There is
   no load-test runner; a future one should target local dev D1 or the E2E
   server (`testing/CAPACITY_RUNNER.md`).
