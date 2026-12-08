@@ -270,7 +270,7 @@ export const updateListItemSchema = z.object({
   quantity: z.number().int().min(1).max(9999).optional(),
   category: z.string().max(100).trim().optional(),
   notes: z.string().max(500).trim().optional(),
-  // null clears. `ingredient_id` is household-validated in src/lib/list-item-update.ts.
+  // null clears. `ingredient_id` is household-validated in src/lib/cloudflare/list-write.ts.
   amount: listItemAmount.nullable().optional(),
   unit: listItemUnit.nullable().optional(),
   ingredient_id: z.string().min(1).max(128).nullable().optional(),
