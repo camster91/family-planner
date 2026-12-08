@@ -13,6 +13,7 @@ import { recordBetaMetric, recordChoreAssigned } from '@/lib/beta-metrics'
 import { transitionD1AccountChore } from '@/lib/cloudflare/chore-state'
 import { POST as CREATE_CHORE } from '@/app/api/chores/create/route'
 import { PATCH as SWITCH } from '@/app/api/family/beta-metrics/route'
+import { POST as CREATE_MEAL } from '@/app/api/meals/route'
 
 jest.mock('@/lib/notifications-server', () => require('@/__tests__/helpers/two-household').notificationsMock)
 
@@ -25,7 +26,6 @@ const PARENT2 = 'betaint-parent-2'
 const PARENT3 = 'betaint-parent-3'
 const NOW = new Date()
 const TODAY = NOW.toISOString().slice(0, 10)
-// recordBetaMetric's first argument is the Postgres client; the D1 branch ignores it.
 const NO_PRISMA = undefined as never
 
 describe('beta usage counts on D1', () => {
@@ -48,7 +48,7 @@ describe('beta usage counts on D1', () => {
   const count = (familyId: string, metric: string) =>
     rows(familyId).filter((r) => r.metric === metric).reduce((n, r) => n + r.count, 0)
   const setEnabled = (familyId: string, on: boolean) => d1.run('UPDATE "Family" SET beta_metrics_enabled = ? WHERE id = ?', on, familyId)
-  const record = (familyId: string, metric: Parameters<typeof recordBetaMetric>[2]) => recordBetaMetric(NO_PRISMA, familyId, metric)
+  const record = (familyId: string, metric: Parameters<typeof recordBetaMetric>[1]) => recordBetaMetric(familyId, metric)
   const chore = (id: string, familyId: string, by: string) =>
     d1.insert('Chore', { id, family_id: familyId, title: id, assigned_to: by, created_by: by, due_date: new Date(`${TODAY}T00:00:00Z`) })
 
@@ -91,6 +91,22 @@ describe('beta usage counts on D1', () => {
     expect(count(FAM2, 'event_created')).toBe(5)
   })
 
+  it('planning a meal through the route counts it once; a keyed replay adds nothing', async () => {
+    setEnabled(FAM, true)
+    const plan = () =>
+      CREATE_MEAL(routeRequest('/api/meals', {
+        as: PARENT,
+        headers: { 'Idempotency-Key': 'beta-meal-key-0001' },
+        body: { date: TODAY, meal_type: 'dinner', recipe_name: 'Tacos' },
+      }))
+    const first = await plan()
+    expect(first.status).toBeLessThan(300)
+    expect(count(FAM, 'meal_planned')).toBe(1)
+    const again = await plan()
+    expect(again.headers.get('Idempotency-Replayed')).toBe('true')
+    expect(count(FAM, 'meal_planned')).toBe(1)
+  })
+
   it('assigning the first chore through the route records the assignment and one "within 10 minutes" bucket', async () => {
     setEnabled(FAM, true)
     const create = (title: string) =>
@@ -121,8 +137,8 @@ describe('beta usage counts on D1', () => {
   it('a household that registered an hour before its first chore gets the "after 10 minutes" bucket', async () => {
     setEnabled(FAM2, true)
     chore('betaint-tidy', FAM2, PARENT2)
-    await recordChoreAssigned(NO_PRISMA, FAM2, { id: 'betaint-tidy' })
-    await recordChoreAssigned(NO_PRISMA, FAM2, { id: 'betaint-tidy' })
+    await recordChoreAssigned(FAM2, { id: 'betaint-tidy' })
+    await recordChoreAssigned(FAM2, { id: 'betaint-tidy' })
     expect(count(FAM2, 'first_chore_after_10m')).toBe(1)
     expect(count(FAM2, 'first_chore_within_10m')).toBe(0)
   })
@@ -132,7 +148,7 @@ describe('beta usage counts on D1', () => {
     setEnabled(FAM3, true)
     // Strictly later than the first chore.
     d1.insert('Chore', { id: 'betaint-later', family_id: FAM3, title: 'Later', assigned_to: PARENT3, created_by: PARENT3, due_date: new Date(`${TODAY}T00:00:00Z`), created_at: new Date(Date.now() + 1000) })
-    await recordChoreAssigned(NO_PRISMA, FAM3, { id: 'betaint-later' })
+    await recordChoreAssigned(FAM3, { id: 'betaint-later' })
     expect(count(FAM3, 'chore_assigned')).toBe(1)
     expect(count(FAM3, 'first_chore_within_10m')).toBe(0)
     expect(count(FAM3, 'first_chore_after_10m')).toBe(0)

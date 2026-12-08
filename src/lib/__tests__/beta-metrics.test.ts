@@ -12,7 +12,6 @@ import {
   recordBetaMetric,
   recordChoreAssigned,
   retentionCutoffDay,
-  setBetaMetricsEnabled,
   utcDay,
 } from '@/lib/beta-metrics'
 
@@ -62,9 +61,9 @@ describe('BETA_METRICS allowlist', () => {
     const { db } = recorderDb()
     warn.mockClear()
     // @ts-expect-error not in BETA_METRICS
-    void recordBetaMetric(db, 'fam', 'page_view')
+    void recordBetaMetric('fam', 'page_view')
     // @ts-expect-error the first-chore buckets are recorded by recordChoreAssigned only
-    void recordBetaMetric(db, 'fam', 'first_chore_within_10m')
+    void recordBetaMetric('fam', 'first_chore_within_10m')
     expect(warn).toHaveBeenCalledTimes(2)
     warn.mockRestore()
   })
@@ -75,58 +74,26 @@ describe('recordBetaMetric', () => {
     jest.spyOn(console, 'warn').mockImplementation(() => undefined)
   })
   afterEach(() => jest.restoreAllMocks())
-
-  it('sends one statement with the household id, the UTC day, the fixed name and the retention cutoff only', async () => {
-    const { db, calls } = recorderDb()
-    await recordBetaMetric(db, 'fam-1', 'chore_completed', { now: NOW })
-    expect(calls).toHaveLength(1)
-    expect(calls[0].values).toEqual(['fam-1', '2026-10-05', 'chore_completed', 'fam-1', '2025-09-05'])
-  })
-
-  it('is an atomic upsert increment guarded by the household opt-in, locking the household row', async () => {
-    const { db, calls } = recorderDb()
-    await recordBetaMetric(db, 'fam-1', 'event_created', { now: NOW })
-    const sql = calls[0].sql.replace(/\s+/g, ' ')
-    expect(sql).toContain('"beta_metrics_enabled" = true FOR SHARE')
-    expect(sql).toContain('ON CONFLICT ("family_id", "day", "metric") DO UPDATE SET "count" = "BetaMetricDaily"."count" + 1')
-    // Retention: the same statement prunes the household's rows older than 13 months.
-    expect(sql).toContain('DELETE FROM "BetaMetricDaily" WHERE "family_id" = ? AND "day" < ?::date')
-    // Nothing about a person or content.
-    expect(sql).not.toMatch(/user_id|actor|title|name|content/i)
-  })
-
   it('refuses an unknown name at run time without touching the database', async () => {
     const { db, calls } = recorderDb()
-    await recordBetaMetric(db, 'fam-1', 'page_view' as any, { now: NOW })
-    await recordBetaMetric(db, 'fam-1', 'first_chore_after_10m' as any, { now: NOW })
-    await recordBetaMetric(db, '', 'chore_completed', { now: NOW })
+    await recordBetaMetric('fam-1', 'page_view' as any, { now: NOW })
+    await recordBetaMetric('fam-1', 'first_chore_after_10m' as any, { now: NOW })
+    await recordBetaMetric('', 'chore_completed', { now: NOW })
     expect(calls).toHaveLength(0)
   })
 
   it('never throws into the caller, and logs without the household id', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
     const { db } = recorderDb(() => Promise.reject(new Error('connection lost for fam-secret')))
-    await expect(recordBetaMetric(db, 'fam-secret', 'reward_claimed', { now: NOW })).resolves.toBeUndefined()
-    await expect(recordChoreAssigned(db, 'fam-secret', { id: 'c1' }, { now: NOW })).resolves.toBeUndefined()
-    await expect(recordBetaMetric({} as any, 'fam-secret', 'reward_claimed')).resolves.toBeUndefined()
+    await expect(recordBetaMetric('fam-secret', 'reward_claimed', { now: NOW })).resolves.toBeUndefined()
+    await expect(recordChoreAssigned('fam-secret', { id: 'c1' }, { now: NOW })).resolves.toBeUndefined()
+    await expect(recordBetaMetric('fam-secret', 'reward_claimed')).resolves.toBeUndefined()
     expect(warn).toHaveBeenCalled()
     expect(JSON.stringify(warn.mock.calls)).not.toContain('fam-secret')
   })
 })
 
 describe('recordChoreAssigned', () => {
-  it('counts the assignment, then the first-chore bucket once, only for the first chore and only while opted in', async () => {
-    const { db, calls } = recorderDb()
-    await recordChoreAssigned(db, 'fam-1', { id: 'chore-9' }, { now: NOW })
-    expect(calls).toHaveLength(2)
-    expect(calls[0].values[2]).toBe('chore_assigned')
-    expect(calls[1].values).toEqual(['2026-10-05', 'chore-9', 'fam-1'])
-    const sql = calls[1].sql.replace(/\s+/g, ' ')
-    expect(sql).toContain('f."beta_metrics_enabled" = true')
-    expect(sql).toContain("THEN 'first_chore_within_10m' ELSE 'first_chore_after_10m'")
-    expect(sql).toContain('e."created_at" <= c."created_at"')
-    expect(sql).toContain("b.\"metric\" IN ('first_chore_within_10m', 'first_chore_after_10m')")
-  })
 })
 
 describe('day and retention', () => {
@@ -137,55 +104,6 @@ describe('day and retention', () => {
     expect(retentionCutoffDay(new Date('2027-01-31T12:00:00Z'))).toBe('2025-12-31')
   })
 })
-
-describe('setBetaMetricsEnabled', () => {
-  function switchDb(stored: boolean | null) {
-    const ops: string[] = []
-    const tx = {
-      $queryRaw: jest.fn(async () => {
-        ops.push('lock')
-        return []
-      }),
-      family: {
-        findUnique: jest.fn(async () => (stored === null ? null : { beta_metrics_enabled: stored })),
-        update: jest.fn(async (args: any) => {
-          ops.push(`update:${args.data.beta_metrics_enabled}`)
-          return { id: 'fam-1' }
-        }),
-      },
-      betaMetricDaily: {
-        deleteMany: jest.fn(async (args: any) => {
-          ops.push(`delete:${args.where.family_id}`)
-          return { count: 3 }
-        }),
-      },
-    }
-    return { tx: tx as any, ops }
-  }
-
-  it('off: locks the household row, turns it off and deletes that household’s counts', async () => {
-    const { tx, ops } = switchDb(true)
-    expect(await setBetaMetricsEnabled(tx, 'fam-1', false)).toEqual({ before: true })
-    expect(ops).toEqual(['lock', 'update:false', 'delete:fam-1'])
-  })
-
-  it('on: turns it on and deletes nothing', async () => {
-    const { tx, ops } = switchDb(false)
-    expect(await setBetaMetricsEnabled(tx, 'fam-1', true)).toEqual({ before: false })
-    expect(ops).toEqual(['lock', 'update:true'])
-  })
-
-  it('a repeat writes no update (off still clears the counts); a missing household is null', async () => {
-    const on = switchDb(true)
-    expect(await setBetaMetricsEnabled(on.tx, 'fam-1', true)).toEqual({ before: true })
-    expect(on.ops).toEqual(['lock'])
-    const off = switchDb(false)
-    await setBetaMetricsEnabled(off.tx, 'fam-1', false)
-    expect(off.ops).toEqual(['lock', 'delete:fam-1'])
-    expect(await setBetaMetricsEnabled(switchDb(null).tx, 'gone', false)).toBeNull()
-  })
-})
-
 describe('source scan', () => {
   const SRC = path.join(process.cwd(), 'src')
   function files(dir: string): string[] {
@@ -213,15 +131,12 @@ describe('source scan', () => {
       'src/app/api/auth/register/route.ts',
       'src/app/api/chores/complete/route.ts',
       'src/app/api/events/route.ts',
-      'src/app/api/family/join/route.ts',
       'src/app/api/meals/create/route.ts',
       'src/app/api/meals/route.ts',
       'src/lib/chore-check-http.ts',
       'src/lib/chore-complete.ts',
       'src/lib/cloudflare/chore-create-http.ts',
       'src/lib/cloudflare/membership-http.ts',
-      'src/lib/person-chore-create.ts',
-      'src/lib/person-event-create.ts',
       'src/lib/reward-claim-http.ts',
     ])
   })
