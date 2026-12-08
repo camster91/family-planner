@@ -20,7 +20,7 @@ const DEVICE_UNDO_WINDOW_MS = 2 * 60 * 1000
  * another tablet, a person or an older tap completed is 403
  * `UNDO_NOT_ALLOWED`. Same gate as every tablet write (src/lib/device-writes.ts).
  * A chore a parent already checked stays done (409 `CHORE_ALREADY_VERIFIED`).
- * The reopen is the person route's `reopenCompletedChoreInTx`. Audited as
+ * The reopen runs in `runD1DeviceChore` (src/lib/cloudflare/device-writes.ts). Audited as
  * `chore_undo`.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
