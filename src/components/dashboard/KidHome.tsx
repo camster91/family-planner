@@ -695,6 +695,10 @@ export default function KidHome({
     } finally {
       pendingCompletions.current.delete(choreId);
     }
+    // Read the server again after a saved tick: a refresh asked for earlier
+    // (an Undo, say) may have read the list before this tick and would
+    // otherwise be the last word, putting the chore back as not done.
+    if (!savedOffline) router.refresh();
     // That was the last one: celebrate, then settle into "All done".
     if (remainingRef.current === 0) {
       setCelebration("burst");

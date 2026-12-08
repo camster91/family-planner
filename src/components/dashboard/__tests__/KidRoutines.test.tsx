@@ -173,7 +173,8 @@ describe("KidHome picture routines", () => {
       { url: "/api/chores/complete", body: { choreId: "teeth" } },
       { url: "/api/chores/uncomplete", body: { choreId: "teeth" } },
     ]);
-    expect(refresh).toHaveBeenCalledTimes(1);
+    // One refresh after the saved tick, one after the accepted Undo.
+    expect(refresh).toHaveBeenCalledTimes(2);
     // A subsequent authoritative server check must win over the Undo overlay.
     view.rerender(
       <I18nProvider locale="en">
@@ -356,7 +357,8 @@ describe("KidHome picture routines", () => {
       expect(screen.queryByText("Next")).toBeNull();
       expect(within(step).queryByText("Old reason")).toBeNull();
       expect(screen.getByText(String(message))).toBeTruthy();
-      expect(refresh).not.toHaveBeenCalled();
+      // Only the saved tick's own refresh: a refused Undo adds none.
+      expect(refresh).toHaveBeenCalledTimes(1);
     },
   );
   it("lets a fresh server send-back replace a locally ticked step", async () => {
