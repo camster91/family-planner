@@ -3,14 +3,21 @@ import { FormSheetActions } from "@/components/ui/form-sheet-actions";
 import { CHORE_PHOTO_MAX_BYTES, isChorePhotoPath } from "@/lib/chore-photo-contract";
 import { requestOwnedJson, runOwnedForeground } from "@/lib/owned-request-http";
 import { nextSelectedWeekday } from "@/lib/chore-weekdays";
-import { useTodayKey } from "@/components/ui/use-hydrated";
+import { useClientValue, useTodayKey } from "@/components/ui/use-hydrated";
 import { parseDateOnly, toDateOnlyLocal } from "@/lib/dates";
 import { ChoreFormSection } from "@/components/chores/ChoreFormSection";
 import { routineIconLabel } from "@/lib/routine-icons";
 import { MonthlyScheduleHint } from "@/components/chores/MonthlyScheduleHint";
 import { WeeklyDaysPicker } from "@/components/chores/WeeklyDaysPicker";
 
-import { useState, useEffect, useRef, useId, useCallback } from "react";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useId,
+  useCallback,
+} from "react";
 import { useDraftAwareRouter as useRouter } from "@/components/layout/owned-draft-navigation";
 import { ArrowLeft, Plus, Camera } from "lucide-react";
 import Link from "next/link";
@@ -58,6 +65,18 @@ import {
 } from "@/lib/capture-chore-review";
 
 type Difficulty = "easy" | "medium" | "hard";
+type AccountCreateRequest = {
+  key: string;
+  body: string;
+  issuedAt: number;
+  owner?: { userId: string; familyId: string };
+};
+type OriginalRecoveryRequest = {
+  action: "chore.create" | "chore.profile.create";
+  key: string;
+  body: string;
+};
+const readLocationSearch = () => window.location.search;
 type Frequency = "once" | "daily" | "weekly" | "monthly";
 type AssignmentTarget =
   { kind: "account"; id: string } | { kind: "profile"; id: string };
@@ -146,8 +165,20 @@ export default function CreateChoreForm({
   const live = useRef(true);
   const submitEpoch = useRef(0);
   const submitController = useRef<AbortController | null>(null);
-  const accountRequest = useRef<{ key: string; body: string; issuedAt: number; owner?: { userId: string; familyId: string } } | null>(null);
-  const originalRecoveryRequest = useRef<{ action: "chore.create" | "chore.profile.create"; key: string; body: string } | null>(null);
+  const accountRequest = useRef<AccountCreateRequest | null>(null);
+  const originalRecoveryRequest = useRef<OriginalRecoveryRequest | null>(null);
+  // Handlers read the refs synchronously; render reads these copies (the
+  // recovery controls and the retry window).
+  const [shownAccountRequest, setShownAccountRequest] = useState<AccountCreateRequest | null>(null);
+  const [shownOriginalRecovery, setShownOriginalRecovery] = useState<OriginalRecoveryRequest | null>(null);
+  const rememberAccountRequest = (request: AccountCreateRequest | null) => {
+    accountRequest.current = request;
+    setShownAccountRequest(request);
+  };
+  const rememberOriginalRecovery = (request: OriginalRecoveryRequest) => {
+    originalRecoveryRequest.current = request;
+    setShownOriginalRecovery(request);
+  };
   const [checkingReceipt, setCheckingReceipt] = useState(false);
   const [receiptFeedback, setReceiptFeedback] = useState<ChoreFormMessage | null>(null);
   const autoReceiptKey = useRef<string | null>(null);
@@ -237,8 +268,11 @@ export default function CreateChoreForm({
   const [rotation, setRotation] = useState<string[]>(
     review?.initial.rotation ?? [],
   );
+  // Read by effects and handlers; kept current before any of them run.
   const reviewRef = useRef(review);
-  reviewRef.current = review;
+  useLayoutEffect(() => {
+    reviewRef.current = review;
+  });
   const reviewState: CaptureChoreDraft = {
     title,
     description,
@@ -258,7 +292,9 @@ export default function CreateChoreForm({
   };
   const reviewSignature = JSON.stringify(reviewState);
   const currentDraftSignature = useRef(reviewSignature);
-  currentDraftSignature.current = reviewSignature;
+  useLayoutEffect(() => {
+    currentDraftSignature.current = reviewSignature;
+  });
   const previousReviewSignature = useRef(reviewSignature);
   useEffect(() => {
     if (previousReviewSignature.current === reviewSignature) return;
@@ -300,11 +336,15 @@ export default function CreateChoreForm({
             last: missingFields[missingFields.length - 1],
           });
 
-  useEffect(() => {
-    if (reviewRef.current) return;
-    const params = new URLSearchParams(window.location.search);
+  // The page's query string, read on the client only so SSR stays stable.
+  const search = useClientValue(readLocationSearch, null);
+  // A routine step link (?routine=&step=&date=) fills the form once.
+  const [routineLinkRead, setRoutineLinkRead] = useState(false);
+  if (search !== null && !routineLinkRead) {
+    setRoutineLinkRead(true);
+    const params = new URLSearchParams(search);
     const name = normalizeRoutineName(params.get("routine"));
-    if (name && name.length <= ROUTINE_NAME_MAX) {
+    if (!review && name && name.length <= ROUTINE_NAME_MAX) {
       setRoutine(name);
       const step = Number(params.get("step"));
       if (Number.isInteger(step) && step >= 1 && step <= ROUTINE_ORDER_MAX)
@@ -315,36 +355,45 @@ export default function CreateChoreForm({
         setWeeklyStart(date);
       }
     }
-  }, []);
+  }
 
   // Smart default: a new chore is due today (the person's local day). Runs once
   // the local day is known, after the caller's ?date= above, and never replaces
   // a date that is already set, a capture-review draft, or a cleared field.
-  const dueDateDefaulted = useRef(false);
-  useEffect(() => {
-    if (reviewRef.current || dueDateDefaulted.current || !todayKey) return;
-    dueDateDefaulted.current = true;
+  const [dueDateDefaulted, setDueDateDefaulted] = useState(false);
+  if (!review && !dueDateDefaulted && todayKey) {
+    setDueDateDefaulted(true);
     setDueDate((current) => current || todayKey);
-  }, [todayKey]);
+  }
 
-  useEffect(() => {
-    if (reviewRef.current) return;
-    const requestedProfileId = new URLSearchParams(window.location.search).get("profile");
-    if (!requestedProfileId || profileOptions.length === 0) return;
-    const requestedProfile = findActiveHouseholdProfile(
-      profileOptions,
-      requestedProfileId,
-    );
-    if (!requestedProfile) return;
-    setAssignmentTarget((current) =>
-      current.id ? current : { kind: "profile", id: requestedProfile.id },
-    );
-  }, [profileOptions]);
+  // ?profile= picks that profile once the household's profiles are known
+  // (checked again whenever the profile list changes).
+  const [profileLinkFor, setProfileLinkFor] = useState<{
+    options: typeof profileOptions;
+    searchRead: boolean;
+  } | null>(null);
+  if (
+    profileLinkFor?.options !== profileOptions ||
+    profileLinkFor.searchRead !== (search !== null)
+  ) {
+    setProfileLinkFor({ options: profileOptions, searchRead: search !== null });
+    const requestedProfileId =
+      !review && search !== null
+        ? new URLSearchParams(search).get("profile")
+        : null;
+    const requestedProfile =
+      requestedProfileId && profileOptions.length > 0
+        ? findActiveHouseholdProfile(profileOptions, requestedProfileId)
+        : null;
+    if (requestedProfile)
+      setAssignmentTarget((current) =>
+        current.id ? current : { kind: "profile", id: requestedProfile.id },
+      );
+  }
 
   useEffect(() => {
     let retired = false;
     const controller = new AbortController();
-    setMembersState("loading");
     async function loadFamilyMembers() {
       const result = await requestOwnedJson("/api/family/members", { signal: controller.signal }, 256 * 1024);
       if (retired) return;
@@ -377,7 +426,6 @@ export default function CreateChoreForm({
   useEffect(() => {
     let retired = false;
     const controller = new AbortController();
-    setProfilesFailed(false); setProfilesUnsupported(false); setProfilesLoading(true);
     async function loadProfiles() {
       const result = await requestOwnedJson("/api/family/profiles", { signal: controller.signal }, 256 * 1024);
       if (retired) return;
@@ -396,6 +444,13 @@ export default function CreateChoreForm({
     void loadProfiles();
     return () => { retired = true; controller.abort(); };
   }, [targetsAttempt]);
+
+  // Initial state is already "loading"; a retry resets it before reading.
+  const retryAssignmentTargets = () => {
+    setMembersState("loading");
+    setProfilesFailed(false); setProfilesUnsupported(false); setProfilesLoading(true);
+    setTargetsAttempt(attempt => attempt + 1);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -536,7 +591,7 @@ export default function CreateChoreForm({
           setProfileRetryAgeHeld(true); setError(message("profileRetryExpired")); return;
         }
         submittedProfileRequest = profilePendingRequest.current;
-        originalRecoveryRequest.current = Object.freeze({ action: "chore.profile.create", key, body: JSON.stringify(requestBody) });
+        rememberOriginalRecovery(Object.freeze({ action: "chore.profile.create", key, body: JSON.stringify(requestBody) }));
         headers[IDEMPOTENCY_HEADER] = key;
       } else {
         requestBody = {
@@ -576,8 +631,8 @@ export default function CreateChoreForm({
         res = result.response; raw = result.body;
       } else {
         const packet = Object.freeze({ key: newIdempotencyKey(), body: JSON.stringify(requestBody), issuedAt: Date.now(), owner: contextIdentity ? { ...contextIdentity } : undefined });
-        accountRequest.current = packet;
-        originalRecoveryRequest.current = Object.freeze({ action: "chore.create", key: packet.key, body: packet.body });
+        rememberAccountRequest(packet);
+        rememberOriginalRecovery(Object.freeze({ action: "chore.create", key: packet.key, body: packet.body }));
         const controller = new AbortController(); submitController.current = controller;
         const result = await requestOwnedJson("/api/chores/create", {
           method: "POST", signal: controller.signal,
@@ -617,7 +672,7 @@ export default function CreateChoreForm({
           if (res.status >= 500 || [401, 403, 408, 409, 425, 429].includes(res.status)) {
             setAccountSaveState("unknown"); return;
           }
-          accountRequest.current = null;
+          rememberAccountRequest(null);
           setError(
             typeof data?.error === "string"
               ? data.error
@@ -745,11 +800,11 @@ export default function CreateChoreForm({
     }
   };
   // eslint-disable-next-line react-hooks/purity -- retry window is re-checked against the clock on each render by design
-  const accountRetryAge = accountRequest.current ? Date.now() - accountRequest.current.issuedAt : -1;
-  const canRetryAccountSave = !!accountRequest.current?.owner && originalRecoveryRequest.current?.action === "chore.create"
+  const accountRetryAge = shownAccountRequest ? Date.now() - shownAccountRequest.issuedAt : -1;
+  const canRetryAccountSave = !!shownAccountRequest?.owner && shownOriginalRecovery?.action === "chore.create"
     && accountRetryAge >= 0 && accountRetryAge < IDEMPOTENCY_TTL_MS;
 
-  const receiptControls = originalRecoveryRequest.current && !review ? <div className="space-y-2">
+  const receiptControls = shownOriginalRecovery && !review ? <div className="space-y-2">
     <button type="button" className="btn-plain min-h-11" disabled={busy} onClick={() => void checkOriginalSave()}>{message(checkingReceipt ? "checkingSavedChore" : "checkSavedChore")}</button>
     {receiptFeedback && <p role="status" className="text-sm text-label-secondary">{message(receiptFeedback)}</p>}
   </div> : null;
@@ -905,7 +960,7 @@ export default function CreateChoreForm({
                   {membersState === "loading" && <p role="status" className="text-footnote text-label-secondary mt-1.5">{message("assignmentLoading")}</p>}
                   {(membersState === "failed" || profilesFailed || (profilesUnsupported && profileTargetId)) && <div className="mt-1.5 space-y-1">
                     <p role="alert" className="text-footnote text-danger-text">{message(membersState === "failed" ? "assignmentLoadFailed" : "profileChoicesLoadFailed")}</p>
-                    <button type="button" className="btn-plain min-h-11" disabled={busy || membersState === "loading"} onClick={() => setTargetsAttempt(attempt => attempt + 1)}>{message("retryAssignments")}</button>
+                    <button type="button" className="btn-plain min-h-11" disabled={busy || membersState === "loading"} onClick={retryAssignmentTargets}>{message("retryAssignments")}</button>
                   </div>}
                   {profileTargetId && (
                     <p className="text-footnote text-label-secondary mt-1.5">

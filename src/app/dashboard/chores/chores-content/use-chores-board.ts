@@ -53,9 +53,13 @@ export function useChoresBoard({
     React.useState(false);
   const [filter, setFilter] = React.useState<FilterMode>("today");
   const [seriesMode, setSeriesMode] = React.useState(false);
-  React.useEffect(() => {
+  // A newly requested view wins over the one picked here (previous-value
+  // pattern: adjusted while rendering).
+  const [shownRoutineRequest, setShownRoutineRequest] = React.useState(requestedRoutineView);
+  if (shownRoutineRequest !== requestedRoutineView) {
+    setShownRoutineRequest(requestedRoutineView);
     setView(requestedRoutineView ? "routines" : "chores");
-  }, [requestedRoutineView]);
+  }
   const overviewText = useChoreOverviewText();
   const presentation: ChorePresentation =
     view === "routines" ? "routines" : seriesMode ? "series" : filter;
@@ -73,17 +77,30 @@ export function useChoresBoard({
   const [localChores, setLocalChores] = React.useState(chores);
   const [focusTarget, setFocusTarget] = React.useState(notificationFocus?.target ?? null);
   const [focusNeedsRefresh, setFocusNeedsRefresh] = React.useState(false);
+  const [shownFocusRequest, setShownFocusRequest] = React.useState(notificationFocus?.target);
+  if (shownFocusRequest !== notificationFocus?.target) {
+    setShownFocusRequest(notificationFocus?.target);
+    setFocusTarget(notificationFocus?.target ?? null);
+    setFocusNeedsRefresh(false);
+  }
+  // Read by completion callbacks after their request settles.
   const focusTargetRef = React.useRef(focusTarget);
-  focusTargetRef.current = focusTarget;
-  React.useEffect(() => { setFocusTarget(notificationFocus?.target ?? null); setFocusNeedsRefresh(false); }, [notificationFocus?.target]);
+  React.useLayoutEffect(() => {
+    focusTargetRef.current = focusTarget;
+  });
   const completionBusyRef = React.useRef(new Set<string>());
   const [completionBusyIds, setCompletionBusyIds] = React.useState(new Set<string>());
   const completionRequests = React.useRef(new Set<AbortController>());
   const completionOwner = React.useRef({ userId: currentUserId, familyId, role: userRole, epoch: 0, live: true });
-  if (completionOwner.current.userId !== currentUserId || completionOwner.current.familyId !== familyId || completionOwner.current.role !== userRole) {
-    completionRequests.current.forEach(request => request.abort());
-    completionOwner.current = { userId: currentUserId, familyId, role: userRole, epoch: completionOwner.current.epoch + 1, live: true };
-  }
+  // A different account, family or role ends the old completions before any
+  // event or effect of the new one runs.
+  React.useLayoutEffect(() => {
+    const owner = completionOwner.current;
+    if (owner.userId !== currentUserId || owner.familyId !== familyId || owner.role !== userRole) {
+      completionRequests.current.forEach(request => request.abort());
+      completionOwner.current = { userId: currentUserId, familyId, role: userRole, epoch: owner.epoch + 1, live: true };
+    }
+  }, [currentUserId, familyId, userRole]);
   React.useEffect(() => {
     completionOwner.current.live = true;
     return () => { completionOwner.current.live = false; completionOwner.current.epoch++; completionRequests.current.forEach(request => request.abort()); };
@@ -121,6 +138,15 @@ export function useChoresBoard({
   const [nextCursor, setNextCursor] = React.useState(historyCursor);
   const [loadingMore, setLoadingMore] = React.useState(false);
   const [loadMoreError, setLoadMoreError] = React.useState<string | null>(null);
+  // New server chores replace the local copy and its paging (previous-value
+  // pattern: adjusted while rendering).
+  const [shownServerPage, setShownServerPage] = React.useState({ chores, historyCursor });
+  if (shownServerPage.chores !== chores || shownServerPage.historyCursor !== historyCursor) {
+    setShownServerPage({ chores, historyCursor });
+    setLocalChores(chores);
+    setNextCursor(historyCursor);
+    setLoadMoreError(null);
+  }
   // Due dates are shown in the viewer's locale ("Oct 5", "5 Oct"); stored
   // due_date values and the snooze payload stay YYYY-MM-DD.
   const displayLocale = useDisplayLocale();
@@ -297,11 +323,6 @@ export function useChoresBoard({
     };
   }, [deleteDialog, deleteFallbackRequest]);
 
-  React.useEffect(() => {
-    setLocalChores(chores);
-    setNextCursor(historyCursor);
-    setLoadMoreError(null);
-  }, [chores, historyCursor]);
 
   return {
     requestedRoutineView,

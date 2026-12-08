@@ -8,7 +8,14 @@ import { routineIconLabel } from "@/lib/routine-icons";
 import { MonthlyScheduleHint } from "@/components/chores/MonthlyScheduleHint";
 import { WeeklyDaysPicker } from "@/components/chores/WeeklyDaysPicker";
 
-import { useState, useEffect, useRef, useId, useCallback } from "react";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useId,
+  useCallback,
+} from "react";
 import { useDraftAwareRouter as useRouter } from "@/components/layout/owned-draft-navigation";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Camera } from "lucide-react";
@@ -69,8 +76,11 @@ function EditChoreForm({
       t(key, params, choreFormMessages),
     [t],
   );
+  // Read by the load effect and its async continuations.
   const messageRef = useRef(message);
-  messageRef.current = message;
+  useLayoutEffect(() => {
+    messageRef.current = message;
+  });
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   // undefined when the chore API omits points (Points & streaks off, #248):
