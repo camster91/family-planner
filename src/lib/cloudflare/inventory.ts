@@ -47,7 +47,7 @@ import {
   foodProductSourceUrl,
 } from "@/lib/food-product-provider";
 import { IDEMPOTENCY_TTL_MS } from "@/lib/idempotency-key";
-import { notFoundResult } from "@/lib/inventory-http";
+import { finishedResult, notFoundResult } from "@/lib/inventory-http";
 
 const ITEM_SELECT = {
   ...INVENTORY_ITEM_SELECT,
@@ -82,7 +82,7 @@ export async function authorizeD1Inventory(
     !["parent", "teen", "child"].includes(user.role) ||
     (write && !["parent", "teen"].includes(user.role))
   )
-    return denied(403, write ? "Ask a parent or teen to change the inventory." : "Forbidden");
+    return write ? effectError(403, "INVENTORY_WRITE_FORBIDDEN", "Ask a parent or teen to change the inventory.") : denied(403, "Forbidden");
   const family = await db.family.findUnique({
     where: { id: actor.familyId },
     select: { features: true },
@@ -515,13 +515,13 @@ export function updateD1Inventory(
         select: ITEM_SELECT,
       });
       if (!current) return notFoundResult();
-      if (current.status !== "active")
-        return { status: 409, body: { error: "This item was already finished" } };
+      // Same order and coded bodies as editInventoryItemInTransaction.
       if (
         expectedVersion &&
         current.updated_at.getTime() !== new Date(expectedVersion).getTime()
       )
-        return { status: 409, body: { error: "The item changed while saving. Try again." } };
+        return effectError(409, "INVENTORY_CONFLICT", "The item changed while saving. Try again.");
+      if (current.status !== "active") return finishedResult();
       const next: Record<string, SqlValue> = {};
       const name = input.name === undefined ? undefined : cleanItemName(input.name);
       if (name !== undefined) next.name = name;
@@ -537,7 +537,7 @@ export function updateD1Inventory(
       for (const field of ["expires_on", "purchased_on", "opened_on"] as const)
         if (input[field] !== undefined) {
           const parsed = input[field] ? parseDateOnly(input[field] as string) : null;
-          if (input[field] && !parsed) return { status: 400, body: { error: "Invalid date" } };
+          if (input[field] && !parsed) return effectError(400, "VALIDATION_ERROR", "Invalid date");
           next[field] = parsed ? parsed.getTime() : null;
         }
       const updated = new Date(Math.max(now.getTime(), current.updated_at.getTime() + 1));
@@ -593,7 +593,7 @@ export function deleteD1Inventory(
         expectedVersion &&
         current.updated_at.getTime() !== new Date(expectedVersion).getTime()
       )
-        return { status: 409, body: { error: "The item changed while saving. Try again." } };
+        return effectError(409, "INVENTORY_CONFLICT", "The item changed while saving. Try again.");
       return {
         status: 200,
         body: { success: true },
@@ -651,16 +651,19 @@ export function adjustD1Inventory(
         select: ITEM_SELECT,
       });
       if (!item) return notFoundResult();
-      if (item.status !== "active") return { status: 409, body: { error: "This item was already finished" } };
+      // Same order and coded bodies as adjustInventoryItem (PostgreSQL): only
+      // a versioned (reviewed) change is refused for more than is on hand,
+      // mapped to CHANGE_AMOUNT_INVALID; an unversioned one uses the item up.
       if (
         expectedVersion &&
         item.updated_at.getTime() !== new Date(expectedVersion).getTime()
       )
-        return { status: 409, body: { error: "The item changed while saving. Try again." } };
+        return effectError(409, "INVENTORY_CONFLICT", "The item changed while saving. Try again.");
+      if (item.status !== "active") return finishedResult();
       if (kind === "consume" && amount !== null && item.amount === null)
-        return { status: 400, body: { error: "This item has no amount. Use all of it, or set an amount first." } };
-      if (kind === "consume" && amount !== null && item.amount !== null && amount > item.amount)
-        return { status: 400, body: { error: "Amount cannot exceed the amount on hand." } };
+        return effectError(400, "VALIDATION_ERROR", "This item has no amount. Use all of it, or set an amount first.");
+      if (expectedVersion && kind === "consume" && amount !== null && item.amount !== null && amount > item.amount)
+        return effectError(400, "VALIDATION_ERROR", "Amount cannot exceed the amount on hand.");
       const partial = kind === "consume" && amount !== null && item.amount !== null && amount < item.amount;
       const statusAfter = partial ? "active" : kind === "consume" ? "consumed" : "discarded";
       const amountAfter = partial ? Number((item.amount! - amount!).toPrecision(15)) : item.amount;
