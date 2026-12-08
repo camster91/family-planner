@@ -4,13 +4,8 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 const globLiteral = (path) => path.replace(/[[\]]/g, '\\$&')
 
 // React Compiler lint backlog: files not yet reviewed for these rules.
-// react-hooks/set-state-in-effect: 156 findings left in 112 files (count per file).
+// react-hooks/set-state-in-effect: 149 findings left in 107 files (count per file).
 const SET_STATE_IN_EFFECT_TODO = [
-  'src/app/dashboard/allowance/create/AllowanceCreateForm.tsx', // 1
-  'src/app/dashboard/allowance/page.tsx', // 2
-  'src/app/dashboard/analytics/page.tsx', // 1
-  'src/app/dashboard/anniversaries/page.tsx', // 1
-  'src/app/dashboard/budget/imported/ArchiveReview.tsx', // 2
   'src/app/dashboard/calendar/CalendarPlanner.tsx', // 3
   'src/app/dashboard/calendar/create/CreateEventForm.tsx', // 1
   'src/app/dashboard/calendar/edit/EditEventForm.tsx', // 1

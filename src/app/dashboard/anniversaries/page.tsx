@@ -402,16 +402,11 @@ function AnniversariesPageInner() {
   const datesRequestRef = React.useRef(0);
   const anniversariesText = useAnniversariesText();
 
-  const fetchDates = React.useCallback(
-    async ({ preserveData = false }: { preserveData?: boolean } = {}) => {
-      const requestId = ++datesRequestRef.current;
-      if (preserveData) {
-        setRefreshing(true);
-      } else {
-        setLoading(true);
-        setError(null);
-      }
-
+  // Applies a read only while it is still the latest one, and only after it
+  // settles, so the mount effect can start it directly (loading is already
+  // true then). fetchDates marks the read as loading or refreshing first.
+  const readDates = React.useCallback(
+    async (requestId: number, preserveData: boolean) => {
       try {
         const res = await fetch("/api/anniversaries");
         if (!res.ok) throw new Error("Failed to load");
@@ -464,6 +459,19 @@ function AnniversariesPageInner() {
     [t],
   );
 
+  const fetchDates = ({
+    preserveData = false,
+  }: { preserveData?: boolean } = {}) => {
+    const requestId = ++datesRequestRef.current;
+    if (preserveData) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+      setError(null);
+    }
+    return readDates(requestId, preserveData);
+  };
+
   const mutationRequest = React.useCallback(
     (kind: MutationKind, path: string, payload: string) => {
       const identity = mutationIdentity(kind, path, payload);
@@ -504,8 +512,8 @@ function AnniversariesPageInner() {
   );
 
   React.useEffect(() => {
-    fetchDates();
-  }, [fetchDates]);
+    void readDates(++datesRequestRef.current, false);
+  }, [readDates]);
 
   const { birthdays, anniversaries, others } = buildDateItems(
     dates,

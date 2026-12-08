@@ -25,6 +25,16 @@ function formatWeekday(date: string, locale: string): string {
   }).replace('.', '')
 }
 
+/** Household analytics for the viewer's own time zone. */
+async function readViewerAnalytics(signal: AbortSignal) {
+  // O-31: canonical day counts use the viewer's zone, independent of locale.
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const zoneParam = tz
+    ? `tz=${encodeURIComponent(tz)}`
+    : `tzOffset=${new Date().getTimezoneOffset()}`
+  return readHouseholdAnalytics(zoneParam, signal)
+}
+
 function AnalyticsPageContent() {
   const { locale } = useTranslation()
   const analyticsText = useAnalyticsText()
@@ -35,46 +45,52 @@ function AnalyticsPageContent() {
   const live = useRef(false)
   const readSerial = useRef(0)
   const activeRead = useRef<AbortController | null>(null)
-  const loadAnalytics = useCallback(async () => {
+  // Every state change waits for the read to settle (and to still be the
+  // current read), so the mount effect starts it directly: loading is
+  // already true then. A retry marks loading first (loadAnalytics).
+  const readAnalytics = useCallback(() => {
     if (!live.current) return
     activeRead.current?.abort()
     const controller = new AbortController()
     activeRead.current = controller
     const serial = ++readSerial.current
     const current = () => live.current && !controller.signal.aborted && serial === readSerial.current
+    void readViewerAnalytics(controller.signal)
+      .then(
+        (data) => {
+          if (current()) setData(data)
+        },
+        (cause) => {
+          if (current()) {
+            setData(null)
+            setLoadError(cause instanceof AnalyticsSummaryLimitError ? "limit" : "failed")
+          }
+        },
+      )
+      .finally(() => {
+        if (current()) {
+          activeRead.current = null
+          setLoading(false)
+        }
+      })
+  }, [])
+  const loadAnalytics = () => {
+    if (!live.current) return
     setLoading(true)
     setLoadError(null)
-    try {
-      // O-31: canonical day counts use the viewer's zone, independent of locale.
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
-      const zoneParam = tz
-        ? `tz=${encodeURIComponent(tz)}`
-        : `tzOffset=${new Date().getTimezoneOffset()}`
-      const data = await readHouseholdAnalytics(zoneParam, controller.signal)
-      if (current()) setData(data)
-    } catch (cause) {
-      if (current()) {
-        setData(null)
-        setLoadError(cause instanceof AnalyticsSummaryLimitError ? "limit" : "failed")
-      }
-    } finally {
-      if (current()) {
-        activeRead.current = null
-        setLoading(false)
-      }
-    }
-  }, [])
+    readAnalytics()
+  }
 
   useEffect(() => {
     live.current = true
-    void loadAnalytics()
+    readAnalytics()
     return () => {
       live.current = false
       ++readSerial.current
       activeRead.current?.abort()
       activeRead.current = null
     }
-  }, [loadAnalytics])
+  }, [readAnalytics])
 
   const members = data?.members ?? []
   const gamification = data?.gamification === true
@@ -112,7 +128,7 @@ function AnalyticsPageContent() {
             </Link>
           ) : <button
             type="button"
-            onClick={() => void loadAnalytics()}
+            onClick={loadAnalytics}
             className="btn-tinted min-h-[44px] min-w-[44px] px-4 text-subhead font-semibold"
           >
             {analyticsText('retry')}

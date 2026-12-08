@@ -31,6 +31,20 @@ type MemberRosterState = {
   error: string | null;
 };
 
+/** The household roster, or null when it cannot be read. */
+async function fetchMemberRoster(): Promise<AllowanceMember[] | null> {
+  try {
+    const response = await fetch("/api/family/members", {
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const payload: unknown = await response.json();
+    return readMemberRoster(payload);
+  } catch {
+    return null;
+  }
+}
+
 function readMemberRoster(value: unknown): AllowanceMember[] | null {
   if (!value || typeof value !== "object") return null;
   const members = (value as { members?: unknown }).members;
@@ -101,33 +115,37 @@ export default function AllowanceCreateForm({
   // starts a new intent with a new key.
   const intentRef = useRef<AllowanceIntent | null>(null);
 
-  const loadMembers = useCallback(async () => {
+  // State changes only in the settled callback, so the mount effect can call
+  // this directly (the initial state is already "loading"); a retry marks
+  // the roster as loading first.
+  const fetchMembers = useCallback(
+    () =>
+      fetchMemberRoster().then((members) => {
+        if (members) {
+          setMemberRoster({ status: "ready", members, error: null });
+        } else {
+          setMemberRoster((current) => ({
+            ...current,
+            status: "error",
+            error: copy.rosterError,
+          }));
+        }
+      }),
+    [copy.rosterError],
+  );
+
+  const loadMembers = () => {
     setMemberRoster((current) => ({
       ...current,
       status: "loading",
       error: null,
     }));
-    try {
-      const response = await fetch("/api/family/members", {
-        cache: "no-store",
-      });
-      if (!response.ok) throw new Error("member roster load failed");
-      const payload: unknown = await response.json();
-      const members = readMemberRoster(payload);
-      if (!members) throw new Error("member roster response was invalid");
-      setMemberRoster({ status: "ready", members, error: null });
-    } catch {
-      setMemberRoster((current) => ({
-        ...current,
-        status: "error",
-        error: copy.rosterError,
-      }));
-    }
-  }, [copy.rosterError]);
+    void fetchMembers();
+  };
 
   useEffect(() => {
-    if (canCreate) void loadMembers();
-  }, [canCreate, loadMembers]);
+    if (canCreate) void fetchMembers();
+  }, [canCreate, fetchMembers]);
 
   useEffect(() => {
     onBusyChange?.(saving);
@@ -322,7 +340,7 @@ export default function AllowanceCreateForm({
               <p>{memberRoster.error}</p>
               <button
                 type="button"
-                onClick={() => void loadMembers()}
+                onClick={loadMembers}
                 className="btn-secondary min-h-[44px]"
               >
                 {copy.tryAgain}

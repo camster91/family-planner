@@ -83,18 +83,22 @@ function AllowancePageInner() {
   const target = items.find(
     (item) => item.id === cancelId && item.status === "pending",
   );
+  const [focusAddRequest, setFocusAddRequest] = React.useState(0);
   usePendingFormNavigationController(pendingId !== null);
+  // The row being cancelled is no longer pending (a refresh changed it):
+  // close the confirmation while rendering and move focus to Add.
+  if (cancelId && !target && !pendingId) {
+    setCancelId(null);
+    setActionError(null);
+    setFocusAddRequest((request) => request + 1);
+  }
   React.useEffect(() => {
-    if (cancelId && !target && !pendingId) {
-      setCancelId(null);
-      setActionError(null);
-      setTimeout(() => addRef.current?.focus(), 0);
-    }
-  }, [cancelId, target, pendingId]);
+    if (focusAddRequest > 0) setTimeout(() => addRef.current?.focus(), 0);
+  }, [focusAddRequest]);
 
-  const loadRole = React.useCallback(async () => {
-    const read = ++roleReadRef.current;
-    setRoleLoading(true);
+  // Each read changes state only after its request settles, so the mount
+  // effect can start both directly; the retry paths mark loading first.
+  const readRole = React.useCallback(async (read: number) => {
     try {
       const response = await fetch("/api/auth/me", { cache: "no-store" });
       if (!response.ok) throw new Error("Role unavailable");
@@ -112,9 +116,12 @@ function AllowancePageInner() {
       if (read === roleReadRef.current) setRoleLoading(false);
     }
   }, []);
-  const load = React.useCallback(async () => {
-    const read = ++readRef.current;
-    setLoading(true);
+  const loadRole = () => {
+    const read = ++roleReadRef.current;
+    setRoleLoading(true);
+    void readRole(read);
+  };
+  const readItems = React.useCallback(async (read: number) => {
     try {
       const response = await fetch("/api/allowance", { cache: "no-store" });
       if (!response.ok) throw new Error("Load unavailable");
@@ -133,14 +140,19 @@ function AllowancePageInner() {
       if (read === readRef.current) setLoading(false);
     }
   }, []);
+  const load = () => {
+    const read = ++readRef.current;
+    setLoading(true);
+    return readItems(read);
+  };
   React.useEffect(() => {
-    void loadRole();
-    void load();
+    void readRole(++roleReadRef.current);
+    void readItems(++readRef.current);
     return () => {
       readRef.current += 1;
       roleReadRef.current += 1;
     };
-  }, [loadRole, load]);
+  }, [readRole, readItems]);
   const close = () => {
     if (!mutationRef.current) {
       setCancelId(null);
@@ -257,7 +269,7 @@ function AllowancePageInner() {
             type="button"
             disabled={roleLoading}
             className="btn-tinted min-h-11 mt-2"
-            onClick={() => void loadRole()}
+            onClick={loadRole}
           >
             {copy.retry}
           </button>

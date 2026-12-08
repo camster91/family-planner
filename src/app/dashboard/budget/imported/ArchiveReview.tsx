@@ -14,64 +14,83 @@ export default function ArchiveReview({ owner }: { owner: FinanceArchiveOwner })
   const [position, setPosition] = useState<Position>({ model: null, cursor: null })
   const [snapshot, setSnapshot] = useState<{ key: string; data: FinanceArchivePage } | null>(null)
   const [selected, setSelected] = useState<FinanceArchivePage['rows'][number] | null>(null)
-  const [loading, setLoading] = useState(true), [failed, setFailed] = useState(false), [retired, setRetired] = useState(false)
+  const [retired, setRetired] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const [detailSnapshot, setDetailSnapshot] = useState<{ key: string; value: FinanceArchiveDetails } | null>(null)
-  const [detailLoading, setDetailLoading] = useState(false), [detailFailed, setDetailFailed] = useState(false), [detailRefresh, setDetailRefresh] = useState(0)
+  const [detailRefresh, setDetailRefresh] = useState(0)
+  // The last read that settled, by key: a read is loading until its own key
+  // settles, so a new page, type or refresh shows loading and hides the
+  // previous failure without resetting state in the effect.
+  const [settled, setSettled] = useState<{ key: string; failed: boolean } | null>(null)
+  const [detailSettled, setDetailSettled] = useState<{ key: string; failed: boolean } | null>(null)
   const seen = useRef(new Set<string>())
   const ownerKey = JSON.stringify(owner), requestKey = JSON.stringify({ owner, position })
+  const readKey = JSON.stringify({ requestKey, refresh })
+  const loading = !retired && settled?.key !== readKey
+  const failed = !retired && settled?.key === readKey && settled.failed
+  // Each new read closes the open record (previous-value pattern).
+  const [selectedReadKey, setSelectedReadKey] = useState(readKey)
+  if (selectedReadKey !== readKey) {
+    setSelectedReadKey(readKey)
+    setSelected(null)
+  }
   const data = snapshot?.key === requestKey && !retired ? snapshot.data : null
   useEffect(() => {
     if (retired) return
     const controller = new AbortController()
     let active = true
-    setLoading(true); setFailed(false); setSelected(null)
     const params = new URLSearchParams()
     if (position.model) params.set('model', position.model)
     if (position.cursor) params.set('cursor', position.cursor)
     const query = params.toString()
     void (async () => {
+      let failed = false
       try {
         const result = await requestOwnedJson(`/api/budget/archive${query ? `?${query}` : ''}`, { headers: { [FINANCE_ARCHIVE_OWNER_HEADER]: ownerKey }, signal: controller.signal }, 128 * 1024)
         if (!active) return
-        if (result.kind === 'unknown') { setFailed(true); return }
+        if (result.kind === 'unknown') { failed = true; return }
         if ([401, 403, 404, 409].includes(result.response.status)) { setRetired(true); setSnapshot(null); return }
         const parsed = result.response.ok ? financeArchivePage.safeParse(result.body) : null
-        if (!parsed?.success || parsed.data.model !== position.model) { setFailed(true); return }
+        if (!parsed?.success || parsed.data.model !== position.model) { failed = true; return }
         const actual = parsed.data.owner
         if (actual.userId !== owner.userId || actual.familyId !== owner.familyId || actual.generation !== owner.generation) { setRetired(true); setSnapshot(null); return }
-        if (parsed.data.nextCursor && (parsed.data.nextCursor === position.cursor || seen.current.has(parsed.data.nextCursor))) { setFailed(true); return }
+        if (parsed.data.nextCursor && (parsed.data.nextCursor === position.cursor || seen.current.has(parsed.data.nextCursor))) { failed = true; return }
         setSnapshot({ key: requestKey, data: parsed.data })
-      } catch { if (active) setFailed(true) }
-      finally { if (active) setLoading(false) }
+      } catch { failed = true }
+      finally { if (active) setSettled({ key: readKey, failed }) }
     })()
     return () => { active = false; controller.abort() }
-  }, [requestKey, ownerKey, owner.userId, owner.familyId, owner.generation, position.model, position.cursor, refresh, retired])
+  }, [requestKey, readKey, ownerKey, owner.userId, owner.familyId, owner.generation, position.model, position.cursor, retired])
   const detailKey = selected && data && !retired ? JSON.stringify({ requestKey, id: selected.id }) : null
-  const detail = detailSnapshot?.key === detailKey ? detailSnapshot?.value : null
+  // Opening a record and Retry both start a new detail read (detailRefresh).
+  const detailReadKey = detailKey ? JSON.stringify({ detailKey, detailRefresh }) : null
+  const detailLoading = detailReadKey !== null && detailSettled?.key !== detailReadKey
+  const detailFailed = detailReadKey !== null && detailSettled?.key === detailReadKey && detailSettled.failed
+  const detail = detailReadKey !== null && detailSnapshot?.key === detailReadKey ? detailSnapshot.value : null
+  const selectedId = selected?.id
   useEffect(() => {
-    if (!detailKey || !selected) return
-    const id = selected.id
+    if (!detailKey || !detailReadKey || !selectedId) return
+    const id = selectedId
     const controller = new AbortController()
     let active = true
-    setDetailLoading(true); setDetailFailed(false); setDetailSnapshot(null)
     void (async () => {
+      let failed = false
       try {
         const result = await requestOwnedJson(`/api/budget/archive?${new URLSearchParams({ recordId: id })}`, { headers: { [FINANCE_ARCHIVE_OWNER_HEADER]: ownerKey }, signal: controller.signal }, 32 * 1024)
         if (!active) return
-        if (result.kind === 'unknown') { setDetailFailed(true); return }
+        if (result.kind === 'unknown') { failed = true; return }
         const code = result.body && typeof result.body === 'object' && 'code' in result.body ? result.body.code : null
         if ([401, 403, 409].includes(result.response.status) || (result.response.status === 404 && code !== 'RECORD_UNAVAILABLE')) { setRetired(true); setSnapshot(null); return }
         const parsed = result.response.ok ? financeArchiveDetails.safeParse(result.body) : null
-        if (!parsed?.success || parsed.data.recordId !== id) { setDetailFailed(true); return }
+        if (!parsed?.success || parsed.data.recordId !== id) { failed = true; return }
         const actual = parsed.data.owner
         if (actual.userId !== owner.userId || actual.familyId !== owner.familyId || actual.generation !== owner.generation) { setRetired(true); setSnapshot(null); return }
-        setDetailSnapshot({ key: detailKey, value: parsed.data })
-      } catch { if (active) setDetailFailed(true) }
-      finally { if (active) setDetailLoading(false) }
+        setDetailSnapshot({ key: detailReadKey, value: parsed.data })
+      } catch { failed = true }
+      finally { if (active) setDetailSettled({ key: detailReadKey, failed }) }
     })()
     return () => { active = false; controller.abort() }
-  }, [detailKey, selected?.id, detailRefresh, ownerKey, owner.userId, owner.familyId, owner.generation])
+  }, [detailKey, detailReadKey, selectedId, ownerKey, owner.userId, owner.familyId, owner.generation])
   const changeType = (model: FinanceArchiveModel | null) => { seen.current.clear(); setSelected(null); setPosition({ model, cursor: null }) }
   return <div className="space-y-4 p-4 pb-24">
     <Link href="/dashboard/budget" className="btn-plain inline-flex min-h-[44px] items-center">{text('back')}</Link>
@@ -86,7 +105,7 @@ export default function ArchiveReview({ owner }: { owner: FinanceArchiveOwner })
       {loading && <p role="status">{text('loading')}</p>}
       {failed && <div role="alert" className="card-apple p-4"><p>{text('failed')}</p><button type="button" className="btn-tinted mt-2 min-h-[44px]" disabled={loading} onClick={() => setRefresh(value => value + 1)}>{text('retry')}</button></div>}
       {data && <>
-        {!data.rows.length ? <p className="card-apple p-4">{text('empty')}</p> : <ul className="card-apple divide-y divide-separator overflow-hidden">{data.rows.map(row => <li key={row.id}><button type="button" className="w-full min-h-[44px] p-4 text-left focus-visible:outline focus-visible:outline-2" onClick={() => { setDetailSnapshot(null); setDetailFailed(false); setDetailLoading(true); setSelected(row) }}>
+        {!data.rows.length ? <p className="card-apple p-4">{text('empty')}</p> : <ul className="card-apple divide-y divide-separator overflow-hidden">{data.rows.map(row => <li key={row.id}><button type="button" className="w-full min-h-[44px] p-4 text-left focus-visible:outline focus-visible:outline-2" onClick={() => { setDetailRefresh(value => value + 1); setSelected(row) }}>
           <span className="block break-all font-semibold">{FINANCE_ARCHIVE_MODELS.includes(row.sourceModel as typeof FINANCE_ARCHIVE_MODELS[number]) ? text(row.sourceModel as typeof FINANCE_ARCHIVE_MODELS[number]) : text('other')}</span><span className="block break-all text-footnote text-label-secondary">{row.sourceApp} · {row.sourceId}</span>
         </button></li>)}</ul>}
         </>}
