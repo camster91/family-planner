@@ -827,7 +827,7 @@ tablet D1b; **H2** with parent P2 and tablet D2. Each household has canary strin
 7. D1 with `actingMemberId` of an H2 member → `404`/`400`; nothing changes.
    (#274: items 6–7 are in `src/app/api/device/__tests__/device-writes.test.ts` with the flag-off, kill-switch,
    revoked-device, not-due-today, idempotent-replay, rate-limit, audit-row and Undo-window cases, and against
-   Postgres in `device-writes.integration.test.ts`; elevation missing/expired, D1's token on D1b, H2 isolation and
+   D1 (the in-memory harness) in `device-writes.d1.test.ts`; elevation missing/expired, D1's token on D1b, H2 isolation and
    the no-photos rule for `/api/device/elevated/board-settings` are in the same file.)
 8. P2 `GET /api/family/devices` does not list D1; P2 revoke/rename/events on D1's id → `404`; D1 keeps working.
 9. P2 confirm/cancel/poll on an H1 pairing id → `404`.
@@ -1111,7 +1111,7 @@ Tests: `src/lib/__tests__/device-session.test.ts`, `src/app/api/device/__tests__
 (§14.1 item 1, walks every `src/app/api/**/route.ts`), `src/app/api/auth/login/__tests__/device-guard.test.ts`,
 `src/__tests__/device-middleware.test.ts`, the device-audience cases in
 `src/app/dashboard/today/__tests__/today-board-data.test.ts`, and the real-Postgres suite
-`src/lib/__tests__/device.integration.test.ts` (`RUN_DB_INTEGRATION=1`; parallel claims, concurrent issue under
+`src/lib/cloudflare/__tests__/device.d1.test.ts` (D1 harness; parallel claims, concurrent issue under
 `FOR UPDATE`, no plaintext at rest, family-delete cascade).
 
 Details this contract left open, as implemented:
@@ -1210,7 +1210,7 @@ Person boards (`/dashboard/today`, fridge mode or not) use the same tiles with t
 (the rules of `POST /api/chores/uncomplete`), a grocery row ticks through the person's #162 queue, and each tile
 heading links to its section (the "Open calendar / meals / chores / lists" buttons are gone).
 
-Tests: `src/app/api/device/__tests__/device-writes.test.ts`, `device-writes.integration.test.ts`
+Tests: `src/app/api/device/__tests__/device-writes.test.ts`, `device-writes.d1.test.ts`
 (`RUN_DB_INTEGRATION=1`), the allowlist entries in `src/app/api/__tests__/device-route-allowlist.test.ts`,
 `src/components/fridge/__tests__/tiles.test.tsx`, the device-queue cases in `src/lib/__tests__/offline-queue.test.ts`
 and `device-queue-send.test.ts`, and `e2e/tiles.spec.ts`.

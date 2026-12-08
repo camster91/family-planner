@@ -409,6 +409,6 @@ next 24 hours. In-app only: no push, email, sound or lock-screen surface.
 - **Not included:** per-event lead times; push or email; reminders for chores
   or meals; the lead-time choice in the account data export.
 - **Evidence:** `npm run cloudflare:test:reads -- --only=event-participants`
-  (local workerd/D1), `src/lib/__tests__/event-participants.integration.test.ts`
+  (local workerd/D1), `scripts/cloudflare/fixtures/event-participants.ts`
   (PostgreSQL), unit tests for the rules, validation and picker. No edge,
   production or device acceptance is claimed.

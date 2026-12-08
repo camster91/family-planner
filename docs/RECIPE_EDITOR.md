@@ -11,6 +11,6 @@
 
 ## Focused checks
 
-Component tests use HTTP mocks and the production shared Dialog, not browser layout evidence. The guarded `recipe-editor-roundtrip.integration.test.ts` uses real Prisma/Postgres and canonical route handlers with mocked session/Next transport. It requires `RUN_DB_INTEGRATION=1 FIXTURES_ALLOW=1` and the existing fixture target guard. Each run creates a unique household namespace, cleans only its exact rows and verifies cleanup. It never reseeds or resets the shared fixture database.
+Component tests use HTTP mocks and the production shared Dialog, not browser layout evidence. The `recipe-editor-roundtrip.d1.test.ts` suite runs on the D1 harness (real D1 migrations) with canonical route handlers with mocked session/Next transport. It requires `RUN_DB_INTEGRATION=1 FIXTURES_ALLOW=1` and the existing fixture target guard. Each run creates a unique household namespace, cleans only its exact rows and verifies cleanup. It never reseeds or resets the shared fixture database.
 
 Browser/CI verification remains separate; these checks do not start a preview server.

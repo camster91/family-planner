@@ -120,7 +120,7 @@ or add a native capability.
 ## Verification evidence
 
 - The guarded PostgreSQL integration suite
-  `src/lib/__tests__/assistant-today-context.integration.test.ts` passed all 10
+  `src/lib/cloudflare/__tests__/assistant-today-context.d1.test.ts` passed all 10
   tests against the disposable fixture target at commit `5b2cd12`. The cleanup
   readback was zero owned families and zero owned users. This verifies the
   context and loader's database isolation, role filtering, feature-off states,

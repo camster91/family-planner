@@ -327,7 +327,7 @@ Expected results:
 
 ### D. [Meals→Groceries] Add recipe ingredients to groceries idempotently (ADR-0007, #122)
 
-**Status (2026-09-28):** implemented in #253 (API, undo, default-list helper, meal-modal action; with #252 the same `AddToGroceriesButton` is also mounted on the recipe detail route). Contracts: §7 and `API_CONTRACTS.md` "Meals, recipes and groceries"; roles: `ROLE_AND_ISOLATION_MATRIX.md` "Meals and recipes". Tests: `src/app/api/lists/__tests__/from-recipe.test.ts` (fake DB), `from-recipe.integration.test.ts` (Postgres races, advisory lock, undo window; in the release workflow), `e2e/groceries.spec.ts` (add → replay → undo).
+**Status (2026-09-28):** implemented in #253 (API, undo, default-list helper, meal-modal action; with #252 the same `AddToGroceriesButton` is also mounted on the recipe detail route). Contracts: §7 and `API_CONTRACTS.md` "Meals, recipes and groceries"; roles: `ROLE_AND_ISOLATION_MATRIX.md` "Meals and recipes". Tests: `src/app/api/lists/__tests__/from-recipe.test.ts` (fake DB), `from-recipe.d1.test.ts` (Postgres races, advisory lock, undo window; in the release workflow), `e2e/groceries.spec.ts` (add → replay → undo).
 
 **Outcome:** From a meal or recipe, a family member can add all or selected ingredients to the grocery list once, even with retries, double taps or two devices, and can undo it.
 
@@ -602,7 +602,7 @@ When a person's `PATCH /api/lists/items/update` changes a grocery/shopping row f
 
 ### Export and tests
 
-`GET /api/users/export` adds `grocerySectionPreferences` and `groceryShoppingSessions` (household, every member, no `family_id`). Tests: `src/lib/__tests__/grocery-sections.test.ts` (keyword map incl. plurals, case, multi-word, modifiers; resolution order; walking order), `src/lib/__tests__/grocery-display.test.ts`, `src/app/api/lists/__tests__/sections.test.ts` (two-household fake: DTOs, roles, isolation, device refusal, trips), `sections.integration.test.ts` (Postgres: concurrent upsert, unique index, isolation, advisory lock, cascades; in the release workflow), `src/app/dashboard/lists/[listId]/__tests__/store-sections.test.tsx` (grouping, Move to…, switch, child view, offline tick) and `e2e/aisles.spec.ts`.
+`GET /api/users/export` adds `grocerySectionPreferences` and `groceryShoppingSessions` (household, every member, no `family_id`). Tests: `src/lib/__tests__/grocery-sections.test.ts` (keyword map incl. plurals, case, multi-word, modifiers; resolution order; walking order), `src/lib/__tests__/grocery-display.test.ts`, `src/app/api/lists/__tests__/sections.test.ts` (two-household fake: DTOs, roles, isolation, device refusal, trips), `sections.d1.test.ts` (Postgres: concurrent upsert, unique index, isolation, advisory lock, cascades; in the release workflow), `src/app/dashboard/lists/[listId]/__tests__/store-sections.test.tsx` (grouping, Move to…, switch, child view, offline tick) and `e2e/aisles.spec.ts`.
 
 ### Follow-ups (not in #273)
 

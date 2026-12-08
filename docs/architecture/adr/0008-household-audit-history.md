@@ -75,7 +75,7 @@ backstop); a deleted member's name does not stay in the history. The privacy pag
 
 ## Validation
 `src/app/api/audit/__tests__/audit.test.ts` (roles, device 403, two-household isolation, paging, retention),
-`audit-writes.test.ts` (every write path), `src/lib/__tests__/household-audit.integration.test.ts` (Postgres: atomic
+`audit-writes.test.ts` (every write path), `src/lib/__tests__/household-audit.d1.test.ts` (D1 harness: atomic
 commit and rollback, real paging, member and household deletion), the route-allowlist test, and the Recent changes
 component test.
 

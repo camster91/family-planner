@@ -291,7 +291,7 @@ the `Activity` deletion rules above and are also pruned 90 days after they were 
   and the schema coverage check.
 - `src/app/api/users/__tests__/deletion.test.ts`: both routes and `GET /api/users/deletion` (401, roles, password,
   confirmation, rate limit, last parent, other parents, device 403, idempotency 409 then 401 after success, cookie).
-- `src/lib/__tests__/account-deletion.integration.test.ts` (Postgres, `RUN_DB_INTEGRATION=1`, in `release.yml`):
+- `src/lib/cloudflare/__tests__/account-deletion.d1.test.ts` (D1 harness, in `release.yml`):
   one row in every household-scoped table for two households; a household delete leaves no row of A in any
   `family_id` table or child table, B unchanged, files removed, and A's session, device refresh token, invitation,
   feed token, share link and pairing code no longer resolve while B's do; member deletion through RESTRICT keys.
@@ -299,7 +299,7 @@ the `Activity` deletion rules above and are also pruned 90 days after they were 
   `src/components/layout/__tests__/dashboard-nav-delete-account.test.tsx`: the dialog (including a retained key after
   an unknown or in-progress attempt, whose later 401 counts as deleted), the Settings controls and the teen/child
   user-menu entry.
-- `src/app/api/family/__tests__/join-vs-deletion.integration.test.ts` (Postgres, in `release.yml`): with a second
+- `src/app/api/family/__tests__/join-vs-deletion.d1.test.ts` (D1 harness, in `release.yml`): with a second
   connection holding the household lock, a join by code, a join by email invite and registration with an invite
   wait, then fail cleanly once the household is deleted, and no account is orphaned; `deleteHousehold` waits on the
   same lock; a real deletion racing a join always ends consistent.

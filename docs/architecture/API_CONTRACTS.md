@@ -99,7 +99,7 @@ deletion returns the original response without recreating it. The caller should 
 state after replay. The seven-day server record retention still applies. The explicit minimal personal grocery queue below uses the same server guarantee; generic list
 fields remain outside the offline allowlist.
 Real PostgreSQL concurrency, rollback, takeover and deletion-replay proof is in
-`src/app/api/lists/__tests__/create-idempotency.integration.test.ts` and runs in protected Build & Test.
+`src/app/api/lists/__tests__/create-idempotency.d1.test.ts` and runs in protected Build & Test.
 
 Personal submitted grocery quick add (#135): `POST /api/lists/items/grocery-add` is additive and
 person-session only (parent/teen/child, existing Lists permission). Header `Idempotency-Key` is
