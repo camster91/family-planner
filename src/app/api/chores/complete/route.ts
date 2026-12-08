@@ -18,9 +18,9 @@ export const dynamic = 'force-dynamic'
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
 
 /**
- * POST /api/chores/complete. PostgreSQL uses `completeChore`, shared with
- * the paired tablet. The D1 account adapter preserves its open-state, repeat
- * no-op and recurrence rules in one native batch. Device credentials retain
+ * POST /api/chores/complete. The D1 account adapter
+ * (`transitionD1AccountChore`) keeps the open-state, repeat no-op and
+ * recurrence rules in one native batch. Device credentials retain
  * their separate protocol; only a parent's verification awards XP.
  *
  * Offline replay (#162, OFFLINE_SYNC.md "chore.complete"): an optional

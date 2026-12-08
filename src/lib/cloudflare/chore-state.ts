@@ -44,7 +44,7 @@ type Command =
       kind: "complete";
       choreId: string;
       photoUrl?: string | null;
-      /** Offline replay preconditions (#162); see chore-complete.ts. */
+      /** Offline replay preconditions (#162); see chore-complete-precondition.ts. */
       expected?: CompletionExpectation;
       /** Idempotency-Key: a retry replays the stored receipt (#162). */
       key?: string | null;

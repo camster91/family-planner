@@ -156,7 +156,7 @@ async function handleReadGET(request: NextRequest, db: ChoreReadDb) {
 
 // PATCH - Update a chore (family-scoped, parent or assignee). Details only:
 // `updateChoreSchema` drops `status` and the verify fields, so status changes
-// only through the shared helpers (`completeChore` behind /api/chores/complete,
+// only through the shared helpers (`transitionD1AccountChore` behind /api/chores/complete,
 // `reopenCompletedChoreInTx` behind /uncomplete and the verify reject; route
 // inventory F-6, #289; pinned by __tests__/status-single-path.test.ts).
 export async function PATCH(request: NextRequest) {

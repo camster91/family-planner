@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isFeatureEnabled, normalizeFeatures } from "@/lib/features";
 import { isGroceryListType } from "@/lib/grocery-display";
-import { isDueTodaySomewhere } from "@/lib/chore-complete";
+import { isDueTodaySomewhere } from "@/lib/chore-today";
 import { nextDueDate } from "@/lib/chore-recurrence-dates";
 import {
   eligibleChoreAssigneeFromReads,
