@@ -5,14 +5,6 @@ jest.mock(
   "next/server",
   () => require("@/__tests__/helpers/two-household").nextServerMock,
 );
-jest.mock(
-  "next/headers",
-  () => require("@/__tests__/helpers/two-household").nextHeadersMock,
-);
-jest.mock(
-  "@/lib/session",
-  () => require("@/__tests__/helpers/two-household").sessionMock,
-);
 jest.mock("@/lib/feature-gate-server", () => ({
   featureGate: jest.fn(async () => null),
 }));
@@ -50,7 +42,6 @@ jest.mock("@/lib/cloudflare/list-sections", () => ({
 import { PATCH as editRoute } from "../items/edit/route";
 import { PATCH as updateRoute } from "../items/update/route";
 import { PATCH as sectionRoute } from "../items/section/route";
-import { req as householdReq } from "@/__tests__/helpers/two-household";
 import { updateD1ListItem } from "@/lib/cloudflare/list-write";
 import { moveD1ListItemSection } from "@/lib/cloudflare/list-sections";
 
@@ -65,11 +56,19 @@ const req = ({
   body: Record<string, unknown>;
   headers?: Record<string, string>;
 }) =>
-  householdReq({
-    as,
-    ...rest,
-    headers: { ...headers, "x-test-role": as === "childA" ? "child" : "teen" },
-  });
+  ({
+    method: rest.method,
+    url: "http://localhost/api/lists/items",
+    nextUrl: new URL("http://localhost/api/lists/items"),
+    headers: new Headers({
+      "x-forwarded-for": "198.51.100.7",
+      ...headers,
+      "x-test-role": as === "childA" ? "child" : "teen",
+    }),
+    cookies: { get: () => undefined },
+    json: async () => rest.body,
+    text: async () => JSON.stringify(rest.body),
+  }) as any;
 const KEY = "33333333-3333-4333-8333-333333333333";
 const editBody = {
   itemId: "item-a",
