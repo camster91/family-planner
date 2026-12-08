@@ -51,6 +51,22 @@ const response = (
   headers: new Headers(headers),
   json: async () => data,
 });
+/**
+ * A fresh, maximum-length (60 s) Today lease. Read the wall clock once: two
+ * separate Date.now() reads can straddle a millisecond tick (more often under
+ * CI load), giving a 60_001 ms lease that the panel correctly rejects as
+ * longer than ASSISTANT_TODAY_MAX_TTL_MS.
+ */
+function freshTodayHeaders(): Record<string, string> {
+  const generatedAt = Date.now();
+  return {
+    "X-Assistant-Today-Protocol": "herewoven.assistant-today.v1",
+    "X-Assistant-Today-Generated-At": new Date(generatedAt).toISOString(),
+    "X-Assistant-Today-Expires-At": new Date(
+      generatedAt + 60_000,
+    ).toISOString(),
+  };
+}
 beforeEach(() => {
   mockAssistantOn = true;
   mockMode = "";
@@ -1438,11 +1454,7 @@ it("blocks an expired Today action until an explicit fresh preview", async () =>
       Date.parse(expiredGenerated) + 60_000,
     ).toISOString(),
   };
-  const fresh = {
-    "X-Assistant-Today-Protocol": "herewoven.assistant-today.v1",
-    "X-Assistant-Today-Generated-At": new Date().toISOString(),
-    "X-Assistant-Today-Expires-At": new Date(Date.now() + 60_000).toISOString(),
-  };
+  const fresh = freshTodayHeaders();
   global.fetch = jest.fn(async () => {
     calls += 1;
     const result = response(
@@ -1758,13 +1770,7 @@ it.each(["same", "different", "unavailable"] as const)(
     const user = userEvent.setup();
     let calls = 0,
       clock = 1000;
-    const headers = {
-      "X-Assistant-Today-Protocol": "herewoven.assistant-today.v1",
-      "X-Assistant-Today-Generated-At": new Date().toISOString(),
-      "X-Assistant-Today-Expires-At": new Date(
-        Date.now() + 60000,
-      ).toISOString(),
-    };
+    const headers = freshTodayHeaders();
     const paths: string[] = [];
     global.fetch = jest.fn(async (path) => {
       paths.push(String(path));
@@ -1839,11 +1845,7 @@ it.each(["same", "different", "unavailable"] as const)(
 it("reviews the current removal target and sends both source and target proofs only after confirmation", async () => {
   const user = userEvent.setup();
   const calls: Array<{ path: string; body: any }> = [];
-  const headers = {
-    "X-Assistant-Today-Protocol": "herewoven.assistant-today.v1",
-    "X-Assistant-Today-Generated-At": new Date().toISOString(),
-    "X-Assistant-Today-Expires-At": new Date(Date.now() + 60000).toISOString(),
-  };
+  const headers = freshTodayHeaders();
   global.fetch = jest.fn(async (path, options) => {
     calls.push({
       path: String(path),
