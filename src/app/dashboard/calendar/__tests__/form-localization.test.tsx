@@ -22,7 +22,9 @@ jest.mock("next/navigation", () => ({
 let changeLocale: (locale: "en" | "es") => void;
 function LocaleControl() {
   const { locale, setLocale } = useTranslation();
-  changeLocale = setLocale;
+  React.useEffect(() => {
+    changeLocale = setLocale;
+  });
   return (
     <button onClick={() => setLocale(locale === "en" ? "es" : "en")}>
       Test locale {locale}

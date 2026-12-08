@@ -34,7 +34,10 @@ const json = (status: number, body: unknown) =>
   ({ ok: status < 300, status, json: async () => body }) as Response;
 let change: (locale: "en" | "es") => void;
 function Control() {
-  change = useTranslation().setLocale;
+  const { setLocale } = useTranslation();
+  React.useEffect(() => {
+    change = setLocale;
+  });
   return null;
 }
 function mount(node: React.ReactNode, locale: "en" | "es" = "en") {
