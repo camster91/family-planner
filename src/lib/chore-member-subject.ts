@@ -1,24 +1,6 @@
 /** Compatibility for existing canonical chores; does not activate new profile-only writes. */
-import type { Prisma } from "@prisma/client";
+import type { D1ReadClient } from "@/lib/cloudflare/read-client";
 import { HouseholdMemberIdentityConflict } from "@/lib/household-member-lifecycle";
-import { lockHousehold } from "@/lib/household-lock";
-
-/** Legacy rows remain supported until explicit mappings exist; inactive owners never receive new work. */
-export async function choreAssigneeForCreateInTx(
-  tx: Prisma.TransactionClient,
-  familyId: string,
-  userId: string,
-  options: { requireCanonical?: boolean; historical?: boolean } = {},
-): Promise<{ assigned_to: string; assigned_member_id?: string }> {
-  const assignee = await eligibleChoreAssigneeInTx(
-    tx,
-    familyId,
-    userId,
-    options,
-  );
-  if (!assignee) throw new HouseholdMemberIdentityConflict();
-  return assignee;
-}
 
 type Assignee = { assigned_to: string; assigned_member_id?: string };
 type Reference = { member_id: string; family_id: string };
@@ -44,21 +26,11 @@ function projectAssignee(userId: string, accountPresent: boolean, memberId: stri
 
 /** Source-owned eligibility reads; callers own locking or native atomic witnesses. */
 export type ChoreAssigneeReadDb = {
-  user: Pick<Prisma.TransactionClient["user"], "findFirst">;
-  householdMemberLegacyMapping: Pick<Prisma.TransactionClient["householdMemberLegacyMapping"], "findMany" | "count">;
-  householdMemberAccountLink: Pick<Prisma.TransactionClient["householdMemberAccountLink"], "findMany" | "count">;
-  householdMember: Pick<Prisma.TransactionClient["householdMember"], "findFirst">;
+  user: Pick<D1ReadClient["user"], "findFirst">;
+  householdMemberLegacyMapping: Pick<D1ReadClient["householdMemberLegacyMapping"], "findMany" | "count">;
+  householdMemberAccountLink: Pick<D1ReadClient["householdMemberAccountLink"], "findMany" | "count">;
+  householdMember: Pick<D1ReadClient["householdMember"], "findFirst">;
 };
-/** For automatic series top-up only: an inactive participant is skipped, a contradictory identity is refused. */
-export async function eligibleChoreAssigneeInTx(
-  tx: Prisma.TransactionClient,
-  familyId: string,
-  userId: string,
-  options: { requireCanonical?: boolean; historical?: boolean } = {},
-): Promise<{ assigned_to: string; assigned_member_id?: string } | null> {
-  await lockHousehold(tx, familyId);
-  return eligibleChoreAssigneeFromReads(tx, familyId, userId, options);
-}
 export async function eligibleChoreAssigneeFromReads(
   tx: ChoreAssigneeReadDb, familyId: string, userId: string,
   options: { requireCanonical?: boolean; historical?: boolean } = {},
@@ -97,7 +69,3 @@ export async function eligibleChoreAssigneeFromReads(
   return projectAssignee(userId, true, id, member, !!(otherMappings || otherLinks), options);
 }
 
-export type ChoreAssigneeEligibility =
-  | { kind: "eligible"; assignee: Assignee }
-  | { kind: "inactive" }
-  | { kind: "conflict" };

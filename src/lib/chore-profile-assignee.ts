@@ -32,22 +32,3 @@ export function profileChoreAssigneeFromSnapshot(
     !role?.success || !isProfileAgeAllowed(role.data, member.age)) return null;
   return { assigned_to: null, assigned_member_id: memberId };
 }
-
-/** Caller holds the household lock. Never creates or links a login identity. */
-export async function eligibleProfileChoreAssigneeInTx(
-  tx: Prisma.TransactionClient,
-  familyId: string,
-  memberId: string,
-  repeating = true,
-): Promise<{ assigned_to: null; assigned_member_id: string } | null> {
-  if (
-    !isProfileChoreEnabled() ||
-    (repeating && !isProfileChoreRecurrenceSupported())
-  )
-    return null;
-  const member = await tx.householdMember.findFirst({
-    where: { id: memberId, family_id: familyId },
-    select: PROFILE_CHORE_ELIGIBILITY_SELECT,
-  });
-  return profileChoreAssigneeFromSnapshot(member, familyId, memberId, repeating);
-}
