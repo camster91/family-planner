@@ -11,8 +11,8 @@
  * Postgres connections. D1 serialises each receipt claim in one atomic batch,
  * so the same race here asserts the D1 guarantee (one task, one fresh 201;
  * the other is a 201 replay or a 409 in-progress) and a later retry replays.
- * Also D1: a keyed replay after the created row was deleted replays the
- * stored 201 (Postgres refuses it with 404); the row is not recreated.
+ * A keyed replay after the created row was deleted answers 404, as on
+ * PostgreSQL, and the row is not recreated.
  */
 import { json, params, routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
 import { defaultFeatures } from "@/lib/features";
@@ -87,13 +87,13 @@ describe("Project POST routes on D1", () => {
     expect((await json(replay)).body.project.id).toBe(firstBody.project.id);
     expect(d1.count("Project", "family_id = ? AND name = ?", FAMILY, "Keyed project")).toBe(1);
 
-    // D1 difference: Postgres refuses this replay with 404 once the project is
-    // deleted (authorizeProjectReplay). The D1 receipt coordinator replays the
-    // stored 201 response; it never recreates the row.
+    // Once the project is deleted the stored 201 no longer replays (404, as
+    // on PostgreSQL), and the row is not recreated.
     d1.run('DELETE FROM "Project" WHERE id = ?', firstBody.project.id);
     const afterDelete = await createProject(projectRequest(USERS.parent, body, key));
-    expect(afterDelete.status).toBe(201);
-    expect(afterDelete.headers.get("Idempotency-Replayed")).toBe("true");
+    expect(afterDelete.status).toBe(404);
+    expect((await json(afterDelete)).body).toEqual({ error: "Project not found" });
+    expect(afterDelete.headers.get("Idempotency-Replayed")).toBeNull();
     expect(d1.count("Project", "id = ?", firstBody.project.id)).toBe(0);
   });
 
@@ -117,9 +117,7 @@ describe("Project POST routes on D1", () => {
     expect(taskCount(`Task ${userId}`)).toBe(1);
   });
 
-  it("replays a task receipt after the stored task is deleted without recreating it", async () => {
-    // D1 difference: Postgres answers 404 "Task not found" here; D1 replays
-    // the stored 201 and leaves the deleted task deleted.
+  it("refuses a task receipt replay after the stored task is deleted without recreating it", async () => {
     const key = "prjrcptint-task-deleted-replay";
     const body = { title: "Deleted receipt task", assigned_to: USERS.teen };
     const first = await postTask(USERS.parent, body, key);
@@ -129,8 +127,9 @@ describe("Project POST routes on D1", () => {
     d1.run('DELETE FROM "ProjectTask" WHERE id = ?', taskId);
 
     const replay = await postTask(USERS.parent, body, key);
-    expect(replay.status).toBe(201);
-    expect(replay.headers.get("Idempotency-Replayed")).toBe("true");
+    expect(replay.status).toBe(404);
+    expect((await json(replay)).body).toEqual({ error: "Task not found" });
+    expect(replay.headers.get("Idempotency-Replayed")).toBeNull();
     expect(d1.count("ProjectTask", "id = ?", taskId)).toBe(0);
   });
 

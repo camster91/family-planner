@@ -50,6 +50,13 @@ export async function executeD1PersonEffect(args: {
     checks: (session: Pick<D1Store, "prepare">) => D1Statement[];
   }>;
   sourceGuard?: AssistantSourceGuard;
+  /** Read-witnessed check before a stored response replays, like the
+   * PostgreSQL `withIdempotency` `beforeReplay`: a refusal (e.g. the created
+   * row was deleted since) is returned instead of the stored 2xx. */
+  beforeReplay?: (
+    db: D1ReadClient,
+    storedBody: unknown,
+  ) => Promise<EffectResult | null>;
   database?: D1Store;
   now?: Date;
 }): Promise<NativePersonResult> {
@@ -78,14 +85,20 @@ export async function executeD1PersonEffect(args: {
             prior.request_hash !== hash
           )
             throw new D1PersonReceiptError("IDEMPOTENCY_KEY_REUSED");
-          if (prior.response_status !== null)
+          if (prior.response_status !== null) {
+            const stored = storedResponseBody(prior.response_body);
+            const refusal = args.beforeReplay
+              ? await args.beforeReplay(db, stored)
+              : null;
+            if (refusal) return { reply: { ...refusal, replayed: false } };
             return {
               reply: {
                 status: prior.response_status,
-                body: storedResponseBody(prior.response_body),
+                body: stored,
                 replayed: true,
               },
             };
+          }
           if (
             now.getTime() - prior.created_at.getTime() <
             IDEMPOTENCY_LOCK_TIMEOUT_MS
