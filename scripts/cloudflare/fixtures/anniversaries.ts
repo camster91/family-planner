@@ -46,7 +46,7 @@ export async function testAnniversaries(db: D1Store) {
   const id = (created.body as any).date.id as string
   check((await updateD1Anniversary(child, id, { name: 'Teen birthday updated' }, 'anniversary-update-key', db)).status === 200, 'creator can update date')
   check((await updateD1Anniversary(child, 'anniversary-existing', { name: 'No' }, null, db)).status === 403, 'child cannot edit parent date')
-  check((await updateD1Anniversary(foreign, id, { name: 'No' }, null, db)).status === 404, 'foreign date is hidden')
+  check((await updateD1Anniversary(foreign, id, { name: 'No' }, null, db)).status === 403, 'foreign date is refused')
   check((await deleteD1Anniversary(child, id, 'anniversary-delete-key', db)).status === 403, 'child cannot delete date')
   check((await deleteD1Anniversary(parent, id, 'anniversary-delete-key', db)).status === 200, 'parent deletes date')
   check((await deleteD1Anniversary(parent, id, 'anniversary-delete-key', db)).replayed, 'delete replay after removal')

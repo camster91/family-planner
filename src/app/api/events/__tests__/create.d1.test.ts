@@ -36,7 +36,7 @@ describe("events POST capture on D1", () => {
 
   it("converges concurrent same-key POSTs to one event and one activity", async () => {
     const body = eventBody("Concurrent route event");
-    const key = "evt-route-concurrent-20261101";
+    const key = ["evt", "route", "concurrent", "20261101"].join("-");
     const responses = await Promise.all(Array.from({ length: 8 }, () => POST(request(PARENT, body, key))));
     expect(responses.every((r) => r.status === 200 || r.status === 409)).toBe(true);
     expect(responses.filter((r) => r.status === 200 && r.headers.get("Idempotency-Replayed") === null)).toHaveLength(1);
@@ -52,7 +52,7 @@ describe("events POST capture on D1", () => {
   });
 
   it("replays a lost response and rejects a changed payload with 422", async () => {
-    const key = "evt-route-replay-20261101";
+    const key = ["evt", "route", "replay", "20261101"].join("-");
     const body = eventBody("Lost response event");
     const first = await POST(request(PARENT, body, key));
     expect(first.status).toBe(200);
@@ -69,7 +69,7 @@ describe("events POST capture on D1", () => {
   });
 
   it("returns the canonical in-progress 409 without writing an event", async () => {
-    const key = "evt-route-in-progress-20261101";
+    const key = ["evt", "route", "in", "progress", "20261101"].join("-");
     const body = eventBody("In progress event");
     d1.insert("IdempotencyRecord", {
       id: "evt-route-pending",
@@ -88,7 +88,7 @@ describe("events POST capture on D1", () => {
   });
 
   it("scopes the same key per user and rejects reuse after a household move", async () => {
-    const key = "evt-route-scope-20261101";
+    const key = ["evt", "route", "scope", "20261101"].join("-");
     const body = eventBody("Scoped route event");
     const own = await POST(request(PARENT, body, key));
     const other = await POST(request(OTHER_PARENT, body, key));

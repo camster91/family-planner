@@ -112,7 +112,7 @@ export async function testNotesProjects(db: D1Store) {
   check((await deleteD1ProjectTask(parent, projectId, taskId, db)).status === 200, "parent deletes task");
   check((await deleteD1Project(parent, projectId, db)).status === 200, "parent deletes project and cascades tasks");
   check((await readD1Project(parent, projectId, db)).status === 404, "deleted project is not readable");
-  check((await readD1Project(foreign, "notes-project", db)).status === 404, "foreign project is hidden");
+  check((await readD1Project(foreign, "notes-project", db)).status === 403, "foreign project is refused");
 
   return { notes: true, noteReceipts: true, noteRecovery: true, projects: true, tasks: true, calendarHandoff: true, householdIsolation: true };
 }

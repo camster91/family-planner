@@ -23,7 +23,7 @@ import {
   updateInventorySchema,
 } from "@/lib/inventory";
 import { resolveInventoryIngredient } from "@/lib/inventory";
-import { effectError } from "@/lib/inventory-http";
+import { effectError } from "@/lib/inventory-results";
 import { addUTCDays, parseDateOnly } from "@/lib/dates";
 import { startOfTodayUTC } from "@/lib/dates";
 import {
@@ -47,7 +47,7 @@ import {
   foodProductSourceUrl,
 } from "@/lib/food-product-provider";
 import { IDEMPOTENCY_TTL_MS } from "@/lib/idempotency-key";
-import { finishedResult, notFoundResult } from "@/lib/inventory-http";
+import { finishedResult, notFoundResult } from "@/lib/inventory-results";
 
 const ITEM_SELECT = {
   ...INVENTORY_ITEM_SELECT,
