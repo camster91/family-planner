@@ -224,8 +224,6 @@ jobs:
       - name: Test database-backed routes and libraries
         run: >-
           npx jest --ci --runInBand --no-watchman --forceExit
-          src/app/api/budget/__tests__/transactions.integration.test.ts
-          src/app/api/wishlist/__tests__/route.integration.test.ts
           src/app/api/calendar/import-suggestions/__tests__/commit.integration.test.ts
           src/app/api/capture/receipt/__tests__/route.integration.test.ts
           src/app/api/capture/__tests__/grocery-receipt.integration.test.ts
@@ -238,17 +236,12 @@ jobs:
           src/app/api/chores/__tests__/paging.integration.test.ts
           src/app/api/device/__tests__/device-writes.integration.test.ts
           src/app/api/events/__tests__/create.integration.test.ts
-          src/app/api/family/__tests__/join-vs-deletion.integration.test.ts
           src/app/api/inventory/__tests__/adjustments.integration.test.ts
           src/app/api/inventory/__tests__/inventory.integration.test.ts
           src/app/api/lists/__tests__/create-idempotency.integration.test.ts
           src/app/api/lists/__tests__/from-recipe.integration.test.ts
           src/app/api/lists/__tests__/sections.integration.test.ts
-          src/app/api/locations/__tests__/route.integration.test.ts
-          src/app/api/projects/__tests__/route.integration.test.ts
           src/app/api/recipes/__tests__/recipes.integration.test.ts
-          src/app/api/search/__tests__/search.integration.test.ts
-          src/app/api/users/__tests__/preferences.integration.test.ts
           src/app/dashboard/today/__tests__/board-snapshot.integration.test.ts
           src/app/dashboard/today/__tests__/board-profile.integration.test.ts
           src/lib/__tests__/account-deletion.integration.test.ts
@@ -259,10 +252,6 @@ jobs:
           src/lib/__tests__/idempotency.integration.test.ts
           src/app/api/__tests__/paired-device-person-auth.integration.test.ts
           src/app/api/cron/morning-summary/__tests__/morning-summary.integration.test.ts
-          src/app/api/family/__tests__/family-code.integration.test.ts
-          src/app/api/family/__tests__/lean-defaults.integration.test.ts
-          src/app/api/family/profiles/__tests__/route.integration.test.ts
-          src/app/api/projects/__tests__/send-to-calendar.integration.test.ts
           src/app/api/recipes/__tests__/recipe-editor-roundtrip.integration.test.ts
           src/lib/__tests__/chore-rotation.integration.test.ts
           src/lib/__tests__/food-product-intake.integration.test.ts

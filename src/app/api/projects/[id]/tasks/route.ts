@@ -6,7 +6,8 @@ import { createProjectTaskSchema } from '@/lib/validations'
 import { featureGate } from '@/lib/feature-gate-server'
 import { logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
-import { readIdempotencyKey, withIdempotency } from '@/lib/idempotency'
+import { idempotencyError, readIdempotencyKey, withIdempotency } from '@/lib/idempotency'
+import { D1PersonReceiptError } from '@/lib/cloudflare/person-effect'
 import { authorizeProjectReplay, createProjectTaskWithReceipt, projectAction } from '@/lib/project-mutations'
 import { storageBackend } from '@/lib/storage-backend'
 import { createD1ProjectTask, readD1ProjectTasks } from '@/lib/cloudflare/notes-projects'
@@ -173,6 +174,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     response.headers.set('Cache-Control', 'private, no-store')
     return response
   } catch (error) {
+    if (error instanceof D1PersonReceiptError) return idempotencyError(error.code)
     logRouteError('POST /api/projects/[id]/tasks', error, getRequestId(request))
     return NextResponse.json(
       { error: 'Internal server error' },
