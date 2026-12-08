@@ -71,11 +71,3 @@ describe("rewards — two households", () => {
     expect(db.writes).toHaveLength(0);
   });
 });
-
-describe('opt-in reward pages and exact target inspection (source only)', () => {
-  beforeEach(() => {
-    db.reset();
-    db.find("family", "family-A")!.features = { gamification: true, rewards: true };
-    db.find("family", "family-B")!.features = { gamification: true, rewards: true };
-  })
-})

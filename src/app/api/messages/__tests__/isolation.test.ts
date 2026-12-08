@@ -26,15 +26,3 @@ describe("messages — two households", () => {
     expect(db.writes).toHaveLength(0);
   });
 });
-
-describe('opt-in message keysets (source only)', () => {
-  beforeEach(() => db.reset())
-})
-
-describe('owned message send preconditions (source only)', () => {
-  beforeEach(() => { db.reset(); db.find('family', 'family-A')!.features = { messages: true } })
-})
-
-describe('original message send time (source only)', () => {
-  beforeEach(() => { db.reset(); db.find('family', 'family-A')!.features = { messages: true } })
-})

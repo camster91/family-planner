@@ -74,19 +74,3 @@ describe("POST /api/analytics/event — compatibility", () => {
     expect(writesTo("activity").some((w) => w.op === "create")).toBe(false);
   });
 });
-
-describe("legacy page-view retention", () => {
-  beforeEach(() => db.reset());
-
-  function seedLegacy() {
-    addActivity("old-view-a", "A", "event_page_view", LEGACY_ANALYTICS_RETENTION_MS + DAY);
-    addActivity("old-click-a", "A", "event_cta_click", LEGACY_ANALYTICS_RETENTION_MS + DAY);
-    addActivity("new-view-a", "A", "event_page_view", 10 * DAY);
-    // Real household activity that shares the prefix, and other old activity, stay.
-    addActivity("old-event-created-a", "A", "event_created", LEGACY_ANALYTICS_RETENTION_MS + DAY);
-    addActivity("old-chore-a", "A", "chore_completed", LEGACY_ANALYTICS_RETENTION_MS + DAY);
-    addActivity("old-imported-a", "A", "events_imported", LEGACY_ANALYTICS_RETENTION_MS + DAY);
-    // Another household's old rows are never touched by family A's request.
-    addActivity("old-view-b", "B", "event_page_view", LEGACY_ANALYTICS_RETENTION_MS + DAY);
-  }
-});

@@ -91,10 +91,6 @@ describe('board version (#271)', () => {
     disableSharedDevice()
     resetClock()
   })
-
-  describe('GET /api/family/board-version (people)', () => {
-  })
-
   describe('GET /api/device/today/version (paired tablet)', () => {
     async function deviceVersionOf(cookies: Record<string, string>): Promise<string> {
       const res = await deviceVersion.GET(deviceReq({ cookies }))
@@ -115,18 +111,6 @@ describe('board version (#271)', () => {
       const res = await deviceVersion.GET(deviceReq({ cookies: fx.d1.cookies }))
       expect(res.status).toBe(404)
       expect(clearsDeviceCookies(res)).toBe(true)
-    })
-  })
-
-  describe('calm display data (photos never reach a tablet)', () => {
-    beforeEach(() => {
-      addUpload('up-a', FAMILY_A, 'aaaaaaaaaaaaaaa1.jpg')
-      addUpload('up-a-heic', FAMILY_A, 'aaaaaaaaaaaaaaa2.heic', 'image/heic')
-      addUpload('up-b', FAMILY_B, 'bbbbbbbbbbbbbbb1.jpg')
-      db.find('family', FAMILY_A)!.ambient_photo_ids = ['up-b', 'up-a', 'up-a-heic', 'missing']
-      db.find('family', FAMILY_A)!.ambient_idle_minutes = 10
-      db.find('family', FAMILY_A)!.night_start = '22:00'
-      db.find('family', FAMILY_A)!.night_end = '06:00'
     })
   })
 })

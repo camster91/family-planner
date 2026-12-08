@@ -215,15 +215,6 @@ describe("POST /api/inventory/scan", () => {
     expect((await POST(scanReq(null))).status).toBe(401);
     expect(fetchMock).not.toHaveBeenCalled();
   });
-  describe("upload checks", () => {
-  });
-
-  describe("rate limits and the daily spend cap", () => {
-  });
-
-  describe("provider failures", () => {
-  });
-
   it("logs only content-minimal metadata: no image bytes, key or item names", async () => {
     await POST(scanReq("parentA"));
     fetchMock.mockResolvedValue(providerJson("not json at all: Milk"));
@@ -238,19 +229,6 @@ describe("POST /api/inventory/scan", () => {
 });
 
 // Authored for the consolidated QA pass; no provider calls are made by fixtures.
-describe("document-mode compatibility and privacy gate", () => {
-  async function documentRequest(mode = "package") {
-    const request = scanReq("parentA");
-    const form = await request.formData();
-    form.append("protocol", "herewoven.food-photo.v1");
-    form.append("capture_mode", mode);
-    form.append("expected_user_id", "parent-a");
-    form.append("expected_family_id", "family-A");
-    return request;
-  }
-});
-
-
 describe("household Settings photo provider while Gemini is off (#144)", () => {
   it("sends no photo to a saved household Gemini provider", async () => {
     const family = db.tables.family[0];
@@ -263,19 +241,4 @@ describe("household Settings photo provider while Gemini is off (#144)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(db.writes).toHaveLength(0);
   });
-});
-
-describe("household Settings photo provider", () => {
-  beforeEach(() => { mockGeminiApproved = true; });
-  afterEach(() => { mockGeminiApproved = false; });
-  function configure() {
-    const family = db.tables.family[0];
-    family.capture_ai_key_enc = encryptSecret("fixture-household-photo-key");
-    family.capture_ai_base_url = "https://generativelanguage.googleapis.com/v1beta/openai";
-    family.capture_ai_model = "fixture-image-model";
-    return family;
-  }
-  function response(data: unknown) {
-    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(data) } }], usage: { prompt_tokens: 100, completion_tokens: 30 } }), { status: 200, headers: { "Content-Type": "application/json" } });
-  }
 });

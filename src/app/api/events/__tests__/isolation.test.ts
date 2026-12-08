@@ -23,12 +23,6 @@ describe("events — two households", () => {
     expect(db.writes).toHaveLength(0);
   });
 });
-
-describe("events: all day", () => {
-  beforeEach(() => db.reset());
-  const day = { title: "Field trip", start_time: "2026-10-01T04:00:00.000Z", end_time: "2026-10-02T03:59:00.000Z", event_type: "school" };
-});
-
 // Authored UNRUN: foreign existence and malformed targets do not become list reads.
 // Authored UNRUN: relationship labels are scoped independently of scalar history.
 // Authored UNRUN: optional comparison headers preserve old clients, never grant access.

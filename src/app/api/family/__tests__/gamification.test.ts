@@ -67,18 +67,3 @@ describe("gamification setting (#248) — toggle", () => {
     expect(db.find("family", FAMILY_A)!.features).toEqual({ gamification: true });
   });
 });
-
-describe("gamification setting (#248) — OFF", () => {
-  beforeEach(() => {
-    db.reset();
-    setGamification(FAMILY_A, false);
-    (notificationServiceServer.sendNotification as jest.Mock).mockClear();
-  });
-});
-
-describe("gamification setting (#248) — ON (existing households unchanged)", () => {
-  beforeEach(() => {
-    db.reset();
-    setGamification(FAMILY_A, true);
-  });
-});

@@ -83,11 +83,6 @@ describe('shared-device pairing and management', () => {
     disableSharedDevice()
     resetClock()
   })
-
-  describe('full pairing flow', () => {
-    // §14.2 item 10
-  })
-
   describe('pairing codes', () => {
     // §14.4 item 26
     // §14.4 item 25 (fake DB; the real-Postgres race is in device.integration.test.ts)
@@ -102,12 +97,6 @@ describe('shared-device pairing and management', () => {
   })
 
   // §14.2 items 8 and 9, §14.4 item 30
-  describe('household isolation and roles', () => {
-  })
-
-  describe('device list, rename, revoke, events', () => {
-  })
-
   // §14.4 item 31
   describe('rate limits (documented counts, Retry-After)', () => {
     async function expect429(res: any) {
@@ -124,15 +113,5 @@ describe('shared-device pairing and management', () => {
       await expect429(await deviceRevoke.POST(deviceReq({ method: 'POST', as: 'parentA', body: {} }), params({ id: D1 })))
       expect(db.find('householdDevice', D1)!.revoked_at).toBeNull()
     })
-  })
-
-  describe('PUT/DELETE /api/users/elevation-pin', () => {
-    // Each PUT runs a real cost-12 bcrypt compare and hash (bcryptjs, pure JS).
-    // The longer tests do up to ten of them, which can pass Jest's 5 s default
-    // when the full suite is running in parallel.
-    jest.setTimeout(30_000)
-    beforeEach(() => setPassword('parentA', 'parent-a-password'))
-
-    const put = (body: unknown) => elevationPin.PUT(deviceReq({ method: 'PUT', as: 'parentA', body }))
   })
 })

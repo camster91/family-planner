@@ -92,29 +92,6 @@ describe('household audit writes', () => {
     disableSharedDevice()
   })
   afterAll(() => resetClock())
-
-  describe('feature toggles', () => {
-  })
-
-  describe('board settings', () => {
-    // Stored values as Postgres would hold them (the fake has no column defaults for these).
-    beforeEach(() => {
-      Object.assign(db.find('family', FAMILY_A)!, {
-        weather_enabled: false,
-        weather_latitude: null,
-        weather_longitude: null,
-        weather_label: null,
-        weather_unit: 'celsius',
-        ambient_idle_minutes: 5,
-        night_start: null,
-        night_end: null,
-        ambient_photo_ids: [],
-        device_writes_enabled: false,
-      })
-      for (const u of db.rows('user')) if (u.board_color === undefined) u.board_color = null
-    })
-  })
-
   describe('invites', () => {
     it('a failed email removes the invite and its history row together', async () => {
       ;(sendMail as jest.Mock).mockRejectedValueOnce(new Error('mail down'))
@@ -123,15 +100,5 @@ describe('household audit writes', () => {
       expect(db.rows('familyInvite').find((i) => i.email === 'new.person@invitee.test')).toBeUndefined()
       expect(auditRows()).toHaveLength(0)
     })
-  })
-
-  describe('member joins', () => {
-  })
-
-  describe('registering with an emailed invite', () => {
-  })
-
-  describe('devices', () => {
-    beforeEach(() => enableSharedDevice())
   })
 })

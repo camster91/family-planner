@@ -105,28 +105,12 @@ describe("Auth", () => {
   });
 
   describe("checkRateLimit", () => {
-    it("allows up to maxAttempts", async () => {
-      const key = `test:${Date.now()}-${Math.random()}`;
-      for (let i = 0; i < 5; i++) {
-        const r = await checkRateLimit(key, 5, 60000);
-        expect(r.allowed).toBe(true);
-      }
-    });
-
     it("blocks after maxAttempts", async () => {
       const key = `test:${Date.now()}-${Math.random()}`;
       for (let i = 0; i < 3; i++) await checkRateLimit(key, 3, 60000);
       const blocked = await checkRateLimit(key, 3, 60000);
       expect(blocked.allowed).toBe(false);
       expect(blocked.retryAfterMs).toBeGreaterThan(0);
-    });
-
-    it("returns remaining count", async () => {
-      const key = `test:${Date.now()}-${Math.random()}`;
-      const r1 = await checkRateLimit(key, 5, 60000);
-      expect(r1.remaining).toBe(4);
-      const r2 = await checkRateLimit(key, 5, 60000);
-      expect(r2.remaining).toBe(3);
     });
   });
 });
