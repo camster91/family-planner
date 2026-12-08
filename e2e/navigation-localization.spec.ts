@@ -348,6 +348,9 @@ for (const role of ["parent", "teen", "child"] as const)
           path: info.outputPath(`${role}-${locale}-back-online.png`),
           fullPage: false,
         });
+        // The pinned page clock passes the three-second deadline
+        // (BACK_ONLINE_MS) instead of waiting for it in real time.
+        await page.clock.runFor(3_000);
         await expect(banner).toHaveCount(0, { timeout: 10000 });
         expect(new URL(page.url()).pathname).toBe("/dashboard/lists");
       });
