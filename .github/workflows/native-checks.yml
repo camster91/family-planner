@@ -1,12 +1,23 @@
 name: Native Android checks
 
 on:
+  # Only changes that can affect the Android build run it.
   pull_request:
     branches: [main]
-    # Docs-only pull requests cannot change the Android build.
-    paths-ignore: ["docs/**", "**/*.md"]
+    paths:
+      - "android/**"
+      - "capacitor.config.*"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/native-checks.yml"
   push:
     branches: [main]
+    paths:
+      - "android/**"
+      - "capacitor.config.*"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/native-checks.yml"
   workflow_dispatch:
 
 permissions:
