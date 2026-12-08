@@ -176,7 +176,8 @@ export default function CalendarSyncSection({
   const [providers, setProviders] = useState<Provider[]>([]);
   const [connections, setConnections] = useState<Connection[]>([]);
   // Keeps "Last synced 3 min ago" current (#271).
-  const now = useNow(30 * 1000) ?? Date.now();
+  const [mountedAt] = useState(() => Date.now());
+  const now = useNow(30 * 1000) ?? mountedAt;
   const [disconnecting, setDisconnecting] = useState<Connection | null>(null);
   // iCloud connects with a form (Apple ID + app-specific password), not OAuth.
   const [icloudOpen, setIcloudOpen] = useState(false);

@@ -210,6 +210,7 @@ function CreateRewardFormInner({
       setRecoveryIntent(intent); setUncertain(true); setError("recoveryHold"); return;
     }
     if (!intent) {
+      // eslint-disable-next-line react-hooks/purity -- runs in the submit handler, not during render
       try { intent = { key: newIdempotencyKey(), draft: { ...draft }, issuedAt: Date.now() }; }
       catch { setError("createError"); return; }
     }

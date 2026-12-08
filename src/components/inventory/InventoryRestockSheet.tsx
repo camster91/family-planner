@@ -531,6 +531,7 @@ export function InventoryRestockSheet({
             </a>
             {result.created &&
               (undoUnknown ||
+                // eslint-disable-next-line react-hooks/purity -- undo window is re-checked against the clock on each render by design
                 Date.parse(result.undoExpiresAt) > Date.now()) && (
                 <button
                   type="button"
