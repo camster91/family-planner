@@ -365,7 +365,8 @@ export async function readD1RoutineStackCandidates(
                 (member) => member.id === row.assigned_member_id,
               )),
       )
-      .map((row) => ({
+      // The erasure flag only filters; the editor's candidate schema is strict.
+      .map(({ member_subject_erased: _erased, ...row }) => ({
         ...row,
         due_date: row.due_date.toISOString(),
         weekly_days: parsedDays(row.weekly_days),

@@ -291,7 +291,12 @@ async function projectById(db: Pick<D1Store, "prepare">, actor: D1NotesProjectsA
 
 export async function readD1Project(actor: D1NotesProjectsActor, id: string, database?: D1Store): Promise<NativeResult> {
   const store = database ?? await getD1Database(), db = store.withSession("first-primary"); const denied = await authority(db, actor, "projects"); if (denied) return denied;
-  const row = await projectById(db, actor, id); if (!row) return failure(404, "Project not found");
+  const row = await projectById(db, actor, id);
+  if (!row) {
+    // Same answers as the PostgreSQL route: another household's project is 403.
+    const foreign = await db.prepare(`SELECT 1 AS found FROM "Project" WHERE id=?1`).bind(id).first<any>();
+    return foreign ? failure(403, "Forbidden") : failure(404, "Project not found");
+  }
   const creator = await db.prepare(`SELECT id,name,avatar_url FROM "User" WHERE id=?1 AND family_id=?2`).bind(row.created_by, actor.familyId).first<any>();
   const tasks = await db.prepare(`SELECT t.*,u.id AS assignee_id,u.name AS assignee_name,u.avatar_url AS assignee_avatar_url FROM "ProjectTask" t LEFT JOIN "User" u ON u.id=t.assigned_to AND u.family_id=?2 WHERE t.project_id=?1 ORDER BY t.position ASC`).bind(id, actor.familyId).all<any>();
   const totalTasks = tasks.results.length, completedTaskCount = tasks.results.filter(row => Number(row.completed) === 1).length;
