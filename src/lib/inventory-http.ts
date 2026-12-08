@@ -7,38 +7,12 @@
 import { NextResponse } from 'next/server'
 import { resolveToday } from '@/lib/inventory'
 
-export type InventoryErrorCode =
-  | 'VALIDATION_ERROR'
-  | 'INVALID_JSON'
-  | 'INGREDIENT_NOT_FOUND'
-  | 'INVENTORY_ITEM_NOT_FOUND'
-  | 'INVENTORY_WRITE_FORBIDDEN'
-  | 'INTERNAL_ERROR'
-  // Consume / discard / undo (#158)
-  | 'INVENTORY_ITEM_FINISHED'
-  | 'INVENTORY_CONFLICT'
-  | 'INVENTORY_ADJUSTMENT_NOT_FOUND'
-  | 'INVENTORY_UNDO_CONFLICT'
-  // Fridge photo scan (#265)
-  | 'INVENTORY_SCAN_DISABLED'
-  | 'INVENTORY_SCAN_FORBIDDEN'
-  | 'INVALID_FORM'
-  | 'LENGTH_REQUIRED'
-  | 'IMAGE_TOO_LARGE'
-  | 'UNSUPPORTED_IMAGE_TYPE'
-  | 'RATE_LIMITED'
-  | 'SCAN_DAILY_LIMIT'
-  | 'SCAN_PROVIDER_UNAVAILABLE'
-  | 'SCAN_UNREADABLE'
-
-const RETRYABLE: ReadonlySet<InventoryErrorCode> = new Set([
-  'INTERNAL_ERROR',
-  'INVENTORY_CONFLICT',
-  'RATE_LIMITED',
-  'SCAN_DAILY_LIMIT',
-  'SCAN_PROVIDER_UNAVAILABLE',
-  'SCAN_UNREADABLE',
-])
+import {
+  RETRYABLE,
+  type InventoryErrorCode,
+} from '@/lib/inventory-results'
+export type { InventoryErrorCode } from '@/lib/inventory-results'
+export { notFoundResult, finishedResult, effectError } from '@/lib/inventory-results'
 
 export function inventoryError(
   status: number,
@@ -61,23 +35,6 @@ export const itemNotFound = () => inventoryError(404, 'INVENTORY_ITEM_NOT_FOUND'
 
 /** A foreign adjustment id and a missing one get this same response. */
 export const adjustmentNotFound = () => inventoryError(404, 'INVENTORY_ADJUSTMENT_NOT_FOUND', 'That change was not found')
-
-/**
- * Route outcomes inside `withIdempotency` effects, which return a status and
- * body rather than a response (non-2xx outcomes are never stored).
- */
-function errorBody(code: InventoryErrorCode, message: string) {
-  return { error: { code, message, retryable: RETRYABLE.has(code) } }
-}
-export const notFoundResult = () => ({ status: 404, body: errorBody('INVENTORY_ITEM_NOT_FOUND', 'Item not found') })
-export const finishedResult = () => ({
-  status: 409,
-  body: errorBody('INVENTORY_ITEM_FINISHED', 'This item was already used up or thrown away.'),
-})
-export const effectError = (status: number, code: InventoryErrorCode, message: string) => ({
-  status,
-  body: errorBody(code, message),
-})
 
 export const writeForbidden = () =>
   inventoryError(403, 'INVENTORY_WRITE_FORBIDDEN', 'Ask a parent or teen to change the inventory.')

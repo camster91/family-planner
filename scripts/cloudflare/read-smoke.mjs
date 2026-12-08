@@ -36,6 +36,10 @@ try {
   await writeFile(configPath, JSON.stringify({
     name: 'herewoven-local-read-smoke', main: path.join(root, 'scripts/cloudflare/fixtures/read-worker.ts'),
     tsconfig: 'tsconfig.json', compatibility_date: '2026-10-13', compatibility_flags: ['nodejs_compat'],
+    // Bundle React (pulled in by lucide icons in src/lib/features.ts) as the
+    // production Worker does; its development build needs console.createTask,
+    // which workerd does not implement.
+    define: { 'process.env.NODE_ENV': '"production"' },
     workers_dev: false, preview_urls: false,
     r2_buckets: [{ binding: 'UPLOADS', bucket_name: 'herewoven-local-private-uploads' }],
     durable_objects: { bindings: [{ name: 'PASSWORD_COMPUTE_DO', class_name: 'LocalPasswordCompute' }] },
