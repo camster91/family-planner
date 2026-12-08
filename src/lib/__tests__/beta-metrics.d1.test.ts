@@ -14,6 +14,7 @@ import { transitionD1AccountChore } from '@/lib/cloudflare/chore-state'
 import { POST as CREATE_CHORE } from '@/app/api/chores/create/route'
 import { PATCH as SWITCH } from '@/app/api/family/beta-metrics/route'
 import { POST as CREATE_MEAL } from '@/app/api/meals/route'
+import { computeScorecard, scorecardRowsSql, SCORECARD_OPTED_IN_SQL, windowStartDay } from '@/lib/beta-scorecard'
 
 jest.mock('@/lib/notifications-server', () => require('@/__tests__/helpers/two-household').notificationsMock)
 
@@ -89,6 +90,20 @@ describe('beta usage counts on D1', () => {
     expect(rows(FAM).filter((r) => r.metric === 'event_created').map((r) => r.day)).toEqual([kept, TODAY])
     // Another household's old row waits for that household's own next count.
     expect(count(FAM2, 'event_created')).toBe(5)
+  })
+
+  it('the scorecard queries run on D1 and number households without their ids', async () => {
+    setEnabled(FAM, true)
+    setEnabled(FAM2, true)
+    await record(FAM, 'meal_planned')
+    await record(FAM2, 'event_created')
+    const rows = d1.all<{ household: number; day: string; metric: string; count: number }>(scorecardRowsSql(windowStartDay(TODAY)))
+    expect(rows.map((r) => r.household).sort()).toEqual([1, 2])
+    expect(JSON.stringify(rows)).not.toContain(FAM)
+    expect(rows.every((r) => r.day === TODAY && r.count === 1)).toBe(true)
+    const optedIn = d1.all<{ n: number }>(SCORECARD_OPTED_IN_SQL)[0].n
+    expect(optedIn).toBe(2)
+    expect(computeScorecard({ rows, householdsOptedIn: optedIn }, TODAY).criteria.length).toBeGreaterThan(0)
   })
 
   it('planning a meal through the route counts it once; a keyed replay adds nothing', async () => {

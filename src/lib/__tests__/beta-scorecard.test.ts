@@ -1,7 +1,6 @@
 // Beta scorecard (#287): each criterion of docs/PRODUCT_PROGRAM.md measured
 // from seeded counts, the week arithmetic, the output (numbers only, no ids),
-// and the target guard. The SQL itself runs against Postgres in
-// beta-metrics.integration.test.ts.
+// and the target guard. The SQL itself runs on D1 in beta-metrics.d1.test.ts.
 import fs from 'fs'
 import path from 'path'
 import {
@@ -9,13 +8,12 @@ import {
   evaluateScorecardTarget,
   formatScorecard,
   lastCompleteWeeks,
-  SCORECARD_ROWS_SQL,
+  scorecardRowsSql,
   weekStart,
   windowStartDay,
   type ScorecardRow,
 } from '@/lib/beta-scorecard'
 import { BETA_METRICS } from '@/lib/beta-metrics'
-import { evaluateFixtureTarget } from '@/lib/fixtures/guard'
 
 // Wednesday. The four complete weeks before it start on these Mondays:
 const AS_OF = '2026-11-04'
@@ -187,34 +185,23 @@ describe('output', () => {
   })
 
   it('the query numbers households in the database and never selects the id', () => {
-    const sql = SCORECARD_ROWS_SQL.replace(/\s+/g, ' ')
-    expect(sql).toContain('dense_rank() OVER (ORDER BY "family_id")::int AS household')
+    const sql = scorecardRowsSql('2025-10-01').replace(/\s+/g, ' ')
+    expect(sql).toContain('dense_rank() OVER (ORDER BY "family_id") AS household')
     const selected = sql.slice(sql.indexOf('SELECT') + 6, sql.indexOf('FROM'))
     expect(selected.replace('dense_rank() OVER (ORDER BY "family_id")', '')).not.toContain('family_id')
+    expect(() => scorecardRowsSql("2025-10-01' OR 1=1 --")).toThrow()
   })
 })
 
 describe('target guard', () => {
-  it('reads a local database without extra consent', () => {
-    const v = evaluateScorecardTarget({ DATABASE_URL: 'postgresql://postgres@localhost:5432/fp_x' }, evaluateFixtureTarget)
-    expect(v).toMatchObject({ allowed: true, remote: false, host: 'localhost', database: 'fp_x' })
+  it('reads the local dev D1 without extra consent', () => {
+    expect(evaluateScorecardTarget(false, {})).toMatchObject({ allowed: true, remote: false })
   })
 
-  it('refuses a non-local database unless BETA_SCORECARD_ALLOW_REMOTE=1', () => {
-    const env = { DATABASE_URL: 'postgresql://u:secret@db.example.com:5432/family_planner' }
-    const refused = evaluateScorecardTarget(env, evaluateFixtureTarget)
+  it('refuses the production D1 unless BETA_SCORECARD_ALLOW_REMOTE=1', () => {
+    const refused = evaluateScorecardTarget(true, {})
     expect(refused.allowed).toBe(false)
     expect(refused.reasons.join(' ')).toContain('BETA_SCORECARD_ALLOW_REMOTE=1')
-    expect(JSON.stringify(refused)).not.toContain('secret')
-    expect(evaluateScorecardTarget({ ...env, BETA_SCORECARD_ALLOW_REMOTE: '1' }, evaluateFixtureTarget)).toMatchObject({
-      allowed: true,
-      remote: true,
-    })
-  })
-
-  it('refuses a missing or malformed URL', () => {
-    expect(evaluateScorecardTarget({}, evaluateFixtureTarget).allowed).toBe(false)
-    expect(evaluateScorecardTarget({ DATABASE_URL: 'nope' }, evaluateFixtureTarget).allowed).toBe(false)
-    expect(evaluateScorecardTarget({ DATABASE_URL: 'mysql://localhost/x' }, evaluateFixtureTarget).allowed).toBe(false)
+    expect(evaluateScorecardTarget(true, { BETA_SCORECARD_ALLOW_REMOTE: '1' })).toMatchObject({ allowed: true, remote: true })
   })
 })
