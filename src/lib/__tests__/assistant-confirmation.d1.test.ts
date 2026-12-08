@@ -13,7 +13,8 @@
  * delete, and a compact profile-chore receipt that replays without
  * recreating its chore.
  */
-import { useD1 } from "@/__tests__/helpers/d1-harness";
+import { routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
+import { POST as CONFIRM } from "@/app/api/assistant/actions/confirm/route";
 import { defaultFeatures, normalizeFeatures } from "@/lib/features";
 import type { AssistantConfirmationKind } from "@/lib/assistant-reference-contract";
 import { referenceAssistantToday, type AssistantSourceRow } from "@/lib/assistant-references";
@@ -90,6 +91,10 @@ describe("canonical assistant confirmation and lost-response recovery (D1)", () 
   const bumpTokenVersion = () => d1.run('UPDATE "User" SET token_version = 1 WHERE id = ?', USER);
 
   async function sourceGuard(kind: AssistantConfirmationKind, owner = actor) {
+    return assistantSourceGuard({ headers: new Headers({ "X-Assistant-Source-Proof": await sourceProof(kind, owner) }) }, owner, kind)!;
+  }
+
+  async function sourceProof(kind: AssistantConfirmationKind, owner = actor) {
     let rows: AssistantSourceRow[] = [];
     const input = {
       ...owner,
@@ -107,8 +112,7 @@ describe("canonical assistant confirmation and lost-response recovery (D1)", () 
     const snapshot = referenceAssistantToday(context, rows, input);
     if (!snapshot) throw new Error("Fixture source missing");
     const stored = d1.get<{ features: string }>('SELECT features FROM "Family" WHERE id = ?', owner.familyId)!;
-    const proof = issueAssistantSourceProof(owner, kind, snapshot.context, snapshot.catalog, normalizeFeatures(JSON.parse(stored.features)));
-    return assistantSourceGuard({ headers: new Headers({ "X-Assistant-Source-Proof": proof }) }, owner, kind)!;
+    return issueAssistantSourceProof(owner, kind, snapshot.context, snapshot.catalog, normalizeFeatures(JSON.parse(stored.features)));
   }
 
   it("refuses a changed canonical source before the effect, then replays a committed event after source expiry", async () => {
@@ -187,6 +191,29 @@ describe("canonical assistant confirmation and lost-response recovery (D1)", () 
 
     bumpTokenVersion();
     await expectRefused(run);
+  });
+
+  it("confirms a reviewed deletion through the route with the proofs carried in the body", async () => {
+    const listId = "confirmation-d1-route-list";
+    d1.insert("List", { id: listId, family_id: FAMILY, created_by: USER, name: "Synthetic route deletion", type: "custom" });
+    const proof = await sourceProof("list_delete");
+    const guard = assistantSourceGuard({ headers: new Headers({ "X-Assistant-Source-Proof": proof }) }, actor, "list_delete")!;
+    const review = await reviewD1DeleteTarget(actor, "list_delete", listId, guard, d1.db);
+    expect(review.status).toBe(200);
+    const targetProof = (review.body as { target: { proof: string } }).target.proof;
+    const confirm = (body: Record<string, unknown>) =>
+      CONFIRM(routeRequest("/api/assistant/actions/confirm", {
+        as: USER,
+        headers: { "Idempotency-Key": "confirmation-d1-route-key" },
+        body,
+      }));
+    // A deletion without its reviewed target proof never runs.
+    const unreviewed = await confirm({ kind: "list_delete", sourceProof: proof, body: { listId } });
+    expect(unreviewed.status).toBeGreaterThanOrEqual(400);
+    expect(d1.count("List", "id = ?", listId)).toBe(1);
+    const confirmed = await confirm({ kind: "list_delete", sourceProof: proof, targetProof, body: { listId } });
+    expect(confirmed.status).toBe(200);
+    expect(d1.count("List", "id = ?", listId)).toBe(0);
   });
 
   it("does not review or delete another household's list through either sourced or ordinary writers", async () => {
