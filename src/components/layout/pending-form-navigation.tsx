@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   type ReactNode,
 } from "react";
@@ -92,9 +93,15 @@ export function usePendingFormNavigationController(
 
   const onBackRef = useRef(options?.onBack);
   const warnOnUnloadRef = useRef(options?.warnOnUnload ?? busy);
-  busyRef.current = busy;
-  onBackRef.current = options?.onBack;
-  warnOnUnloadRef.current = options?.warnOnUnload ?? busy;
+  const onBack = options?.onBack;
+  const warnOnUnload = options?.warnOnUnload ?? busy;
+  // Latest values for the history listeners and release callbacks. A layout
+  // effect, so they are current before any passive effect or later event.
+  useLayoutEffect(() => {
+    busyRef.current = busy;
+    onBackRef.current = onBack;
+    warnOnUnloadRef.current = warnOnUnload;
+  });
 
   const finishRelease = useCallback((allowed = true) => {
     const entry = entryRef.current;

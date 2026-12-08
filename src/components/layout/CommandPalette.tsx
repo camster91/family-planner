@@ -46,11 +46,17 @@ export default function CommandPalette({
     [featureDisplay],
   );
 
+  // Each opening starts with an empty search.
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) setQuery("");
+  }
+
   React.useEffect(() => {
     if (!open) return;
     // Return focus to whatever opened the palette when it closes.
     const previous = document.activeElement as HTMLElement | null;
-    setQuery("");
     const timer = setTimeout(() => inputRef.current?.focus(), 50);
     return () => {
       clearTimeout(timer);

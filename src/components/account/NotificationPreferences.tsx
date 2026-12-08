@@ -118,6 +118,25 @@ function browserTimeZone(): string | null {
   }
 }
 
+/** The saved preferences, or the load error. Never throws. */
+async function readPrefs(): Promise<Load> {
+  try {
+    const res = await fetch(ENDPOINT, { cache: "no-store" });
+    const body = res.ok ? await res.json() : null;
+    if (!isPrefs(body?.preferences)) throw new Error("bad response");
+    const quiet = isQuietHours(body?.quietHours)
+      ? body.quietHours
+      : DEFAULT_QUIET_HOURS;
+    // An older server without the morning summary reads as off.
+    const summary = isMorningSummary(body?.morningSummary)
+      ? body.morningSummary
+      : DEFAULT_MORNING_SUMMARY;
+    return { state: "ready", prefs: body.preferences, quiet, summary };
+  } catch {
+    return { state: "error" };
+  }
+}
+
 export default function NotificationPreferences({
   className,
 }: {
@@ -146,29 +165,20 @@ export default function NotificationPreferences({
   const timeZone = useClientValue(browserTimeZone, null);
   const idBase = React.useId();
 
-  const fetchPrefs = React.useCallback(async () => {
-    setLoad({ state: "loading" });
-    try {
-      const res = await fetch(ENDPOINT, { cache: "no-store" });
-      const body = res.ok ? await res.json() : null;
-      if (!isPrefs(body?.preferences)) throw new Error("bad response");
-      const quiet = isQuietHours(body?.quietHours)
-        ? body.quietHours
-        : DEFAULT_QUIET_HOURS;
-      // An older server without the morning summary reads as off.
-      const summary = isMorningSummary(body?.morningSummary)
-        ? body.morningSummary
-        : DEFAULT_MORNING_SUMMARY;
-      setLoad({ state: "ready", prefs: body.preferences, quiet, summary });
-      setQuietDraft({ start: quiet.start, end: quiet.end });
-    } catch {
-      setLoad({ state: "error" });
-    }
+  // Starts in "loading"; a retry sets that itself before reading again.
+  const showPrefs = React.useCallback((next: Load) => {
+    setLoad(next);
+    if (next.state === "ready")
+      setQuietDraft({ start: next.quiet.start, end: next.quiet.end });
   }, []);
+  const fetchPrefs = React.useCallback(
+    () => void readPrefs().then(showPrefs),
+    [showPrefs],
+  );
 
   React.useEffect(() => {
-    void fetchPrefs();
-  }, [fetchPrefs]);
+    void readPrefs().then(showPrefs);
+  }, [showPrefs]);
 
   const toggle = async (category: NotificationCategory) => {
     if (load.state !== "ready" || saving[category] || !online) return;
@@ -355,7 +365,12 @@ export default function NotificationPreferences({
       {load.state === "loading" && <NotificationPreferencesLoading />}
 
       {load.state === "error" && (
-        <NotificationPreferencesFailure onRetry={() => void fetchPrefs()} />
+        <NotificationPreferencesFailure
+          onRetry={() => {
+            setLoad({ state: "loading" });
+            fetchPrefs();
+          }}
+        />
       )}
 
       {load.state === "ready" && (

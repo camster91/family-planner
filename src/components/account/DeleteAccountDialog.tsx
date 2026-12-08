@@ -55,6 +55,17 @@ type Phase =
   | { kind: "load-error" }
   | { kind: "ready"; options: DeletionOptions };
 
+/** The deletion options for this account, or the load error. Never throws. */
+async function readDeletionOptions(): Promise<Phase> {
+  try {
+    const res = await fetch("/api/users/deletion", { cache: "no-store" });
+    if (!res.ok) throw new Error("options");
+    return { kind: "ready", options: (await res.json()) as DeletionOptions };
+  } catch {
+    return { kind: "load-error" };
+  }
+}
+
 export interface DeleteAccountDialogProps {
   open: boolean;
   onClose: () => void;
@@ -98,31 +109,31 @@ export default function DeleteAccountDialog({
   // key is answered 401 (the session is gone): that 401 means "done".
   const pendingRef = React.useRef(false);
 
-  const load = React.useCallback(async () => {
+  const load = () => {
     setPhase({ kind: "loading" });
-    try {
-      const res = await fetch("/api/users/deletion", { cache: "no-store" });
-      if (!res.ok) throw new Error("options");
-      setPhase({
-        kind: "ready",
-        options: (await res.json()) as DeletionOptions,
-      });
-    } catch {
-      setPhase({ kind: "load-error" });
+    void readDeletionOptions().then(setPhase);
+  };
+
+  // Each opening starts from a clean form and fresh options.
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
+      setPassword("");
+      setTyped("");
+      setError(null);
+      setBusy(false);
+      setExportState("idle");
+      setPhase({ kind: "loading" });
     }
-  }, []);
+  }
 
   React.useEffect(() => {
     if (!open) return;
-    setPassword("");
-    setTyped("");
-    setError(null);
-    setBusy(false);
-    setExportState("idle");
     // Keep a key whose request may still have deleted the account.
     if (!pendingRef.current) keyRef.current = null;
-    void load();
-  }, [open, load]);
+    void readDeletionOptions().then(setPhase);
+  }, [open]);
 
   const options = phase.kind === "ready" ? phase.options : null;
   const householdMode = allowHousehold && Boolean(options?.canDeleteHousehold);
@@ -264,7 +275,7 @@ export default function DeleteAccountDialog({
     >
       {phase.kind === "loading" && <AccountDeletionLoading />}
       {phase.kind === "load-error" && (
-        <AccountDeletionFailure onRetry={() => void load()} />
+        <AccountDeletionFailure onRetry={load} />
       )}
 
       {options && blocked && (
