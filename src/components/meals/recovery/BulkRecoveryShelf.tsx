@@ -26,7 +26,9 @@ export function BulkRecoveryShelf({
     [acknowledged, setAcknowledged] = React.useState(false),
     [reload, setReload] = React.useState(false);
   const prompt = React.useRef({ forget, reload });
-  prompt.current = { forget, reload };
+  React.useLayoutEffect(() => {
+    prompt.current = { forget, reload };
+  });
   React.useEffect(() => {
     onBackHandler?.(() => {
       if (prompt.current.forget === null && !prompt.current.reload)

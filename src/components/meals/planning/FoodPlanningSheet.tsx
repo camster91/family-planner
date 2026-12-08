@@ -48,7 +48,9 @@ export default function FoodPlanningSheet({
   const text = useFoodPlanningSheetText();
   const session = useFoodPlanningSession(onSaved),
     latest = React.useRef(session);
-  latest.current = session;
+  React.useLayoutEffect(() => {
+    latest.current = session;
+  });
   const [position, setPosition] = React.useState(0),
     [forget, setForget] = React.useState<string | null>(null),
     [acknowledged, setAcknowledged] = React.useState(false),
