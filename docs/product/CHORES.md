@@ -5,6 +5,8 @@ routines for young kids (#272). Roles: `docs/ROLE_AND_ISOLATION_MATRIX.md` "Chor
 `docs/architecture/API_CONTRACTS.md` "Chores". Icons: `design/GRAPHICS.md` "Chore picture icons". Journey:
 `e2e/routines.spec.ts` (`docs/testing/E2E.md`).
 
+> PostgreSQL was retired on 2026-12-08; dated notes below that mention Postgres, migrate.js or PG suites are history. Schema now lives in `database/cloudflare/`.
+
 ## Life of a chore
 
 | Status | Meaning | Who moves it on |
@@ -144,9 +146,9 @@ Kids and the tablet see nothing new: each occurrence simply has its person.
 
 ### Storage
 
-Two additive `Chore` columns (`scripts/migrate.js`, `prisma/schema.prisma`): `rotation_member_ids TEXT[] NOT NULL
-DEFAULT '{}'` on the series template (empty = no rotation, the old behaviour; Prisma cannot model a nullable list,
-and the empty default is a metadata-only change) and `rotation_index INTEGER NULL` on each row of a rotating series.
+Two `Chore` columns (D1: `database/cloudflare/0005_domain_tables.sql`; types in `prisma/schema.prisma`):
+`rotation_member_ids TEXT NOT NULL DEFAULT '[]'` (a JSON array) on the series template (empty = no rotation, the old
+behaviour) and `rotation_index INTEGER NULL` on each row of a rotating series.
 Older app versions never read or write them and keep working; rolling the code back leaves them unused.
 
 
@@ -155,7 +157,7 @@ Older app versions never read or write them and keep working; rolling the code b
 
 Create and edit forms now offer labelled weekday checkboxes when Weekly is selected. One or more days are required in the new form; old API clients omitting `weekly_days` retain seven-day repetition from their due date. Weekday numbers use the existing UTC date-only policy (Sunday 0 through Saturday 6). Weekly create/edit has no user-entered due-date field. New weekly chores calculate the first selected weekday on or after the viewer’s current calendar day; that occurrence date is passed internally through the existing API. Weekly edits omit due_date, preserving existing occurrence dates. One-time chores retain their date requirement. A Monday/Thursday series then produces Monday and Thursday occurrences, with a bounded four-week upcoming window and the existing series unique key, lazy top-up and rotation policy.
 
-`Chore.weekly_days` is an additive integer array defaulting to empty. The idempotent migration keeps existing rows unchanged. Changing weekdays on a series re-plans only pending future copies using the existing keep-row/history policy; a generated copy explicitly applies its schedule edit to the series. Non-weekly frequency changes clear the template choices. Permissions remain parent-only and household-scoped. Generated copies remain one-offs, with the schedule on their canonical template.
+`Chore.weekly_days` is an additive integer array defaulting to empty (D1: a JSON `TEXT` column, default `'[]'`, in `database/cloudflare/0005_domain_tables.sql`). The idempotent migration keeps existing rows unchanged. Changing weekdays on a series re-plans only pending future copies using the existing keep-row/history policy; a generated copy explicitly applies its schedule edit to the series. Non-weekly frequency changes clear the template choices. Permissions remain parent-only and household-scoped. Generated copies remain one-offs, with the schedule on their canonical template.
 
 This candidate is not deployed. Focused tests and a temporary-table PostgreSQL migration rehearsal are local evidence; compiled app/hosted/native/production acceptance remains separate.
 
