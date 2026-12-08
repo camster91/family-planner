@@ -93,9 +93,12 @@ export function InventoryRecoveryProvider({
   original?: IntakeContext;
   children: React.ReactNode;
 }) {
-  const adopted = React.useRef(required);
-  adopted.current ||= required;
-  const initial = React.useRef(original).current;
+  // Once required, recovery stays adopted for this provider's life.
+  const [adoptedState, setAdopted] = React.useState(required);
+  if (required && !adoptedState) setAdopted(true);
+  const adopted = React.useRef(adoptedState);
+  // Ownership is captured when the provider mounts.
+  const [initial] = React.useState(original);
   const changed =
     initial?.userId !== original?.userId ||
     initial?.familyId !== original?.familyId;
@@ -110,14 +113,18 @@ export function InventoryRecoveryProvider({
   );
   const [rows, setRows] = React.useState<InventoryRecoveryEntry[]>([]);
   const rowsRef = React.useRef(rows);
-  rowsRef.current = rows;
   const [busy, setBusy] = React.useState(false);
   const [review, setReview] = React.useState<InventoryRecoveryReview | null>(
     null,
   );
   const [selected, setSelected] = React.useState<string | null>(null);
   const statusRef = React.useRef(status);
-  statusRef.current = changed ? "blocked" : status;
+  // Latest values for the recovery actions, current before any effect.
+  React.useLayoutEffect(() => {
+    adopted.current = adoptedState;
+    rowsRef.current = rows;
+    statusRef.current = changed ? "blocked" : status;
+  });
   const failed = () => {
     statusRef.current = "blocked";
     if (mounted.current) {
@@ -371,7 +378,12 @@ export function InventoryRecoveryPanel({
     locale === "es" ? inventoryRecoverySpanish : inventoryRecoveryEnglish;
   const [open, setOpen] = React.useState(false),
     [discard, setDiscard] = React.useState<string | null>(null);
-  React.useEffect(() => {
+  // Rows to review, or a blocked or paused store, open the panel.
+  const [seen, setSeen] = React.useState<readonly [unknown, unknown] | null>(
+    null,
+  );
+  if (seen === null || seen[0] !== value?.rows.length || seen[1] !== value?.status) {
+    setSeen([value?.rows.length, value?.status]);
     if (
       value &&
       (value.rows.length ||
@@ -379,7 +391,7 @@ export function InventoryRecoveryPanel({
         value.status === "paused")
     )
       setOpen(true);
-  }, [value?.rows.length, value?.status]);
+  }
   if (!value || value.status === "legacy") return null;
   if (value.status === "loading") return <p role="status">{c.loading}</p>;
   if (

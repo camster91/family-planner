@@ -1,5 +1,11 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   normalizeFoodBarcode,
   type FoodBarcode,
@@ -21,7 +27,9 @@ export function useFoodBarcodeCamera(onCode: (code: FoodBarcode) => void) {
   const generation = useRef(0);
   const timers = useRef<Array<ReturnType<typeof setTimeout>>>([]);
   const callback = useRef(onCode);
-  callback.current = onCode;
+  useLayoutEffect(() => {
+    callback.current = onCode;
+  });
   const [active, setActive] = useState(false);
   const [error, setError] = useState<
     "unavailable" | "denied" | "stopped" | null

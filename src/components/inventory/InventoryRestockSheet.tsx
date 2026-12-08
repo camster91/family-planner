@@ -132,7 +132,7 @@ export function InventoryRestockSheet({
 }) {
   const { locale } = useTranslation(),
     c = locale === "es" ? es : en;
-  const initial = React.useRef({ itemId, context }).current;
+  const [initial] = React.useState(() => ({ itemId, context }));
   const scopeChanged =
     initial.itemId !== itemId ||
     initial.context?.userId !== context?.userId ||
@@ -165,7 +165,9 @@ export function InventoryRestockSheet({
   const locked = busy || unknown || undoUnknown;
   const navigation = usePendingFormNavigationController(locked);
   const current = React.useRef({ list, content, suspended, scopeChanged });
-  current.current = { list, content, suspended, scopeChanged };
+  React.useLayoutEffect(() => {
+    current.current = { list, content, suspended, scopeChanged };
+  });
   const editable =
     !locked && !result && !suspended && !scopeChanged && !disabled;
   async function review() {
@@ -226,12 +228,19 @@ export function InventoryRestockSheet({
       live.current = false;
     };
   }, []);
-  React.useEffect(() => {
+  const [shownGate, setShownGate] = React.useState({ suspended, scopeChanged });
+  if (
+    shownGate.suspended !== suspended ||
+    shownGate.scopeChanged !== scopeChanged
+  ) {
+    setShownGate({ suspended, scopeChanged });
     if (suspended || scopeChanged) {
-      generation.current++;
       setBase(null);
       setReviewed(null);
     }
+  }
+  React.useLayoutEffect(() => {
+    if (suspended || scopeChanged) generation.current++;
   }, [suspended, scopeChanged]);
   function changeReview() {
     generation.current++;
