@@ -354,3 +354,26 @@ it("drops the view when another tab changes or removes the paired identity", asy
   expect(t.client.purge).toHaveBeenCalled();
   expect(result.current.data).toBeNull();
 });
+
+it("reload after a write drops a fetch that was already in flight and reads again", async () => {
+  const pending: Array<(value: TodayBoardData) => void> = [];
+  const request = jest.fn(
+    () => new Promise<TodayBoardData>((resolve) => pending.push(resolve)),
+  );
+  const t = setup(request);
+  const named = (name: string): TodayBoardData => ({
+    ...board,
+    members: [{ id: "member-a", name }],
+  });
+  const { result } = renderHook(() =>
+    useDeviceBoardSnapshot({ ...t, hasAccessCookie: true }),
+  );
+  // The mount read is in flight when a write finishes and asks for a reload.
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  act(() => void result.current.reload());
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  // The fresh read answers first; the stale one (read before the write) last.
+  await act(async () => pending[1](named("after the write")));
+  await act(async () => pending[0](named("before the write")));
+  expect(result.current.data?.members[0].name).toBe("after the write");
+});
