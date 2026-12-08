@@ -2,6 +2,8 @@
 
 The Android app and deployed server can be on different versions. API changes must be compatible, typed and observable.
 
+> PostgreSQL was retired on 2026-12-08; dated notes below that mention Postgres, migrate.js or PG suites are history. Schema now lives in `database/cloudflare/`.
+
 ## Contract rules
 - Validate request payloads at the boundary with Zod or equivalent.
 - Return stable DTOs rather than leaking incidental Prisma shape when a mobile/shared contract is involved.
@@ -92,13 +94,14 @@ Queue policy and client behaviour: [`OFFLINE_SYNC.md`](OFFLINE_SYNC.md).
 Authentication, the lists feature gate, validation and current list ownership are checked before replay.
 Without a key, the existing 200 `{ success: true, item }` response and generic list fields are unchanged;
 each request remains a distinct add. Keyed creates use the same canonical `createListItem` writer as the
-shared tablet. The item and completed replay response commit in one transaction, under the idempotency
-record and list row locks (`person-list-item-create.ts`). A section lookup or completion-store failure
+shared tablet. The item and completed replay response commit in one D1 batch
+(`createD1ListItem`, `src/lib/cloudflare/list-write.ts`) that re-checks the rows it read and is planned again on
+a write conflict. A section lookup or completion-store failure
 rolls back the item. A slow original effect and a lock takeover cannot both create; a retry after item
 deletion returns the original response without recreating it. The caller should refresh canonical list
 state after replay. The seven-day server record retention still applies. The explicit minimal personal grocery queue below uses the same server guarantee; generic list
 fields remain outside the offline allowlist.
-Real PostgreSQL concurrency, rollback, takeover and deletion-replay proof is in
+D1 concurrency, rollback, takeover and deletion-replay proof is in
 `src/app/api/lists/__tests__/create-idempotency.d1.test.ts` and runs in protected Build & Test.
 
 Personal submitted grocery quick add (#135): `POST /api/lists/items/grocery-add` is additive and
@@ -143,8 +146,10 @@ Queue bounds, persistence and client rollback caveat: [`OFFLINE_SYNC.md`](OFFLIN
   with `Cache-Control: private, no-store`. The route's existing errors keep their current shape.
 - **Retention:** `expires_at = created_at + 7 days`. A small random share (5%) of keyed requests deletes expired
   rows; there is no scheduled job. Rows cascade away with their household or user.
-- **Concurrency:** the in-progress row is inserted before the effect runs, so the unique index serialises
-  concurrent duplicates (proved against Postgres in `src/lib/__tests__/idempotency.integration.test.ts`).
+- **Concurrency:** on D1 the receipt is inserted in the same batch as the effect (`executeD1PersonEffect`,
+  `src/lib/cloudflare/person-effect.ts`). The unique `(scope, key)` index and the batch's re-checked reads make a
+  concurrent duplicate's batch fail; its retry then replays the stored response (proved in
+  `src/lib/cloudflare/__tests__/idempotency.d1.test.ts`).
 
 ## Meals, recipes and groceries (ADR-0007, #251)
 Canonical models and rules: [ADR-0007](adr/0007-canonical-meal-recipe-grocery-models.md) and
@@ -166,7 +171,7 @@ old-shape fixtures). Roles and isolation: `docs/ROLE_AND_ISOLATION_MATRIX.md` "M
 | `POST /api/lists/create` | Type `meal_plan` is no longer offered by the UI for a new list (O-8), but the server still accepts it for installed Android bundles until a version gate exists. Existing `meal_plan` lists are untouched. | 201 |
 | `POST /api/lists/items/from-recipe` (new, #253) | Header `Idempotency-Key` **required**. Strict body `{ recipeId, mealId?, listId?, servings? (1–50), ingredientIds? (1–100, subset of the recipe's) }`. Adds one row per selected ingredient (`source: 'recipe'`, `source_key` `meal:<id>` or `recipe:<id>`, `source_request_id`, `amount` scaled by `servings ?? meal.servings ?? recipe.servings`, `unit`), skipping ingredients already open on the list from the same source. Without `listId` the default grocery list is used or created (O-4). 201 `{ listId, listName, requestId, createdCount, alreadyOnListCount, possibleDuplicates: [{ ingredientId, matchedItemId }] (≤ 20), possibleDuplicatesTruncated, undoExpiresAt }` (`undoExpiresAt` is absolute: request creation + 10 minutes, so a late replay does not extend Undo). The add, its read-back and the lookalike scan run in one transaction, so a failure leaves no rows; replays carry `Idempotency-Replayed: true`. Parent, teen, child. Not offline-queueable (O-10). Rules: `MEALS_AND_GROCERIES.md` §7. | 400 `IDEMPOTENCY_KEY_REQUIRED` / `IDEMPOTENCY_KEY_INVALID`, validation, `MEAL_RECIPE_MISMATCH`, `LIST_NOT_GROCERY`, `INGREDIENT_NOT_IN_RECIPE`, `RECIPE_HAS_NO_INGREDIENTS`; 403 shared device (`DEVICE_WRITE_NOT_ALLOWED`) or meals/lists off; 404 `RECIPE_NOT_FOUND` / `MEAL_NOT_FOUND` / `LIST_NOT_FOUND` (foreign and missing alike); 409 `IDEMPOTENCY_IN_PROGRESS`; 422 `IDEMPOTENCY_KEY_REUSED` |
 | `POST /api/lists/items/undo-add` (new, #253) | `{ requestId }` (the `requestId` from `from-recipe`). Deletes that request's still-unticked rows added by the caller within 10 minutes (O-5). 200 `{ requestId, removedCount, keptCheckedCount }`; repeating it removes 0. | 403 another member's request or shared device; 404 unknown or another household's request; 409 `UNDO_WINDOW_EXPIRED`, `UNDO_IN_PROGRESS` |
-| `POST /api/lists/default-grocery` (new, #253) | Finds or creates the household's default grocery list (newest `grocery`, else newest `shopping`, else "Groceries"; per-household advisory lock). 200 `{ list: { id, name, type }, created }`. Parent and teen. Used by legacy/other clients; current capture commits through `/api/capture/grocery` so list resolution and item creation share one receipt. | 403 child or lists off |
+| `POST /api/lists/default-grocery` (new, #253) | Finds or creates the household's default grocery list (newest `grocery`, else newest `shopping`, else "Groceries"; one read-witnessed D1 batch, retried on conflict). 200 `{ list: { id, name, type }, created }`. Parent and teen. Used by legacy/other clients; current capture commits through `/api/capture/grocery` so list resolution and item creation share one receipt. | 403 child or lists off |
 | every `/api/lists/**` handler | `featureGate('lists')` after authentication (O-11). | 403 lists off |
 | `GET /api/users/export` | Adds `meals` (the household's `FamilyMeal` rows) and `mealBackfillJobs` (ADR-0007 backfill `ImportJob` summaries that archive skipped legacy rows). `mealPlans` and `shoppingLists` stay while the legacy tables exist. | unchanged |
 
@@ -273,7 +278,8 @@ Rules and data model: [`MEALS_AND_GROCERIES.md`](MEALS_AND_GROCERIES.md) §10. R
   `INVENTORY_ADJUSTMENT_NOT_FOUND` (foreign and missing alike) and 409 `INVENTORY_UNDO_CONFLICT` (the item changed
   after that change; `retryable: false`). Authentication (401) and the feature gate keep their shared shapes. A paired
   shared device gets 403 `DEVICE_WRITE_NOT_ALLOWED` on every write, before person auth.
-- **Dates:** `expires_on` is date-only (`YYYY-MM-DD`, Postgres `DATE`). Every handler takes an optional
+- **Dates:** `expires_on` is date-only (`YYYY-MM-DD` on the wire; D1 stores dates as integer Unix milliseconds, see the
+  header of `database/cloudflare/0005_domain_tables.sql`). Every handler takes an optional
   `today=YYYY-MM-DD` (the viewer's calendar day) that must be within one day of the server's UTC date (every real
   zone is), else 400; without it the server's UTC day is used. `date_kind` (#158) says what `expires_on` means:
   `best_before` (default; every older row) or `use_by`. `expiry.status` is `expired` (a best-before day has passed),
@@ -462,8 +468,8 @@ O-34; roles: `docs/ROLE_AND_ISOLATION_MATRIX.md`. Both routes refuse a paired sh
 ## Notification preferences (#286, PR101 D-5)
 
 Each member switches three categories of notifications on or off for themselves. Stored on `User` as
-`notify_chores`, `notify_events` and `notify_messages` (Boolean, `NOT NULL DEFAULT true`), added by
-`scripts/migrate.js` with `ADD COLUMN IF NOT EXISTS`. Additive: a row from before #286 reads as all on, which is
+`notify_chores`, `notify_events` and `notify_messages` (Boolean, `NOT NULL DEFAULT true`; D1 `INTEGER` 0/1 in
+`database/cloudflare/0001_identity.sql`). Additive: a row from before #286 reads as all on, which is
 today's behaviour, and an old client that never calls the routes keeps receiving everything.
 
 | Route | Change | Old clients |
@@ -521,8 +527,8 @@ is resolved and verified. In-app locking does not establish email safety.
 
 Each member can set quiet hours for themselves. Stored on `User` as `quiet_hours_enabled` (Boolean,
 `NOT NULL DEFAULT false`), `quiet_hours_start` / `quiet_hours_end` (Text `"HH:MM"`, `NOT NULL DEFAULT '22:00'` /
-`'07:00'`) and `quiet_hours_time_zone` (Text, nullable: an IANA zone, NULL = UTC), added by `scripts/migrate.js`
-with `ADD COLUMN IF NOT EXISTS`. Additive and off by default, so existing rows and old clients behave as before.
+`'07:00'`) and `quiet_hours_time_zone` (Text, nullable: an IANA zone, NULL = UTC), in D1
+`database/cloudflare/0001_identity.sql`. Additive and off by default, so existing rows and old clients behave as before.
 
 Quiet hours never drop or delay storing a notification: the row is created exactly as before, so nothing is lost.
 `deliverNotification` adds `quiet: true` when the recipient is inside their window (start inclusive, end exclusive,
@@ -547,8 +553,8 @@ local time; there is no per-household zone yet). Moving to another zone needs a 
 One short daily message per member who opts in: in-app (`Notification.type = 'summary'`) and, to a verified address,
 email. Stored on `User` as `morning_summary_enabled` (Boolean, `NOT NULL DEFAULT false`: opt-in),
 `morning_summary_time_zone` (Text, nullable: the browser's IANA zone saved with the switch) and
-`morning_summary_sent_on` (Text, nullable: the local `YYYY-MM-DD` of the last send, the once-a-day dedupe key), added
-by `scripts/migrate.js` with `ADD COLUMN IF NOT EXISTS`. Additive and off by default: existing rows and old clients
+`morning_summary_sent_on` (Text, nullable: the local `YYYY-MM-DD` of the last send, the once-a-day dedupe key), in D1
+`database/cloudflare/0001_identity.sql`. Additive and off by default: existing rows and old clients
 get nothing new.
 
 Policy: `summary` maps to the opt-in kind `morning_summary` (not a muteable category, not ALWAYS). `deliverNotification`
@@ -797,7 +803,7 @@ new title/list context was added to the persisted checked-action payload in this
 
 ### Event creation replay and capture (#472)
 
-Terminal receipt reconciliation retires the matching mounted text/photo proposal as well as its recovery envelope. A deleted, opaque, absent, expired or conflicting result cannot leave that original Add control actionable; a new preview receives a new operation identity. Unrelated newer previews and remaining photo rows retain their identities. The existing atomic event and grocery Postgres suites run in the protected database gate against a fixture-guarded disposable database.
+Terminal receipt reconciliation retires the matching mounted text/photo proposal as well as its recovery envelope. A deleted, opaque, absent, expired or conflicting result cannot leave that original Add control actionable; a new preview receives a new operation identity. Unrelated newer previews and remaining photo rows retain their identities. The atomic event and grocery create paths are covered on the D1 harness (`src/app/api/events/__tests__/create.d1.test.ts`, `src/lib/cloudflare/__tests__/person-event-create.d1.test.ts`, `src/app/api/lists/__tests__/create-idempotency.d1.test.ts`).
 
 `POST /api/events` accepts an optional `Idempotency-Key` (`event.create`). Authentication and event validation precede replay. Older clients without a key keep distinct deliberate creates and the existing `{ event }` response. Event, activity and completed response commit in one transaction under the receipt row lock; overlapping lock takeovers recheck completion before writing. Failed completion rolls back the event. Replay after an event is deleted returns the historical receipt without resurrecting it; refresh the Calendar for current state.
 
