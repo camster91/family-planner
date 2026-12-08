@@ -681,6 +681,11 @@ Contract step (future, needs Cameron's approval because it touches production da
 
 ## Test harness
 
+> 2026-12-08: the fake Prisma client described below is deleted. The isolation suites now run as
+> `*.d1.test.ts` files on the in-memory D1 harness (`src/__tests__/helpers/d1-harness.ts`), which applies the
+> real migrations and seeds the same family-A/family-B households with the `FOREIGN` marker. This section is
+> history.
+
 `src/__tests__/helpers/two-household.ts` is not collected by jest, because it does not match `*.test.ts`. It
 provides:
 
