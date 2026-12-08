@@ -152,7 +152,7 @@ export async function POST(request: NextRequest) {
     // (src/lib/upload-housekeeping.ts). It runs before the quota check so a
     // household at its quota can recover by uploading again; it never fails
     // the upload and never touches the file this request is storing.
-    // Order against household deletion (D-3, src/lib/household-lock.ts):
+    // Order against household deletion (D-3, docs/product/ACCOUNT_DELETION.md):
     // 1. the bytes are written to a private temp file;
     // 2. one transaction under the household lock re-checks the household and
     //    writes the ownership row (a same-household re-upload reuses its row);

@@ -107,7 +107,7 @@ export async function PATCH(request: Request) {
     // parents toggling different features at once serialise and neither change
     // is lost. The household audit rows are the diff between that fresh row and
     // the result, written in the same transaction. No user lock is taken, so the
-    // lock order of src/lib/household-lock.ts is unaffected.
+    // membership lock order (docs/product/ACCOUNT_DELETION.md) is unaffected.
     const familyId = user.family_id
     const actorUserId = user.id
     const next = await updateD1FamilyFeatures({ userId: actorUserId, familyId, generation: user.tokenVersion ?? 0 }, changes)

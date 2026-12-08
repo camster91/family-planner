@@ -1,4 +1,3 @@
-import { authorizeMessageActorInTx, messageError, type MessageActor } from '@/lib/message-authority'
 export const MESSAGE_SENDER_SELECT = {
   id: true,
   family_id: true,
@@ -32,7 +31,6 @@ export type MessageWriteBody = {
   expected_generation?: number
 }
 
-export { authorizeMessageActorInTx, messageError, type MessageActor } from '@/lib/message-authority'
 
 function safePickup(pickup: any, familyId: string | null | undefined) {
   if (!pickup || pickup.family_id !== familyId) return null
