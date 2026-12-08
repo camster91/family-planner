@@ -74,20 +74,24 @@ const FIRST_FAST: BetaMetric = 'first_chore_within_10m'
 const FIRST_SLOW: BetaMetric = 'first_chore_after_10m'
 
 /**
- * Rows of the last 13 months, households numbered in the database
- * (dense_rank over the id, which is never selected). $1 = first kept day.
+ * Rows of the last 13 months (SQLite/D1), households numbered in the database
+ * (dense_rank over the id, which is never selected). `firstDay` is validated
+ * as YYYY-MM-DD before it is placed in the statement.
  */
-export const SCORECARD_ROWS_SQL = `
-  SELECT dense_rank() OVER (ORDER BY "family_id")::int AS household,
-         to_char("day", 'YYYY-MM-DD') AS day,
+export function scorecardRowsSql(firstDay: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(firstDay)) throw new Error('firstDay must be YYYY-MM-DD')
+  return `
+  SELECT dense_rank() OVER (ORDER BY "family_id") AS household,
+         "day",
          "metric",
          "count"
   FROM "BetaMetricDaily"
-  WHERE "day" >= $1::date AND "count" > 0
-  ORDER BY household, day, "metric"`
+  WHERE "day" >= '${firstDay}' AND "count" > 0
+  ORDER BY household, "day", "metric"`
+}
 
 /** Number of households with the counts turned on (a number only). */
-export const SCORECARD_OPTED_IN_SQL = `SELECT COUNT(*)::int AS n FROM "Family" WHERE "beta_metrics_enabled" = true`
+export const SCORECARD_OPTED_IN_SQL = `SELECT COUNT(*) AS n FROM "Family" WHERE "beta_metrics_enabled" = 1`
 
 function parseDay(day: string): Date {
   return new Date(`${day}T00:00:00Z`)
@@ -257,45 +261,24 @@ export function formatScorecard(card: Scorecard): string {
 export const SCORECARD_ALLOW_REMOTE_ENV = 'BETA_SCORECARD_ALLOW_REMOTE'
 
 type EnvLike = Record<string, string | undefined>
-type LocalVerdict = { allowed: boolean; reasons: string[]; host?: string; database?: string }
 
 export interface ScorecardTargetVerdict {
   allowed: boolean
   remote: boolean
   reasons: string[]
-  host?: string
-  database?: string
 }
 
 /**
- * Local/disposable databases (the fixture guard's rules) are allowed. Any
- * other target, production included, needs BETA_SCORECARD_ALLOW_REMOTE=1: the
- * scorecard only reads, but pointing it at real household data is a
- * deliberate act.
+ * The local dev D1 is allowed. The production D1 (`--remote`) also needs
+ * BETA_SCORECARD_ALLOW_REMOTE=1: the scorecard only reads, but pointing it at
+ * real household data is a deliberate act.
  */
-export function evaluateScorecardTarget(
-  env: EnvLike,
-  evaluateLocal: (env: EnvLike) => LocalVerdict
-): ScorecardTargetVerdict {
-  const raw = (env.DATABASE_URL ?? '').trim()
-  if (!raw) return { allowed: false, remote: false, reasons: ['DATABASE_URL is not set'] }
-  let url: URL
-  try {
-    url = new URL(raw)
-  } catch {
-    return { allowed: false, remote: false, reasons: ['DATABASE_URL is not a valid URL'] }
-  }
-  if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') {
-    return { allowed: false, remote: false, reasons: ['DATABASE_URL must use postgres:// or postgresql://'] }
-  }
-  const local = evaluateLocal({ DATABASE_URL: raw, FIXTURES_ALLOW: '1' })
-  const base = { host: local.host, database: local.database }
-  if (local.allowed) return { allowed: true, remote: false, reasons: [], ...base }
-  if (env[SCORECARD_ALLOW_REMOTE_ENV] === '1') return { allowed: true, remote: true, reasons: [], ...base }
+export function evaluateScorecardTarget(remote: boolean, env: EnvLike): ScorecardTargetVerdict {
+  if (!remote) return { allowed: true, remote: false, reasons: [] }
+  if (env[SCORECARD_ALLOW_REMOTE_ENV] === '1') return { allowed: true, remote: true, reasons: [] }
   return {
     allowed: false,
     remote: true,
-    reasons: [...local.reasons, `${SCORECARD_ALLOW_REMOTE_ENV}=1 is required to read a non-local database`],
-    ...base,
+    reasons: [`${SCORECARD_ALLOW_REMOTE_ENV}=1 is required to read the production D1 (--remote)`],
   }
 }
