@@ -1,5 +1,6 @@
 "use client";
 import { useDisplayLocale } from "@/components/ui/use-display-locale";
+import { useClientValue } from "@/components/ui/use-hydrated";
 import { isClockFormat } from "@/lib/clock-format";
 import { isGeminiBaseUrl } from "@/lib/gemini-settings";
 import { PRODUCT_BRAND } from "@/lib/brand";
@@ -179,6 +180,20 @@ function CardHeader({
   );
 }
 
+/** The signed-in person's profile, or null when it could not be read. */
+async function fetchUserProfile(): Promise<UserProfilePayload | null> {
+  try {
+    const res = await fetch("/api/users");
+    const data = await res.json().catch(() => null);
+    const profile = res.ok ? readUserProfilePayload(data) : null;
+    if (!profile) throw new Error("Invalid profile response");
+    return profile;
+  } catch (err) {
+    console.error("Error loading user data:", err);
+    return null;
+  }
+}
+
 /**
  * Settings, in three groups (one primary action per card):
  * 1. Your account, most-changed first: profile, family members (parents),
@@ -275,10 +290,10 @@ export default function SettingsClient({
     window.addEventListener("hashchange", selectAnchor);
     return () => window.removeEventListener("hashchange", selectAnchor);
   }, [calendarSync, isParent, loading]);
-  useEffect(() => {
-    if (familySectionActive) setFamilyContentMounted(true);
-    if (activeSection === "settings-privacy") setPrivacyContentMounted(true);
-  }, [activeSection, familySectionActive]);
+  // Once a section has been opened its content stays mounted.
+  if (familySectionActive && !familyContentMounted) setFamilyContentMounted(true);
+  if (activeSection === "settings-privacy" && !privacyContentMounted)
+    setPrivacyContentMounted(true);
   useEffect(() => {
     const revealAnchor = () => {
       const target = document.getElementById(window.location.hash.slice(1));
@@ -319,17 +334,15 @@ export default function SettingsClient({
   const [role, setRole] = useState("");
   const [age, setAge] = useState("");
   // Auto (follow the device) unless this device saved a choice (O-43). Read
-  // after mount: localStorage does not exist on the server.
-  const [theme, setTheme] = useState<ThemePreference>(DEFAULT_THEME);
-
-  useEffect(() => {
-    setTheme(readThemePreference());
-  }, []);
+  // once hydrated: localStorage does not exist on the server.
+  const savedTheme = useClientValue(readThemePreference, DEFAULT_THEME);
+  const [chosenTheme, setChosenTheme] = useState<ThemePreference | null>(null);
+  const theme = chosenTheme ?? savedTheme;
 
   // Saved only when the person picks one, so opening Settings never turns
   // the default (Auto) into a stored choice.
   const chooseTheme = (next: ThemePreference) => {
-    setTheme(next);
+    setChosenTheme(next);
     writeThemePreference(next);
     applyThemePreference(next);
   };
@@ -396,7 +409,25 @@ export default function SettingsClient({
     }
   };
 
-  const loadUserData = async () => {
+  // Shows a finished profile read. Only the first read owns the page loader.
+  const applyProfile = useCallback(
+    (profile: UserProfilePayload | null, showPageLoader: boolean) => {
+      if (profile) {
+        setName(profile.name);
+        setEmail(profile.email ?? "");
+        setRole(profile.role);
+        setAge(profile.age === null ? "" : String(profile.age));
+        setProfileLoadState("ready");
+      } else {
+        setProfileLoadState("error");
+        setProfileLoadError(settingsFeedback("profileLoadFailed"));
+      }
+      if (showPageLoader) setLoading(false);
+    },
+    [],
+  );
+
+  const loadUserData = () => {
     // The first profile request controls the page-level loading shell. A
     // retry happens after the Settings tree is mounted; keep its other
     // sections mounted so one-shot OAuth feedback and drafts are not lost.
@@ -404,31 +435,16 @@ export default function SettingsClient({
     if (showPageLoader) setLoading(true);
     setProfileLoadState("loading");
     setProfileLoadError(null);
-    try {
-      const res = await fetch("/api/users");
-      const data = await res.json().catch(() => null);
-      const profile = res.ok ? readUserProfilePayload(data) : null;
-      if (!profile) throw new Error("Invalid profile response");
-
-      setName(profile.name);
-      setEmail(profile.email ?? "");
-      setRole(profile.role);
-      setAge(profile.age === null ? "" : String(profile.age));
-      setProfileLoadState("ready");
-    } catch (err) {
-      console.error("Error loading user data:", err);
-      setProfileLoadState("error");
-      setProfileLoadError(settingsFeedback("profileLoadFailed"));
-    } finally {
-      if (showPageLoader) setLoading(false);
-    }
+    return fetchUserProfile().then((profile) =>
+      applyProfile(profile, showPageLoader),
+    );
   };
 
-  // Load user data
+  // Load user data once on mount. The page starts in the loading state the
+  // first read would set, so it only reads.
   useEffect(() => {
-    loadUserData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once on mount
-  }, []);
+    void fetchUserProfile().then((profile) => applyProfile(profile, true));
+  }, [applyProfile]);
 
   // The app version and build live in Help › diagnostics, not this footer.
 

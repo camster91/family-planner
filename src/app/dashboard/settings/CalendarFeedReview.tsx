@@ -17,8 +17,13 @@ export default function CalendarFeedReview({ scope }: { scope: string }) {
   const request = useRef<AbortController | null>(null);
   const generation = useRef(0);
   const attempted = useRef<string | null>(null);
-  useEffect(() => {
+  // A new scope closes the review while rendering; the effect retires the old read.
+  const [shownScope, setShownScope] = useState(scope);
+  if (shownScope !== scope) {
+    setShownScope(scope);
     setOpen(false); setData(null); setState("idle");
+  }
+  useEffect(() => {
     return () => { generation.current++; request.current?.abort(); };
   }, [scope]);
   const close = () => {

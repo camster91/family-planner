@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CalendarSync, Link2, RefreshCw, Unlink } from "lucide-react";
 import { describeCalendarSync } from "@/lib/calendar-sync-status";
 import { useNow } from "@/components/fridge/sync-status";
+import { useClientValue } from "@/components/ui/use-hydrated";
 import CalendarRemovalDialog, {
   focusCalendarSection,
 } from "./CalendarRemovalDialog";
@@ -162,6 +163,50 @@ function statusText(
   }).text;
 }
 
+/** The provider's `calendar_sync` answer in the address, if any. */
+function readProviderOutcome(): string | null {
+  try {
+    return new URLSearchParams(window.location.search).get("calendar_sync");
+  } catch {
+    return null;
+  }
+}
+
+function knownOutcome(outcome: string | null) {
+  return outcome && Object.prototype.hasOwnProperty.call(OUTCOMES, outcome)
+    ? OUTCOMES[outcome]
+    : undefined;
+}
+
+type ConnectionsRead =
+  | { kind: "unavailable" }
+  | { kind: "available"; providers: Provider[]; connections: Connection[] }
+  | { kind: "failed" };
+
+/** One connections read, settled into what the section shows. */
+async function fetchConnections(): Promise<ConnectionsRead> {
+  try {
+    const res = await fetch("/api/calendar/connections");
+    // A 404 is the intentional feature-off response. Other failures are
+    // transient and must leave the section mounted so a parent can retry.
+    if (res.status === 404) return { kind: "unavailable" };
+    if (!res.ok) throw new Error("Calendar connections unavailable");
+    const data = await res.json();
+    if (
+      !data ||
+      !Array.isArray(data.connections) ||
+      !data.connections.every(isConnection) ||
+      !Array.isArray(data.providers) ||
+      !data.providers.every(isProvider)
+    ) {
+      throw new Error("Calendar connections response was invalid");
+    }
+    return { kind: "available", providers: data.providers, connections: data.connections };
+  } catch {
+    return { kind: "failed" };
+  }
+}
+
 export default function CalendarSyncSection({
   onProviderReturn,
 }: {
@@ -171,7 +216,8 @@ export default function CalendarSyncSection({
   const syncCopy = useCalendarSyncCopy();
   const healthCopy = useSyncHealthCopy();
   const [loadState, setLoadState] = useState<LoadState>("loading");
-  const [loadBusy, setLoadBusy] = useState(false);
+  // The mount read starts busy; later reads set it from their handler.
+  const [loadBusy, setLoadBusy] = useState(true);
   const [loadError, setLoadError] = useState<SettingsFeedback | null>(null);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [connections, setConnections] = useState<Connection[]>([]);
@@ -190,36 +236,17 @@ export default function CalendarSyncSection({
     value: string;
   } | null>(null);
 
-  const load = useCallback(async (): Promise<Connection[] | null> => {
-    setLoadBusy(true);
-    setLoadError(null);
-    try {
-      const res = await fetch("/api/calendar/connections");
-      // A 404 is the intentional feature-off response. Other failures are
-      // transient and must leave the section mounted so a parent can retry.
-      if (res.status === 404) {
-        setProviders([]);
-        setConnections([]);
-        setLoadState("unavailable");
-        return null;
-      }
-      if (!res.ok) throw new Error("Calendar connections unavailable");
-      const data = await res.json();
-      if (
-        !data ||
-        !Array.isArray(data.connections) ||
-        !data.connections.every(isConnection) ||
-        !Array.isArray(data.providers) ||
-        !data.providers.every(isProvider)
-      ) {
-        throw new Error("Calendar connections response was invalid");
-      }
-      const list: Connection[] = data.connections;
-      setProviders(data.providers);
-      setConnections(list);
+  // Applies a finished read and hands its list to the caller.
+  const applyConnections = useCallback((read: ConnectionsRead): Connection[] | null => {
+    if (read.kind === "unavailable") {
+      setProviders([]);
+      setConnections([]);
+      setLoadState("unavailable");
+    } else if (read.kind === "available") {
+      setProviders(read.providers);
+      setConnections(read.connections);
       setLoadState("available");
-      return list;
-    } catch {
+    } else {
       // Keep a previously confirmed list visible while showing the retry
       // state. Its actions are disabled until the list is refreshed; a failed
       // read is not evidence that the household has no connections.
@@ -227,11 +254,21 @@ export default function CalendarSyncSection({
         current === "available" ? "available" : "failed",
       );
       setLoadError(settingsFeedback("calendarConnectionsLoadFailed"));
-      return null;
-    } finally {
-      setLoadBusy(false);
     }
+    setLoadBusy(false);
+    return read.kind === "available" ? read.connections : null;
   }, []);
+
+  const readConnections = useCallback(
+    () => fetchConnections().then(applyConnections),
+    [applyConnections],
+  );
+
+  const load = useCallback((): Promise<Connection[] | null> => {
+    setLoadBusy(true);
+    setLoadError(null);
+    return readConnections();
+  }, [readConnections]);
 
   const openPicker = async (c: Connection) => {
     setBusy(`pick:${c.id}`);
@@ -261,16 +298,21 @@ export default function CalendarSyncSection({
     }
   };
 
+  // The provider's answer in the address is shown from the first render that
+  // can read it (this section mounts on the client, after Settings loads);
+  // the effect below then cleans the address.
+  const providerOutcome = useClientValue(readProviderOutcome, null);
+  const [shownOutcome, setShownOutcome] = useState<string | null>(null);
+  if (providerOutcome !== shownOutcome) {
+    setShownOutcome(providerOutcome);
+    const known = knownOutcome(providerOutcome);
+    if (known?.ok) setNotice(settingsFeedback(known.key));
+    else if (known) setError(settingsFeedback(known.key));
+  }
+
   useEffect(() => {
-    let outcome: string | null = null;
-    try {
-      outcome = new URLSearchParams(window.location.search).get(
-        "calendar_sync",
-      );
-    } catch {
-      // ignore
-    }
-    load().then((list) => {
+    const outcome = readProviderOutcome();
+    readConnections().then((list) => {
       // Straight back from the provider: go on to the calendar choice.
       const waiting =
         outcome === "connected"
@@ -279,14 +321,8 @@ export default function CalendarSyncSection({
       if (waiting) void openPicker(waiting);
     });
     try {
-      const known =
-        outcome && Object.prototype.hasOwnProperty.call(OUTCOMES, outcome)
-          ? OUTCOMES[outcome]
-          : undefined;
-      if (known) {
+      if (knownOutcome(outcome)) {
         onProviderReturn?.();
-        if (known.ok) setNotice(settingsFeedback(known.key));
-        else setError(settingsFeedback(known.key));
         const url = new URL(window.location.href);
         url.searchParams.delete("calendar_sync");
         window.history.replaceState(null, "", url.toString());
@@ -294,7 +330,7 @@ export default function CalendarSyncSection({
     } catch {
       // ignore
     }
-  }, [load, onProviderReturn]);
+  }, [readConnections, onProviderReturn]);
 
   // An unreadable write response is not proof of failure or success. Refresh
   // canonical state before enabling another command; never automatically retry.

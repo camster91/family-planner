@@ -67,6 +67,25 @@ function statusText(
   }).text;
 }
 
+type SubscriptionRead = { accessHeld: boolean; subscriptions: Subscription[] | null };
+
+/** One subscription-list read, settled into the facts the section shows. */
+async function readSubscriptions(signal: AbortSignal): Promise<SubscriptionRead> {
+  let accessHeld = false;
+  try {
+    const result = await requestOwnedJson("/api/calendar/subscriptions", { signal }, 128 * 1024);
+    if (result.kind === "reply") {
+      const code = result.body && typeof result.body === "object" ? (result.body as Record<string, unknown>).code : null;
+      if ([401, 403].includes(result.response.status) || code === "CALENDAR_SUBSCRIPTION_ACCESS_CHANGED" || code === "CALENDAR_SUBSCRIPTION_ACCESS_UNCONFIRMED") accessHeld = true;
+    }
+    const subscriptions = result.kind === "reply" && result.response.ok
+      ? readCalendarSubscriptionList(result.body) : null;
+    return { accessHeld, subscriptions: subscriptions || null };
+  } catch {
+    return { accessHeld, subscriptions: null };
+  }
+}
+
 export default function CalendarSubscriptionsSection() {
   const copy = useSettingsCopy();
   const syncCopy = useCalendarSyncCopy();
@@ -99,42 +118,45 @@ export default function CalendarSubscriptionsSection() {
     null,
   );
 
-  const load = useCallback(async () => {
-    if (!live.current || loadInFlight.current || writeBusy.current) return;
+  // Claims the single read slot; null when a read or write already owns it.
+  const startLoad = useCallback(() => {
+    if (!live.current || loadInFlight.current || writeBusy.current) return null;
     loadInFlight.current = true;
     const epoch = ++loadEpoch.current;
     const controller = new AbortController();
     readController.current = controller;
-    const current = () => live.current && loadEpoch.current === epoch;
+    return { epoch, controller };
+  }, []);
+
+  // Applies a finished read unless the section unmounted or a newer read began.
+  const finishLoad = useCallback((epoch: number, read: SubscriptionRead) => {
+    if (!live.current || loadEpoch.current !== epoch) return;
+    if (read.accessHeld) setAccessHeld(true);
+    // A failed read is not evidence that the household has no calendars.
+    // Store semantic state so a mounted language change needs no new read.
+    if (read.subscriptions) setSubs(read.subscriptions);
+    else setLoadFailed(true);
+    readController.current = null;
+    loadInFlight.current = false;
+    setLoaded(true);
+  }, []);
+
+  const runLoad = useCallback(({ epoch, controller }: { epoch: number; controller: AbortController }) =>
+    readSubscriptions(controller.signal).then((read) => finishLoad(epoch, read)), [finishLoad]);
+
+  // A re-check shows "Loading" again; the first read starts from that state.
+  const load = () => {
+    const run = startLoad();
+    if (!run) return;
     setLoaded(false);
     setLoadFailed(false);
-    try {
-      const result = await requestOwnedJson("/api/calendar/subscriptions", { signal: controller.signal }, 128 * 1024);
-      if (!current()) return;
-      if (result.kind === "reply") {
-        const code = result.body && typeof result.body === "object" ? (result.body as Record<string, unknown>).code : null;
-        if ([401, 403].includes(result.response.status) || code === "CALENDAR_SUBSCRIPTION_ACCESS_CHANGED" || code === "CALENDAR_SUBSCRIPTION_ACCESS_UNCONFIRMED") setAccessHeld(true);
-      }
-      const subscriptions = result.kind === "reply" && result.response.ok
-        ? readCalendarSubscriptionList(result.body) : null;
-      if (!subscriptions) throw new Error("Subscription list unavailable");
-      setSubs(subscriptions);
-    } catch {
-      // A failed read is not evidence that the household has no calendars.
-      // Store semantic state so a mounted language change needs no new read.
-      if (current()) setLoadFailed(true);
-    } finally {
-      if (current()) {
-        readController.current = null;
-        loadInFlight.current = false;
-        setLoaded(true);
-      }
-    }
-  }, []);
+    void runLoad(run);
+  };
 
   useEffect(() => {
     live.current = true;
-    void load();
+    const run = startLoad();
+    if (run) void runLoad(run);
     return () => {
       live.current = false;
       loadEpoch.current++;
@@ -146,7 +168,7 @@ export default function CalendarSubscriptionsSection() {
       writeController.current = null;
       writeBusy.current = false;
     };
-  }, [load]);
+  }, [startLoad, runLoad]);
 
   const replace = (sub: Subscription) => {
     setSubs((prev) => prev.map((s) => (s.id === sub.id ? sub : s)));
@@ -272,7 +294,7 @@ export default function CalendarSubscriptionsSection() {
       <p className="text-sm text-muted-foreground mb-4">{copy("readOnly")}</p>
       {writeHeld && <div role="alert" className="mb-4 space-y-3">
         <p className="text-sm text-danger-text">{copy("calendarWriteUnconfirmed")}</p>
-        <button type="button" className="btn-secondary min-h-[44px]" disabled={!loaded || busy !== null} onClick={() => void load()}>{copy("checkSubscriptions")}</button>
+        <button type="button" className="btn-secondary min-h-[44px]" disabled={!loaded || busy !== null} onClick={() => load()}>{copy("checkSubscriptions")}</button>
       </div>}
 
       {!accessHeld && <>
@@ -293,7 +315,7 @@ export default function CalendarSubscriptionsSection() {
           <button
             type="button"
             className="btn-secondary min-h-[44px]"
-            onClick={() => void load()}
+            onClick={() => load()}
           >
             {copy("retrySubscriptions")}
           </button>
