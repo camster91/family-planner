@@ -145,17 +145,22 @@ export default function AssistantHost({
   }, []);
 
   // A parent switching the Assistant off closes an open chat; reports stay.
-  React.useEffect(() => {
+  // Both resets happen while rendering, when the value changes.
+  const [shownAssistantOn, setShownAssistantOn] = React.useState(assistantOn);
+  if (shownAssistantOn !== assistantOn) {
+    setShownAssistantOn(assistantOn);
     if (!assistantOn) setTab((current) => (current === "chat" ? null : current));
-  }, [assistantOn]);
+  }
 
-  React.useEffect(() => {
+  const [shownHidden, setShownHidden] = React.useState(hidden);
+  if (shownHidden !== hidden) {
+    setShownHidden(hidden);
     if (hidden) {
       setTab(null);
       setPanelBusy(false);
       setQuickAddOpen(false);
     }
-  }, [hidden]);
+  }
 
   const open = React.useCallback(
     (next: AssistantPanelTab) => {
