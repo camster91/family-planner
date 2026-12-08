@@ -4,70 +4,19 @@
 // Runs the real D1 migrations in an in-memory SQLite database (node:sqlite)
 // behind a minimal D1Store adapter whose `batch` is one transaction, as D1's
 // is. scripts/cloudflare/identity-smoke.mjs covers the same batch on workerd.
-import fs from 'node:fs'
-import path from 'node:path'
+import { createSqliteD1, type SqliteDatabase } from '@/__tests__/helpers/d1-harness'
 import type { D1Store } from '@/lib/cloudflare/database'
 import { createD1Family } from '@/lib/cloudflare/family-create'
 import { readD1GetStarted, readD1TodayStarts } from '@/lib/cloudflare/today-home'
 import { DEFAULT_GROCERY_LIST_NAME } from '@/lib/grocery-from-recipe-contract'
 
-// The installed @types/node predates node:sqlite (Node 22.13+), so type the
-// small part this test uses.
-type SqliteParam = string | number | null
-interface SqliteStatement {
-  get(...params: SqliteParam[]): unknown
-  all(...params: SqliteParam[]): unknown[]
-  run(...params: SqliteParam[]): { changes: number | bigint }
-}
-interface SqliteDatabase {
-  exec(sql: string): void
-  prepare(sql: string): SqliteStatement
-}
-const { DatabaseSync } = require('node:sqlite') as { DatabaseSync: new (path: string) => SqliteDatabase }
-
 type Row = Record<string, unknown>
 
+// The shared harness runs the real migrations behind a D1 adapter (batch =
+// one transaction) and copes with Node 24's stricter SQLite.
 function sqliteD1(): { store: D1Store; sql: SqliteDatabase } {
-  const sql = new DatabaseSync(':memory:')
-  const dir = path.join(process.cwd(), 'database/cloudflare')
-  for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('.sql')).sort()) {
-    sql.exec(fs.readFileSync(path.join(dir, file), 'utf8'))
-  }
-  const statement = (query: string, values: unknown[] = []) => {
-    // D1 numbers its parameters ?1..?N; node:sqlite binds them positionally.
-    const prepared = () => sql.prepare(query)
-    const args = values as Array<string | number | null>
-    const api = {
-      bind: (...next: unknown[]) => statement(query, next),
-      first: async <T,>() => (prepared().get(...args) as T | undefined) ?? null,
-      all: async <T,>() => ({ results: prepared().all(...args) as T[], success: true, meta: {} }),
-      run: async () => {
-        const result = prepared().run(...args)
-        return { success: true, meta: { changes: Number(result.changes) } }
-      },
-      __exec: () => {
-        const stmt = prepared()
-        return /^\s*(SELECT|WITH)/i.test(query) ? stmt.all(...args) : (stmt.run(...args), [])
-      },
-    }
-    return api
-  }
-  const session = {
-    prepare: (query: string) => statement(query),
-    batch: async (statements: Array<ReturnType<typeof statement>>) => {
-      sql.exec('BEGIN')
-      try {
-        const out = statements.map((s) => ({ results: s.__exec() as Row[], success: true, meta: {} }))
-        sql.exec('COMMIT')
-        return out
-      } catch (error) {
-        sql.exec('ROLLBACK')
-        throw error
-      }
-    },
-  }
-  const store = { ...session, withSession: () => session } as unknown as D1Store
-  return { store, sql }
+  const { db, sql } = createSqliteD1()
+  return { store: db, sql }
 }
 
 const input = (userId: string, familyId: string, tokenVersion = 0) => ({

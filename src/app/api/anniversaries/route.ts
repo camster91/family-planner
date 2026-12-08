@@ -5,7 +5,8 @@ import { readD1Anniversaries, createD1Anniversary } from "@/lib/cloudflare/anniv
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { featureGate } from "@/lib/feature-gate-server";
 import { refusePairedDevice } from "@/lib/device-route";
-import { readIdempotencyKey, withIdempotency } from "@/lib/idempotency";
+import { idempotencyError, readIdempotencyKey, withIdempotency } from "@/lib/idempotency";
+import { D1PersonReceiptError } from "@/lib/cloudflare/person-effect";
 import {
   authorizeAnniversaryReplay,
   createAnniversaryWithReceipt,
@@ -181,6 +182,7 @@ export async function POST(request: NextRequest) {
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   } catch (err) {
+    if (err instanceof D1PersonReceiptError) return idempotencyError(err.code);
     logRouteError("POST /api/anniversaries", err, getRequestId(request));
     return NextResponse.json(
       { error: "Internal server error" },

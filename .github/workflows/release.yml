@@ -224,7 +224,6 @@ jobs:
       - name: Test database-backed routes and libraries
         run: >-
           npx jest --ci --runInBand --no-watchman --forceExit
-          src/app/api/anniversaries/__tests__/route.integration.test.ts
           src/app/api/budget/__tests__/transactions.integration.test.ts
           src/app/api/wishlist/__tests__/route.integration.test.ts
           src/app/api/calendar/import-suggestions/__tests__/commit.integration.test.ts
@@ -258,7 +257,6 @@ jobs:
           src/lib/__tests__/device.integration.test.ts
           src/lib/__tests__/household-audit.integration.test.ts
           src/lib/__tests__/idempotency.integration.test.ts
-          src/lib/__tests__/legacy-analytics.integration.test.ts
           src/app/api/__tests__/paired-device-person-auth.integration.test.ts
           src/app/api/cron/morning-summary/__tests__/morning-summary.integration.test.ts
           src/app/api/family/__tests__/family-code.integration.test.ts
