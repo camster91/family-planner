@@ -30,6 +30,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useUndoToast } from '@/components/ui/toast'
 import { useOnline } from '@/components/ui/use-online'
+import { useHydrated } from '@/components/ui/use-hydrated'
 import { useDisplayLocale } from '@/components/ui/use-display-locale'
 import { BarcodeFoodDialog } from '@/components/inventory/BarcodeFoodDialog'
 import { InventoryRestockSheet } from '@/components/inventory/InventoryRestockSheet'
@@ -162,6 +163,46 @@ function InventoryContent({
     }
   }, [editing])
 
+  // The async half of every read: fetch, then show the result if this read is
+  // still the current one. All of its state updates happen after the fetch.
+  const fetchSnapshot = React.useCallback((own: number) => {
+    const request = new AbortController()
+    readRequest.current = request
+    const current = () => mounted.current && own === readGeneration.current
+    return readInventorySnapshot({ scope: readScope, today: toDateOnlyLocal(new Date()), mealsOn, signal: request.signal }).then((snapshot) => {
+      try {
+        if (!current()) return
+        if (snapshot.accessLost) {
+          blockedRef.current = true
+          setReadAccessLost(snapshot.accessLost)
+          hasData.current = false
+          lastHistory.current = []
+          setLoadedAt(null)
+          setData({ state: 'error' })
+          return
+        }
+        const { list, useSoon: soon, cook: cooked, history } = snapshot
+        if (list.state !== 'ready' || soon.state !== 'ready') {
+          if (hasData.current) setRefreshFailed(true)
+          else setData({ state: 'error' })
+          return
+        }
+        blockedRef.current = false
+        setReadAccessLost(null)
+        hasData.current = true
+        setRefreshFailed(false)
+        setLoadedAt(new Date())
+        if (history.state === 'ready') lastHistory.current = history.data.adjustments
+        setData({ state: 'ready', data: { items: list.data.items, capped: list.data.capped, useSoon: soon.data.items, cook: cooked,
+          history: history.state === 'ready' ? history.data.adjustments : lastHistory.current.map(entry => ({ ...entry, undoable: false })), historyFailed: history.state !== 'ready' } })
+      } finally { if (current()) setRefreshing(false) }
+    }, (error: unknown) => {
+      if (current()) setRefreshing(false)
+      throw error
+    })
+  }, [mealsOn, readScope])
+
+  // A read asked for by the person or by a finished change.
   const load = React.useCallback(async () => {
     const own = ++readGeneration.current
     readRequest.current?.abort()
@@ -176,52 +217,59 @@ function InventoryContent({
       return
     }
     if (isOffline()) { setRefreshing(false); if (!hasData.current) setData({ state: 'error' }); return }
-    const request = new AbortController()
-    readRequest.current = request
-    const current = () => mounted.current && own === readGeneration.current
     setRefreshing(true)
     if (!hasData.current) setData({ state: 'loading' })
-    try {
-      const snapshot = await readInventorySnapshot({ scope: readScope, today: toDateOnlyLocal(new Date()), mealsOn, signal: request.signal })
-      if (!current()) return
-      if (snapshot.accessLost) {
-        blockedRef.current = true
-        setReadAccessLost(snapshot.accessLost)
-        hasData.current = false
-        lastHistory.current = []
-        setLoadedAt(null)
-        setData({ state: 'error' })
-        return
-      }
-      const { list, useSoon: soon, cook: cooked, history } = snapshot
-      if (list.state !== 'ready' || soon.state !== 'ready') {
-        if (hasData.current) setRefreshFailed(true)
-        else setData({ state: 'error' })
-        return
-      }
-      blockedRef.current = false
-      setReadAccessLost(null)
-      hasData.current = true
-      setRefreshFailed(false)
-      setLoadedAt(new Date())
-      if (history.state === 'ready') lastHistory.current = history.data.adjustments
-      setData({ state: 'ready', data: { items: list.data.items, capped: list.data.capped, useSoon: soon.data.items, cook: cooked,
-        history: history.state === 'ready' ? history.data.adjustments : lastHistory.current.map(entry => ({ ...entry, undoable: false })), historyFailed: history.state !== 'ready' } })
-    } finally { if (current()) setRefreshing(false) }
-  }, [mealsOn, readScope, originalReadScope])
+    await fetchSnapshot(own)
+  }, [fetchSnapshot, readScope, originalReadScope])
+
+  // Opening the page, a new read scope or meals setting, and the connection
+  // coming back each start a read. The visible state for it (scope lost,
+  // offline, or refreshing) is set while rendering (previous-value pattern);
+  // the effect below only fetches. Nothing starts before hydration, so the
+  // server markup and the first client render match.
+  const hydrated = useHydrated()
+  const readKey = JSON.stringify([readScope ?? null, mealsOn])
+  const [shownOnline, setShownOnline] = React.useState(online)
+  const onlineReturned = online && !shownOnline
+  if (shownOnline !== online) setShownOnline(online)
+  const [shownRead, setShownRead] = React.useState<{ key: string | null; mode: 'lost' | 'offline' | 'fetch' | null }>({ key: null, mode: null })
+  if (hydrated && (shownRead.key !== readKey || onlineReturned)) {
+    let mode: 'lost' | 'offline' | 'fetch'
+    if (readScope !== originalReadScope) {
+      mode = 'lost'
+      setRefreshing(false)
+      setReadAccessLost('context')
+      setLoadedAt(null)
+      setData({ state: 'error' })
+    } else if (isOffline()) {
+      mode = 'offline'
+      setRefreshing(false)
+      if (data.state !== 'ready') setData({ state: 'error' })
+    } else {
+      mode = 'fetch'
+      setRefreshing(true)
+      if (data.state !== 'ready') setData({ state: 'loading' })
+    }
+    setShownRead({ key: readKey, mode })
+  }
 
   React.useEffect(() => {
     mounted.current = true
-    void load()
     return () => { mounted.current = false; readGeneration.current++; readRequest.current?.abort() }
-  }, [load])
+  }, [])
 
-  // Refresh when the connection comes back.
-  const wasOnline = React.useRef(true)
   React.useEffect(() => {
-    if (online && !wasOnline.current) load()
-    wasOnline.current = online
-  }, [online, load])
+    if (!shownRead.mode) return
+    const own = ++readGeneration.current
+    readRequest.current?.abort()
+    if (shownRead.mode === 'lost') {
+      blockedRef.current = true
+      hasData.current = false
+      lastHistory.current = []
+    } else if (shownRead.mode === 'fetch') {
+      void fetchSnapshot(own)
+    }
+  }, [shownRead, fetchSnapshot])
 
   const afterChange = async (message: InventoryFeedback) => {
     setEditing(null)
