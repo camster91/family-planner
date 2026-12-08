@@ -320,8 +320,32 @@ export async function readD1ProjectTasks(actor: D1NotesProjectsActor, projectId:
   return { status: 200, body };
 }
 
+function storedNestedId(body: unknown, key: "project" | "task"): string | null {
+  const nested = body && typeof body === "object" ? (body as Record<string, any>)[key] : null;
+  return nested && typeof nested === "object" && typeof nested.id === "string" ? nested.id : null;
+}
+
+/** Same refusals as the PostgreSQL replay (`authorizeProjectReplay`): a stored
+ * create only replays while the project it made still exists for this actor. */
+async function projectCreateReplay(db: D1ReadClient, actor: D1NotesProjectsActor, body: unknown): Promise<EffectResult | null> {
+  const id = storedNestedId(body, "project"); if (!id) return failure(404, "Project not found");
+  const project = await db.project.findFirst({ where: { id }, select: { family_id: true, created_by: true } });
+  if (!project) return failure(404, "Project not found");
+  if (project.family_id !== actor.familyId || project.created_by !== actor.userId) return failure(403, "Forbidden");
+  return null;
+}
+
+async function taskCreateReplay(db: D1ReadClient, actor: D1NotesProjectsActor, projectId: string, body: unknown): Promise<EffectResult | null> {
+  const project = await db.project.findFirst({ where: { id: projectId }, select: { family_id: true } });
+  if (!project) return failure(404, "Project not found");
+  if (project.family_id !== actor.familyId) return failure(403, "Forbidden");
+  const taskId = storedNestedId(body, "task"); if (!taskId) return failure(404, "Task not found");
+  const task = await db.projectTask.findFirst({ where: { id: taskId, project_id: projectId }, select: { id: true } });
+  return task ? null : failure(404, "Task not found");
+}
+
 export function createD1Project(actor: D1NotesProjectsActor, input: any, key: string | null, database?: D1Store): Promise<NativePersonResult> {
-  return executeD1PersonEffect({ actor, action: "projects.create", input, key, database, authorize: db => readAuthority(db, actor, "projects"), plan: async (db) => {
+  return executeD1PersonEffect({ actor, action: "projects.create", input, key, database, authorize: db => readAuthority(db, actor, "projects"), beforeReplay: (db, body) => projectCreateReplay(db, actor, body), plan: async (db) => {
     const now = new Date(), id = randomUUID(), creator = await db.user.findUnique({ where: { id: actor.userId }, select: { id: true, name: true, avatar_url: true } });
     const project = { id, family_id: actor.familyId, name: input.name, description: input.description || null, status: input.status || "active", color: input.color || "#3B82F6", created_by: actor.userId, created_at: now, updated_at: now, creator, _count: { tasks: 0 } };
     return { status: 201, body: { project }, effects: session => [session.prepare(`INSERT INTO "Project" (id,family_id,name,description,status,color,created_by,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?8)`).bind(id, actor.familyId, project.name, project.description, project.status, project.color, actor.userId, now.getTime())] };
@@ -329,7 +353,7 @@ export function createD1Project(actor: D1NotesProjectsActor, input: any, key: st
 }
 
 export function createD1ProjectTask(actor: D1NotesProjectsActor, projectId: string, input: any, key: string | null, database?: D1Store): Promise<NativePersonResult> {
-  return executeD1PersonEffect({ actor, action: `projects.task.create:${projectId}`, input, key, database, authorize: db => readAuthority(db, actor, "projects"), plan: async (db) => {
+  return executeD1PersonEffect({ actor, action: `projects.task.create:${projectId}`, input, key, database, authorize: db => readAuthority(db, actor, "projects"), beforeReplay: (db, body) => taskCreateReplay(db, actor, projectId, body), plan: async (db) => {
     const project = await db.project.findFirst({ where: { id: projectId, family_id: actor.familyId }, select: { id: true, status: true } });
     if (!project) return failure(404, "Project not found"); if (project.status !== "active") return failure(400, "Cannot add tasks to a completed or archived project");
     let assignee: any = null; if (input.assigned_to) { assignee = await db.user.findFirst({ where: { id: input.assigned_to, family_id: actor.familyId }, select: { id: true, name: true, avatar_url: true } }); if (!assignee) return failure(404, "Assigned user not found"); }
