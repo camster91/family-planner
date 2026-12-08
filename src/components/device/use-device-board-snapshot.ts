@@ -338,6 +338,16 @@ export function useDeviceBoardSnapshot({
     };
   }, [data]);
 
+  /**
+   * After a write: a fetch already in flight may have read the board before
+   * the write committed, so drop its answer and read again instead of
+   * sharing it (load() shares an in-flight fetch).
+   */
+  const reload = React.useCallback((): Promise<void> => {
+    invalidate();
+    return load();
+  }, [invalidate, load]);
+
   return {
     data,
     error: error ? renderDeviceFeedback(error, text) : null,
@@ -345,6 +355,7 @@ export function useDeviceBoardSnapshot({
     cached,
     cacheUnavailable,
     load,
+    reload,
     checkVersion,
   };
 }

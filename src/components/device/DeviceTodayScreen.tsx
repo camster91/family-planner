@@ -68,9 +68,9 @@ export default function DeviceTodayScreen({ hasAccessCookie, memberProtocol = 1 
     }
   }, [client])
 
-  const { data, error: loadError, protocolError, cached, cacheUnavailable, load: loadBoard, checkVersion } = useDeviceBoardSnapshot({ client, hasAccessCookie, memberProtocol, loadIdentity: loadMe })
+  const { data, error: loadError, protocolError, cached, cacheUnavailable, load: loadBoard, reload: reloadBoard, checkVersion } = useDeviceBoardSnapshot({ client, hasAccessCookie, memberProtocol, loadIdentity: loadMe })
 
-  const refreshBoard = React.useCallback(() => void loadBoard(), [loadBoard])
+  const refreshBoard = React.useCallback(() => void reloadBoard(), [reloadBoard])
   const { actions, actor, forgetActor, picker } = useDeviceBoardActions({
     client,
     enabled: Boolean(data) && !cached && Boolean(me?.deviceWrites),
