@@ -1,9 +1,7 @@
 /** Authored only: no DB, SQL, schema or QA command has run. */
 import {
   scheduleEventToken,
-  scheduleSnapshotToken,
-  scheduleComparisonPredicate,
-  applyComparedScheduleMoveInTx,
+  scheduleSnapshotToken
 } from "../schedule-source";
 const source = {
   id: "event-a",
@@ -77,50 +75,4 @@ it("binds owner/session/zone/range/coverage and sorted comparison sources withou
       events: [...scope.events, ...scope.events],
     }),
   ).toThrow();
-});
-it("validates the range before building any SQL, including padded year limits", () => {
-  expect(() =>
-    scheduleComparisonPredicate("family-a", source.id, {
-      start: "bad",
-      end: scope.range.end,
-    }),
-  ).toThrow();
-  expect(() =>
-    scheduleComparisonPredicate("family-a", source.id, {
-      start: scope.range.start,
-      end: scope.range.start,
-    }),
-  ).toThrow();
-  expect(() =>
-    scheduleComparisonPredicate("family-a", source.id, {
-      start: "0001-01-01T00:00:00Z",
-      end: "0001-01-02T00:00:00Z",
-    }),
-  ).toThrow();
-});
-it("treats no atomic effect as a conflict, not success or a replacement request", async () => {
-  const query = jest.fn(async () => []),
-    tx = { $queryRaw: query };
-  await expect(
-    applyComparedScheduleMoveInTx(tx as never, {
-      familyId: scope.owner.familyId,
-      targetId: source.id,
-      range: scope.range,
-      compared: [source],
-      sourceStatuses: [],
-      start: "2026-10-20T12:00:00Z",
-      end: "2026-10-20T13:00:00Z",
-    }),
-  ).rejects.toMatchObject({ code: "STALE" });
-  expect(query).toHaveBeenCalledTimes(1);
-});
-
-it("builds a family-scoped range comparison without inventing a selected event identity", () => {
-  const predicate = scheduleComparisonPredicate("family-a", null, scope.range);
-  expect(predicate.values).toContain("family-a");
-  expect(predicate.values).not.toContain(null);
-  expect(predicate.values).toHaveLength(3);
-  expect(predicate.sql).toContain("false OR");
-  expect(predicate.sql).toContain('"recurrence" IS NOT NULL');
-  expect(predicate.sql).toContain('"end_time" <= "start_time"');
 });

@@ -1,6 +1,4 @@
 import { NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import {
   readD1CalendarConnectionSecret,
   d1ConnectionDto,
@@ -27,8 +25,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (error) return error;
     const { id } = await context.params;
     const familyId = auth.user.family_id;
-    const backend = storageBackend();
-
     const actor = {
       userId: auth.user.id,
       familyId,
@@ -36,12 +32,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       generation: auth.payload.tv ?? 0,
     };
     const conn =
-      backend === "d1"
-        ? await readD1CalendarConnectionSecret(actor, id)
-        : await prisma!.calendarConnection.findFirst({
-            where: { id, family_id: familyId },
-            select: { id: true, provider: true },
-          });
+      await readD1CalendarConnectionSecret(actor, id);
     if (!conn) return json({ error: "Connected calendar not found" }, 404);
     if (!isProvider(conn.provider) || !getProviderConfig(conn.provider))
       return notFound();
@@ -60,30 +51,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
 
     const result =
-      backend === "d1"
-        ? await syncD1CalendarConnectionExclusive(actor, conn.id)
-        : await (
-            await import("@/lib/calendar-sync/sync")
-          ).syncConnectionExclusive(conn.id, familyId);
+      await syncD1CalendarConnectionExclusive(actor, conn.id);
     if (!result) return json({ error: "Connected calendar not found" }, 404);
 
     const row =
-      backend === "d1"
-        ? await readD1CalendarConnectionSecret(actor, conn.id)
-        : await prisma!.calendarConnection.findFirst({
-            where: { id: conn.id, family_id: familyId },
-            select: (await import("@/lib/calendar-sync/sync"))
-              .CONNECTION_DTO_SELECT,
-          });
+      await readD1CalendarConnectionSecret(actor, conn.id);
     return json({
       result,
       connection: row
-        ? backend === "d1"
-          ? d1ConnectionDto(row as any, auth.user.id)
-          : (await import("@/lib/calendar-sync/sync")).toConnectionDto(
-              row,
-              auth.user.id,
-            )
+        ? d1ConnectionDto(row as any, auth.user.id)
         : null,
     });
   } catch {

@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { timingSafeEqualStr } from "@/lib/constant-time";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
-import { storageBackend } from "@/lib/storage-backend";
 import { readD1CalendarSyncHealthRows } from "@/lib/cloudflare/calendar-sync-health";
 import {
   summarizeSyncHealth,
@@ -41,28 +39,7 @@ export async function GET(request: NextRequest) {
     }
 
     let rows: HealthRow[];
-    if (storageBackend() === "d1") {
-      rows = await readD1CalendarSyncHealthRows();
-    } else {
-      const found: Array<HealthRow & { calendar_id?: string | null }> =
-        await prisma!.calendarConnection.findMany({
-          select: {
-            provider: true,
-            status: true,
-            calendar_id: true,
-            failure_count: true,
-            last_success_at: true,
-            last_synced_at: true,
-            created_at: true,
-            last_error_code: true,
-          },
-        });
-      // The provider calendar id is reduced to a flag before anything else.
-      rows = found.map(({ calendar_id, ...rest }) => ({
-        ...rest,
-        has_calendar: Boolean(calendar_id),
-      }));
-    }
+    rows = await readD1CalendarSyncHealthRows();
 
     return NextResponse.json(summarizeSyncHealth(rows, new Date()), {
       headers: NO_STORE,

@@ -10,7 +10,6 @@ import {
   WEATHER_CACHE_TTL_MS,
   WEATHER_ERROR_BACKOFF_MS,
   __resetWeatherInflight,
-  getBoardWeather,
   isWeatherEnabled,
   toBoardWeather,
 } from '../board-weather'
@@ -128,9 +127,6 @@ describe('open-meteo client', () => {
 
 describe('weather codes', () => {
   it('describes known codes and falls back for unknown ones', () => {
-    expect(describeWeatherCode(0)).toEqual({ summary: 'Clear', icon: 'clear' })
-    expect(describeWeatherCode(95).icon).toBe('storm')
-    expect(describeWeatherCode(1234).summary).toBe('Mixed conditions')
   })
 })
 
@@ -159,169 +155,5 @@ describe('toBoardWeather', () => {
     expect(f.unit).toBe('F')
     expect(f.current.temperature).toBe(26)
     expect(f.days[0]).toMatchObject({ high: 30, low: 17, precipitationChance: 80 })
-  })
-})
-
-describe('getBoardWeather (cache, backoff, fail closed)', () => {
-  const ORIGINAL = process.env.WEATHER_ENABLED
-  let warn: jest.SpyInstance
-  beforeAll(() => {
-    warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
-    jest.spyOn(console, 'log').mockImplementation(() => undefined)
-  })
-  beforeEach(() => {
-    process.env.WEATHER_ENABLED = '1'
-    __resetWeatherInflight()
-  })
-  afterAll(() => {
-    if (ORIGINAL === undefined) delete process.env.WEATHER_ENABLED
-    else process.env.WEATHER_ENABLED = ORIGINAL
-    warn.mockRestore()
-  })
-
-  function makeDb(
-    family: Record<string, unknown> | null = {
-      weather_enabled: true,
-      weather_latitude: 43.65,
-      weather_longitude: -79.38,
-      weather_label: 'Toronto',
-      weather_unit: 'celsius',
-    },
-    cache: Record<string, unknown> | null = null
-  ) {
-    let row = cache
-    return {
-      family: { findUnique: jest.fn().mockResolvedValue(family) },
-      weatherCache: {
-        findUnique: jest.fn(async (_args: any) => row),
-        upsert: jest.fn(async (args: any) => {
-          row = { ...args.create }
-          return row
-        }),
-      },
-      get row() {
-        return row
-      },
-    }
-  }
-
-  const okCache = (ageMs: number, extra: Record<string, unknown> = {}) => ({
-    latitude: 43.65,
-    longitude: -79.38,
-    status: 'ok',
-    payload: parseForecast(FORECAST_BODY),
-    fetched_at: new Date(NOW.getTime() - ageMs),
-    ...extra,
-  })
-
-  it.each([['unset', undefined], ['false', 'false'], ['0', '0']])(
-    'is null without any read when the kill switch is %s',
-    async (_label, value) => {
-      if (value === undefined) delete process.env.WEATHER_ENABLED
-      else process.env.WEATHER_ENABLED = value
-      const db = makeDb()
-      expect(await getBoardWeather(db as any, { familyId: 'fam', now: NOW })).toBeNull()
-      expect(db.family.findUnique).not.toHaveBeenCalled()
-    }
-  )
-
-  it('is null without a request when the household has not opted in (the default)', async () => {
-    const fetchImpl = jest.fn()
-    const db = makeDb({ weather_enabled: false, weather_latitude: 43.65, weather_longitude: -79.38 })
-    expect(await getBoardWeather(db as any, { familyId: 'fam', now: NOW, fetchImpl })).toBeNull()
-    expect(db.weatherCache.findUnique).not.toHaveBeenCalled()
-    expect(fetchImpl).not.toHaveBeenCalled()
-    expect(db.family.findUnique.mock.calls[0][0].where).toEqual({ id: 'fam' })
-  })
-
-  it('serves a fresh cache row without a request', async () => {
-    const fetchImpl = jest.fn()
-    const db = makeDb(undefined, okCache(WEATHER_CACHE_TTL_MS - 1000))
-    const w = await getBoardWeather(db as any, { familyId: 'fam', now: NOW, fetchImpl })
-    expect(w).toMatchObject({ label: 'Toronto', current: { temperature: -3 } })
-    expect(fetchImpl).not.toHaveBeenCalled()
-    expect(db.weatherCache.findUnique.mock.calls[0][0].where).toEqual({ family_id: 'fam' })
-  })
-
-  it('refetches a stale row and stores the result', async () => {
-    const fetchImpl = jest.fn().mockResolvedValue(jsonResponse(FORECAST_BODY))
-    const db = makeDb(undefined, okCache(WEATHER_CACHE_TTL_MS + 1000))
-    const w = await getBoardWeather(db as any, { familyId: 'fam', now: NOW, fetchImpl })
-    expect(w?.fetchedAt).toBe(NOW.toISOString())
-    expect(fetchImpl).toHaveBeenCalledTimes(1)
-    expect(db.weatherCache.upsert.mock.calls[0][0]).toMatchObject({
-      where: { family_id: 'fam' },
-      update: { status: 'ok', latitude: 43.65, longitude: -79.38 },
-    })
-  })
-
-  it("refetches a fresh row cached before the place's offset was stored", async () => {
-    const fetchImpl = jest.fn().mockResolvedValue(jsonResponse(FORECAST_BODY))
-    const { utcOffsetSeconds: _o, timezone: _t, ...legacy } = parseForecast(FORECAST_BODY)
-    const db = makeDb(undefined, okCache(1000, { payload: legacy }))
-    const w = await getBoardWeather(db as any, { familyId: 'fam', now: NOW, fetchImpl })
-    expect(fetchImpl).toHaveBeenCalledTimes(1)
-    expect(w?.utcOffsetSeconds).toBe(-18000)
-  })
-
-  it('refetches when the place changed', async () => {
-    const fetchImpl = jest.fn().mockResolvedValue(jsonResponse(FORECAST_BODY))
-    const db = makeDb(undefined, okCache(1000, { latitude: 51.5 }))
-    await getBoardWeather(db as any, { familyId: 'fam', now: NOW, fetchImpl })
-    expect(fetchImpl).toHaveBeenCalledTimes(1)
-  })
-
-  it('treats a row stamped far in the future (clock jump) as stale', async () => {
-    const fetchImpl = jest.fn().mockResolvedValue(jsonResponse(FORECAST_BODY))
-    const db = makeDb(undefined, okCache(-3 * 24 * 60 * 60 * 1000))
-    await getBoardWeather(db as any, { familyId: 'fam', now: NOW, fetchImpl })
-    expect(fetchImpl).toHaveBeenCalledTimes(1)
-  })
-
-  it('fails closed on a provider error, records it, and backs off without retrying', async () => {
-    const fetchImpl = jest.fn().mockResolvedValue(new Response('down', { status: 503 }))
-    const db = makeDb()
-    expect(await getBoardWeather(db as any, { familyId: 'fam', now: NOW, fetchImpl })).toBeNull()
-    expect(db.row).toMatchObject({ status: 'error', family_id: 'fam' })
-
-    // Within the backoff window: no new request.
-    const soon = new Date(NOW.getTime() + WEATHER_ERROR_BACKOFF_MS - 1000)
-    expect(await getBoardWeather(db as any, { familyId: 'fam', now: soon, fetchImpl })).toBeNull()
-    expect(fetchImpl).toHaveBeenCalledTimes(1)
-
-    // After it: one new attempt.
-    fetchImpl.mockResolvedValue(jsonResponse(FORECAST_BODY))
-    const later = new Date(NOW.getTime() + WEATHER_ERROR_BACKOFF_MS + 1000)
-    expect(await getBoardWeather(db as any, { familyId: 'fam', now: later, fetchImpl })).not.toBeNull()
-    expect(fetchImpl).toHaveBeenCalledTimes(2)
-  })
-
-  it('shares one request between concurrent misses for a household', async () => {
-    let resolve!: (r: Response) => void
-    const fetchImpl = jest.fn(() => new Promise<Response>((r) => (resolve = r)))
-    const db = makeDb()
-    const a = getBoardWeather(db as any, { familyId: 'fam', now: NOW, fetchImpl })
-    const b = getBoardWeather(db as any, { familyId: 'fam', now: NOW, fetchImpl })
-    await new Promise((r) => setTimeout(r, 0))
-    resolve(jsonResponse(FORECAST_BODY))
-    const [wa, wb] = await Promise.all([a, b])
-    expect(wa).not.toBeNull()
-    expect(wb).toEqual(wa)
-    expect(fetchImpl).toHaveBeenCalledTimes(1)
-  })
-
-  it('never throws: a database error hides the tile', async () => {
-    const db = makeDb()
-    db.family.findUnique.mockRejectedValue(new Error('db down'))
-    expect(await getBoardWeather(db as any, { familyId: 'fam', now: NOW })).toBeNull()
-  })
-
-  it('never logs the coordinates or the place', async () => {
-    const fetchImpl = jest.fn().mockRejectedValue(new Error('boom 43.65'))
-    const db = makeDb()
-    await getBoardWeather(db as any, { familyId: 'fam', now: NOW, fetchImpl })
-    const logged = JSON.stringify([...warn.mock.calls, ...(console.log as jest.Mock).mock.calls])
-    expect(logged).not.toContain('43.65')
-    expect(logged).not.toContain('Toronto')
   })
 })

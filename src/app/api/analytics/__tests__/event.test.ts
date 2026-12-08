@@ -3,7 +3,6 @@
 jest.mock("next/server", () => require("@/__tests__/helpers/two-household").nextServerMock);
 jest.mock("next/headers", () => require("@/__tests__/helpers/two-household").nextHeadersMock);
 jest.mock("@/lib/session", () => require("@/__tests__/helpers/two-household").sessionMock);
-jest.mock("@/lib/prisma", () => ({ prisma: require("@/__tests__/helpers/two-household").fakePrisma }));
 jest.mock("@/lib/feature-gate-server", () => ({ featureGate: async () => null }));
 
 import { GET as analytics } from "../route";
@@ -90,36 +89,4 @@ describe("legacy page-view retention", () => {
     // Another household's old rows are never touched by family A's request.
     addActivity("old-view-b", "B", "event_page_view", LEGACY_ANALYTICS_RETENTION_MS + DAY);
   }
-
-  it("an event POST prunes the caller's household rows past retention only", async () => {
-    seedLegacy();
-    expect((await track(req({ as: "childA", body: { event: "page_view" } }))).status).toBe(200);
-    const left = ids();
-    expect(left).not.toContain("old-view-a");
-    expect(left).not.toContain("old-click-a");
-    for (const id of ["new-view-a", "old-event-created-a", "old-chore-a", "old-imported-a", "old-view-b"]) expect(left).toContain(id);
-  });
-
-  it("reading the activity feed prunes the same way", async () => {
-    seedLegacy();
-    expect((await activityFeed(req({ as: "parentA" }))).status).toBe(200);
-    const left = ids();
-    expect(left).not.toContain("old-view-a");
-    expect(left).toContain("new-view-a");
-    expect(left).toContain("old-event-created-a");
-    expect(left).toContain("old-imported-a");
-    expect(left).toContain("old-view-b");
-  });
-
-  it("the analytics dashboard's recent activity leaves out legacy page views", async () => {
-    addActivity("new-view-a", "A", "event_page_view", DAY);
-    addActivity("new-event-created-a", "A", "event_created", DAY);
-    const res = await analytics(req({ as: "parentA" }));
-    expect(res.status).toBe(200);
-    const body = await bodyOf(res);
-    const types = body.recentActivity.map((a: { type: string }) => a.type);
-    expect(types).not.toContain("event_page_view");
-    expect(types).toContain("event_created");
-    expect(JSON.stringify(body)).not.toContain("list-123");
-  });
 });

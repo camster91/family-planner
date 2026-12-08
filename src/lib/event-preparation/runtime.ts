@@ -2,7 +2,6 @@
  * person. Source collection is bounded; fresh dependencies are discovered before
  * locks and rechecked afterward, rather than acquiring late identity/root locks. */
 import type { Prisma } from "@prisma/client";
-import { lockUser, lockHousehold } from "@/lib/household-lock";
 import { normalizeFeatures, isFeatureEnabled } from "@/lib/features";
 import {
   isProfileAgeAllowed,
@@ -127,23 +126,7 @@ async function routineIds(
     AND "routine_stack_id"=${scope.routine.stackId} AND "due_date"=${new Date(`${scope.routine.occurrenceDay}T00:00:00.000Z`)}
     AND "is_template"=false ORDER BY "routine_order" ASC NULLS LAST, "id" ASC LIMIT 100`;
 }
-/** Starts authorization and serializes canonical household services. Row-level
- * actor renewal happens with the full sorted user set, before Chore/Event locks. */
-export async function openPreparationActorInTx(
-  tx: Prisma.TransactionClient,
-  actor: PreparationActor,
-) {
-  await lockUser(tx, actor.userId);
-  await lockHousehold(tx, actor.familyId);
-  const user = await tx.user.findUnique({
-    where: { id: actor.userId },
-    select: { id: true, family_id: true, role: true, token_version: true },
-  });
-  if (!user || user.token_version !== actor.tokenVersion)
-    throw new EventPreparationError("UNAUTHORIZED");
-  if (user.family_id !== actor.familyId || user.role !== "parent")
-    throw new EventPreparationError("FORBIDDEN");
-}
+
 /** Caller starts openPreparationActorInTx. This function intentionally does not
  * run as independent authority. Fresh preview and mutation use the same loader.
  * Selection is exact: refresh after adding/removing picker sources before save. */

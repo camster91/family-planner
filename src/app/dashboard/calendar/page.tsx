@@ -1,12 +1,8 @@
-import { storageBackend } from "@/lib/storage-backend";
 import { readD1CalendarViewer } from "@/lib/cloudflare/calendar-events";
 import { CALENDAR_OWNER_PROTOCOL, calendarOwnerSchema } from "@/lib/calendar-read-owner";
-import { after } from "next/server";
 import { readEventNotificationFocus } from "@/lib/event-notification-focus";
 import { getServerActor } from "@/lib/supabase/server";
-import { prisma } from "@/lib/prisma";
 import { isCalendarSyncEnabled } from "@/lib/calendar-sync/config";
-import { refreshStaleConnections } from "@/lib/calendar-sync/sync";
 import { canImportEvents, isEventImportConfigured } from "@/lib/event-import";
 import { parsePlanningDate, dayKey } from "@/lib/calendar-planning/view";
 import { isParentRole } from "@/lib/role-capabilities";
@@ -36,10 +32,7 @@ export default async function CalendarPage({
     return null;
   }
 
-  const user = storageBackend() === "d1" ? await readD1CalendarViewer(sessionUser.id, sessionUser.tokenVersion) : await prisma!.user.findUnique({
-    where: { id: sessionUser.id },
-    select: { family_id: true, role: true, token_version: true },
-  });
+  const user = await readD1CalendarViewer(sessionUser.id, sessionUser.tokenVersion);
 
   if (user?.role !== "parent" && user?.role !== "teen") return null;
   const familyId = user.family_id;
@@ -50,13 +43,9 @@ export default async function CalendarPage({
   if (!parsedOwner.success) return null;
   const owner = parsedOwner.data;
 
-  // Two-way Google/Microsoft sync (#264): opportunistic, after the response is
-  // sent, at most once per connection per 5 minutes (DB-backed lease). No
-  // scheduler (AGENTS.md). Dormant unless calendar sync is configured.
-  if (familyId && isCalendarSyncEnabled()) {
-    const syncFamilyId = familyId;
-    after(() => refreshStaleConnections(syncFamilyId));
-  }
+  // Two-way Google/Microsoft sync (#264) has no opportunistic page-load
+  // refresh on D1 yet: the PostgreSQL refresher was removed with the
+  // PostgreSQL storage path. Connections still sync from settings.
 
   // Month/year come from the URL. With none (or a hand-edited/truncated value
   // like ?month=abc or ?month=13) the server falls back to its own UTC month;
@@ -75,7 +64,7 @@ export default async function CalendarPage({
   if (params.focus !== undefined) {
     let target: Awaited<ReturnType<typeof readEventNotificationFocus>> = null;
     try {
-      target = await readEventNotificationFocus(prisma!, {
+      target = await readEventNotificationFocus({
         userId: owner.actorId, familyId: owner.familyId, role: owner.role, tokenVersion: owner.generation,
       }, params.focus);
     } catch { /* All unsupported/failed targets retain the neutral fallback. */ }
@@ -105,8 +94,7 @@ export default async function CalendarPage({
   // Do not serialize the focused private record after a membership/role or
   // revocation change while its read was waiting. Browser reads retain this
   // exact original owner instead of adopting a newer server refresh.
-  const current = storageBackend() === "d1" ? await readD1CalendarViewer(owner.actorId, owner.generation) : await prisma!.user.findUnique({ where: { id: owner.actorId },
-    select: { family_id: true, role: true, token_version: true } });
+  const current = await readD1CalendarViewer(owner.actorId, owner.generation);
   if (!current || current.family_id !== owner.familyId || current.role !== owner.role ||
     current.token_version !== owner.generation) return null;
 

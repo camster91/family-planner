@@ -1,7 +1,5 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import {
   changeD1CalendarConnection,
   clearD1CalendarConnection,
@@ -49,8 +47,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (error) return error;
     const { id } = await context.params;
     const familyId = auth.user.family_id;
-    const backend = storageBackend();
-
     const nativeActor = {
       userId: auth.user.id,
       familyId,
@@ -58,17 +54,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       generation: auth.payload.tv ?? 0,
     };
     const conn =
-      backend === "d1"
-        ? await readD1CalendarConnectionSecret(nativeActor, id)
-        : await prisma!.calendarConnection.findFirst({
-            where: { id, family_id: familyId },
-            select: {
-              id: true,
-              user_id: true,
-              provider: true,
-              calendar_id: true,
-            },
-          });
+      await readD1CalendarConnectionSecret(nativeActor, id);
     if (!conn) return json(NOT_FOUND, 404);
     if (conn.user_id !== auth.user.id) {
       return json(
@@ -94,16 +80,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       // Only a calendar this account can write to may be chosen.
       let calendars;
       const NotReadyError =
-        backend === "d1"
-          ? NativeConnectionNotReadyError
-          : (await import("@/lib/calendar-sync/sync")).ConnectionNotReadyError;
+        NativeConnectionNotReadyError;
       try {
         calendars =
-          backend === "d1"
-            ? await listD1ConnectionCalendars(nativeActor, conn.id)
-            : await (
-                await import("@/lib/calendar-sync/sync")
-              ).listConnectionCalendars(conn.id, familyId);
+          await listD1ConnectionCalendars(nativeActor, conn.id);
       } catch (err) {
         if (err instanceof NotReadyError)
           return json({ error: "Reconnect this calendar first" }, 409);
@@ -117,50 +97,25 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       );
       if (!chosen)
         return json({ error: "Choose one of your writable calendars" }, 400);
-      if (backend === "d1")
-        await changeD1CalendarConnection(nativeActor, conn.id, {
-          id: chosen.id,
-          name: chosen.name.slice(0, 120),
-        });
-      else
-        await (
-          await import("@/lib/calendar-sync/sync")
-        ).changeCalendar(prisma, conn.id, familyId, {
+      await changeD1CalendarConnection(nativeActor, conn.id, {
           id: chosen.id,
           name: chosen.name.slice(0, 120),
         });
     }
 
     if (parsed.data.push_mode !== undefined) {
-      if (backend === "d1")
-        await updateD1CalendarPushMode(
+      await updateD1CalendarPushMode(
           nativeActor,
           conn.id,
           parsed.data.push_mode,
         );
-      else
-        await prisma!.calendarConnection.updateMany({
-          where: { id: conn.id, family_id: familyId },
-          data: { push_mode: parsed.data.push_mode },
-        });
     }
 
     const row =
-      backend === "d1"
-        ? await readD1CalendarConnectionSecret(nativeActor, conn.id)
-        : await prisma!.calendarConnection.findFirst({
-            where: { id: conn.id, family_id: familyId },
-            select: (await import("@/lib/calendar-sync/sync"))
-              .CONNECTION_DTO_SELECT,
-          });
+      await readD1CalendarConnectionSecret(nativeActor, conn.id);
     return json({
       connection: row
-        ? backend === "d1"
-          ? d1ConnectionDto(row as any, auth.user.id)
-          : (await import("@/lib/calendar-sync/sync")).toConnectionDto(
-              row,
-              auth.user.id,
-            )
+        ? d1ConnectionDto(row as any, auth.user.id)
         : null,
     });
   } catch {
@@ -177,25 +132,18 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     const [auth, error] = await authParentForSync(request);
     if (error) return error;
     const { id } = await context.params;
-    const backend = storageBackend();
-    if (backend === "d1") {
-      const actor = {
-        userId: auth.user.id,
-        familyId: auth.user.family_id,
-        role: auth.user.role,
-        generation: auth.payload.tv ?? 0,
-      };
-      const conn = await readD1CalendarConnectionSecret(actor, id);
-      if (!conn) return json(NOT_FOUND, 404);
-      await revokeD1ProviderGrant(conn, auth.user.family_id);
-      const removedEvents = await clearD1CalendarConnection(actor, id);
-      if (removedEvents === null) return json(NOT_FOUND, 404);
-      return json({ success: true, removed_events: removedEvents });
-    }
-    const { removeConnection } = await import("@/lib/calendar-sync/sync");
-    const result = await removeConnection(id, auth.user.family_id);
-    if (!result) return json(NOT_FOUND, 404);
-    return json({ success: true, removed_events: result.removedEvents });
+    const actor = {
+      userId: auth.user.id,
+      familyId: auth.user.family_id,
+      role: auth.user.role,
+      generation: auth.payload.tv ?? 0,
+    };
+    const conn = await readD1CalendarConnectionSecret(actor, id);
+    if (!conn) return json(NOT_FOUND, 404);
+    await revokeD1ProviderGrant(conn, auth.user.family_id);
+    const removedEvents = await clearD1CalendarConnection(actor, id);
+    if (removedEvents === null) return json(NOT_FOUND, 404);
+    return json({ success: true, removed_events: removedEvents });
   } catch {
     console.error("Error removing calendar connection");
     return json({ error: "Internal server error" }, 500);

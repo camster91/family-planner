@@ -1,6 +1,4 @@
 import { NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import {
   commitD1CalendarConnection,
   MAX_CALENDAR_CONNECTIONS,
@@ -88,22 +86,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
       role: auth.user.role,
       generation: auth.payload.tv ?? 0,
     };
-    const backend = storageBackend();
     // Early, friendly refusal; the commit below is what enforces the limit.
     const nativeConnections =
-      backend === "d1" ? await readD1CalendarConnections(actor) : null;
+      await readD1CalendarConnections(actor);
     const existing =
-      backend === "d1"
-        ? nativeConnections?.find((c) => c.provider === "icloud" && c.is_mine)
-        : await prisma!.calendarConnection.findFirst({
-            where: { family_id: familyId, user_id: auth.user.id, provider: "icloud" },
-            select: { id: true },
-          });
+      nativeConnections?.find((c) => c.provider === "icloud" && c.is_mine);
     if (!existing) {
       const count =
-        backend === "d1"
-          ? (nativeConnections?.length ?? 0)
-          : await prisma!.calendarConnection.count({ where: { family_id: familyId } });
+        (nativeConnections?.length ?? 0);
       if (count >= MAX_CALENDAR_CONNECTIONS)
         return fail(
           409,
@@ -133,32 +123,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
     let outcome: string;
     try {
       outcome =
-        backend === "d1"
-          ? await commitD1CalendarConnection(actor, "icloud", {
-              access_token_enc: sealed,
-              refresh_token_enc: null,
-              token_expires_at: null,
-              sync_cursor: null,
-              status: "pending",
-              last_error: null,
-            })
-          : await (
-              await import("@/lib/calendar-sync/connections")
-            ).commitConnection(prisma, {
-              familyId,
-              userId: auth.user.id,
-              provider: "icloud",
-              data: {
-                access_token_enc: sealed,
-                refresh_token_enc: null,
-                token_expires_at: null,
-                sync_cursor: null,
-                status: "pending",
-                last_error: null,
-              },
-              // No refresh token exists for iCloud; the sealed credentials are the grant.
-              hasRefreshToken: true,
-            });
+        await commitD1CalendarConnection(actor, "icloud", {
+                        access_token_enc: sealed,
+                        refresh_token_enc: null,
+                        token_expires_at: null,
+                        sync_cursor: null,
+                        status: "pending",
+                        last_error: null,
+                      });
     } catch {
       outcome = "failed";
     }
@@ -169,23 +141,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (outcome !== "created" && outcome !== "updated")
       return fail(500, "error", "Could not connect the calendar. Try again.");
 
-    if (backend === "d1") {
-      const connection = (await readD1CalendarConnections(actor))?.find(
-        (c) => c.provider === "icloud" && c.is_mine,
-      );
-      return json({ connection: connection ?? null }, outcome === "created" ? 201 : 200);
-    }
-    const { CONNECTION_DTO_SELECT, toConnectionDto } = await import(
-      "@/lib/calendar-sync/sync"
+    const connection = (await readD1CalendarConnections(actor))?.find(
+      (c) => c.provider === "icloud" && c.is_mine,
     );
-    const row = await prisma!.calendarConnection.findFirst({
-      where: { family_id: familyId, user_id: auth.user.id, provider: "icloud" },
-      select: CONNECTION_DTO_SELECT,
-    });
-    return json(
-      { connection: row ? toConnectionDto(row, auth.user.id) : null },
-      outcome === "created" ? 201 : 200,
-    );
+    return json({ connection: connection ?? null }, outcome === "created" ? 201 : 200);
   } catch {
     console.error("Error connecting iCloud calendar");
     return json({ error: "Internal server error" }, 500);

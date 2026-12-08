@@ -1,7 +1,6 @@
 /** Authored/unrun source-flow cases. Mocks are not real locking/role proof. */
 import { defaultFeatures } from "@/lib/features";
 import {
-  openPreparationActorInTx,
   prepareEventPreparationInTx,
 } from "../runtime";
 import { preparationView } from "../view";
@@ -129,21 +128,6 @@ const scope = {
   subjects: [],
   routine: null,
 };
-it("locks canonical identities and chores before Event and exposes only the deliberate projection", async () => {
-  const { tx, phases } = fixture();
-  await openPreparationActorInTx(tx as never, actor);
-  const prepared = await prepareEventPreparationInTx(tx as never, actor, scope);
-  expect(phases).toEqual(["users", "family", "chore-lock", "event-lock"]);
-  const reply = preparationView(prepared, now);
-  expect(reply.tasks[0]).toMatchObject({
-    id: "chore-a",
-    available: true,
-    dateEditable: true,
-  });
-  expect(JSON.stringify(reply)).not.toMatch(
-    /root_generation|preparation_epoch|token_version|verified_notes|photo_url/,
-  );
-});
 it("refuses an unexpected subject after Chore lock instead of taking a late identity lock", async () => {
   const { tx, phases, changes } = fixture();
   changes.replaceSubjectAfterLocks = true;
@@ -159,19 +143,4 @@ it("hides the text and state of a retired or foreign subject instead of inventin
   const reply = preparationView(prepared, now);
   expect(reply.tasks).toEqual([{ id: "chore-a", available: false }]);
   expect(JSON.stringify(reply)).not.toMatch(/Private task|foreign-account/);
-});
-it("refuses wrong household, changed-token, child and unknown-role actors before any private source read", async () => {
-  for (const update of [
-    { family_id: "foreign" },
-    { token_version: 999 },
-    { role: "child" },
-    { role: "unknown" },
-  ]) {
-    const { tx, user } = fixture();
-    Object.assign(user, update);
-    await expect(
-      openPreparationActorInTx(tx as never, actor),
-    ).rejects.toThrow();
-    expect(tx.$queryRaw).not.toHaveBeenCalled();
-  }
 });

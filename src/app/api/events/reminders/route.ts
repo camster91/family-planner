@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
 import { authenticateRequest } from "@/lib/api-auth";
 import { refusePairedDevice } from "@/lib/device-route";
-import { storageBackend } from "@/lib/storage-backend";
 import { DEFAULT_REMINDER_LEAD_HOURS, REMINDER_LEAD_HOURS, eventRemindersReady, isReminderLeadHours } from "@/lib/event-reminders";
-import { readReminderLeadHours, writeReminderLeadHours } from "@/lib/event-reminders-db";
 import { readD1ReminderLeadHours, writeD1ReminderLeadHours } from "@/lib/cloudflare/event-reminders";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
@@ -28,7 +25,7 @@ export async function GET(request: NextRequest) {
     if (error) return error;
     if (!eventRemindersReady()) return NextResponse.json({ supported: false, hours: DEFAULT_REMINDER_LEAD_HOURS, options: [] }, { headers: NO_STORE });
     const actor = { userId: payload.userId, generation: payload.tv ?? 0 };
-    const hours = storageBackend() === "d1" ? await readD1ReminderLeadHours(actor) : await readReminderLeadHours(prisma!, actor.userId);
+    const hours = await readD1ReminderLeadHours(actor);
     if (hours === null) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE });
     return NextResponse.json({ supported: true, hours, options: REMINDER_LEAD_HOURS }, { headers: NO_STORE });
   } catch (error) {
@@ -52,7 +49,7 @@ export async function PATCH(request: NextRequest) {
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400, headers: NO_STORE });
     const actor = { userId: payload.userId, generation: payload.tv ?? 0 };
     const hours = parsed.data.hours as (typeof REMINDER_LEAD_HOURS)[number];
-    const saved = storageBackend() === "d1" ? await writeD1ReminderLeadHours(actor, hours) : await writeReminderLeadHours(prisma!, actor, hours);
+    const saved = await writeD1ReminderLeadHours(actor, hours);
     if (!saved) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE });
     return NextResponse.json({ supported: true, hours, options: REMINDER_LEAD_HOURS }, { headers: NO_STORE });
   } catch (error) {

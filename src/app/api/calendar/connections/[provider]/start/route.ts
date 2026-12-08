@@ -1,6 +1,4 @@
 import { NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import { createD1OAuthState } from "@/lib/cloudflare/calendar-oauth-state";
 import {
   MAX_CALENDAR_CONNECTIONS,
@@ -8,7 +6,6 @@ import {
 } from "@/lib/cloudflare/calendar-connections";
 import { checkRateLimit } from "@/lib/rate-limit-db";
 import { getProviderConfig, isOAuthProvider } from "@/lib/calendar-sync/config";
-import { createOAuthState } from "@/lib/calendar-sync/oauth";
 import { oauthFor } from "@/lib/calendar-sync/providers";
 import {
   authParentForSync,
@@ -47,38 +44,21 @@ export async function POST(request: NextRequest, context: RouteContext) {
         { "Retry-After": String(Math.ceil(limit.retryAfterMs / 1000)) },
       );
     }
-
-    const backend = storageBackend();
     const nativeConnections =
-      backend === "d1"
-        ? await readD1CalendarConnections({
-            userId: auth.user.id,
-            familyId: auth.user.family_id,
-            role: auth.user.role,
-            generation: auth.payload.tv ?? 0,
-          })
-        : null;
+      await readD1CalendarConnections({
+                    userId: auth.user.id,
+                    familyId: auth.user.family_id,
+                    role: auth.user.role,
+                    generation: auth.payload.tv ?? 0,
+                  });
     const existing =
-      backend === "d1"
-        ? nativeConnections?.find(
-            (connection) =>
-              connection.provider === provider && connection.is_mine,
-          )
-        : await prisma!.calendarConnection.findFirst({
-            where: {
-              family_id: auth.user.family_id,
-              user_id: auth.user.id,
-              provider,
-            },
-            select: { id: true },
-          });
+      nativeConnections?.find(
+                    (connection) =>
+                      connection.provider === provider && connection.is_mine,
+                  );
     if (!existing) {
       const count =
-        backend === "d1"
-          ? (nativeConnections?.length ?? 0)
-          : await prisma!.calendarConnection.count({
-              where: { family_id: auth.user.family_id },
-            });
+        (nativeConnections?.length ?? 0);
       if (count >= MAX_CALENDAR_CONNECTIONS) {
         return json(
           {
@@ -90,23 +70,18 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
 
     const nativeState =
-      backend === "d1"
-        ? await createD1OAuthState(
-            {
-              userId: auth.user.id,
-              familyId: auth.user.family_id,
-              generation: auth.payload.tv ?? 0,
-            },
-            provider,
-          )
-        : null;
-    const { state, codeChallenge } =
-      nativeState ??
-      (await createOAuthState(prisma, {
-        familyId: auth.user.family_id,
-        userId: auth.user.id,
-        provider,
-      }));
+      await createD1OAuthState(
+                    {
+                      userId: auth.user.id,
+                      familyId: auth.user.family_id,
+                      generation: auth.payload.tv ?? 0,
+                    },
+                    provider,
+                  );
+    // D1 refuses the state for a stale session or a moved account. This used
+    // to fall through to the removed PostgreSQL writer and answer 500.
+    if (!nativeState) return json({ error: "Unauthorized" }, 401);
+    const { state, codeChallenge } = nativeState;
     return json({
       authorize_url: oauthFor(provider).authorizeUrl(
         config,
