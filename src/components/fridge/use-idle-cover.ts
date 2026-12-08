@@ -42,7 +42,9 @@ export function useIdleCover({
       ? ambientState({ idleMs: Math.max(0, now - lastActive), now: new Date(now), display })
       : { ambient: false, dim: false }
   const covered = state.ambient || state.dim
-  coveredRef.current = covered
+  React.useLayoutEffect(() => {
+    coveredRef.current = covered
+  })
 
   React.useEffect(() => {
     if (!enabled) return

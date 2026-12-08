@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Star, Gift, Calendar, Sparkles, X, Hourglass } from "lucide-react";
 
@@ -246,7 +246,9 @@ export default function KidHome({
     new Set(),
   );
   const latestServerChores = useRef(serverChores);
-  latestServerChores.current = serverChores;
+  useLayoutEffect(() => {
+    latestServerChores.current = serverChores;
+  });
   // A successful Undo can follow refreshed completed props. Keep its server-
   // accepted reopen visible until the next refresh; verified rows always win.
   const [reopenedChores, setReopenedChores] = useState<{

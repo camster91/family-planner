@@ -68,7 +68,9 @@ export default function TodayLayoutEditor({
   const baseline = React.useRef(0);
   const [baselineView, setBaselineView] = React.useState(0);
   const previewRef = React.useRef(previewToday);
-  previewRef.current = previewToday;
+  React.useLayoutEffect(() => {
+    previewRef.current = previewToday;
+  });
   usePendingFormNavigationController(saving);
   React.useEffect(
     () => () => {
@@ -109,7 +111,9 @@ export default function TodayLayoutEditor({
     }
   };
   const captureLatestRef = React.useRef(captureLatest);
-  captureLatestRef.current = captureLatest;
+  React.useLayoutEffect(() => {
+    captureLatestRef.current = captureLatest;
+  });
   const previousOpen = React.useRef(false);
   React.useEffect(() => {
     const wasOpen = previousOpen.current;
