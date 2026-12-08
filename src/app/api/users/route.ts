@@ -1,23 +1,18 @@
-import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
 import { deletePrivateObject } from "@/lib/cloudflare/storage";
 import { findD1PublicUser, updateD1Profile } from "@/lib/cloudflare/accounts";
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { authenticateRequest } from "@/lib/api-auth";
 import { updateUserSchema } from "@/lib/validations";
-import { SAFE_USER_SELECT } from "@/lib/user-select";
 import {
   isGamificationOn,
   omitUserGamification,
 } from "@/lib/gamification-visibility";
 import { refusePairedDevice } from "@/lib/device-route";
 import { readIdempotencyKey } from "@/lib/idempotency";
-import { deleteMemberAccount } from "@/lib/account-deletion";
 import {
   checkFreshAuthorization,
-  deletionError,
-  runDeletion,
+  deletionError
 } from "@/lib/account-deletion-http";
 import {
   deleteD1MemberAccount,
@@ -37,12 +32,7 @@ export async function GET(request: NextRequest) {
     if (error) return error;
 
     const user =
-      storageBackend() === "d1"
-        ? await findD1PublicUser(await getD1Database(), payload.userId)
-        : await prisma!.user.findUnique({
-            where: { id: payload.userId },
-            select: SAFE_USER_SELECT,
-          });
+      await findD1PublicUser(await getD1Database(), payload.userId);
 
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
@@ -99,27 +89,21 @@ export async function PATCH(request: NextRequest) {
     }
 
     const user =
-      storageBackend() === "d1"
-        ? await updateD1Profile(
-            await getD1Database(),
-            payload.userId,
-            payload.tv ?? 0,
-            {
-              name:
-                typeof updateData.name === "string"
-                  ? updateData.name
-                  : undefined,
-              age:
-                "age" in updateData
-                  ? (updateData.age as number | null)
-                  : undefined,
-            },
-          )
-        : await prisma!.user.update({
-            where: { id: payload.userId },
-            data: updateData,
-            select: SAFE_USER_SELECT,
-          });
+      await updateD1Profile(
+                    await getD1Database(),
+                    payload.userId,
+                    payload.tv ?? 0,
+                    {
+                      name:
+                        typeof updateData.name === "string"
+                          ? updateData.name
+                          : undefined,
+                      age:
+                        "age" in updateData
+                          ? (updateData.age as number | null)
+                          : undefined,
+                    },
+                  );
 
     if (!user)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -178,54 +162,30 @@ export async function DELETE(request: NextRequest) {
     );
     if (refused) return refused;
 
-    if (storageBackend() === "d1") {
-      try {
-        const result = await deleteD1MemberAccount(payload.userId, {
-          database: await getD1Database(),
-          idempotencyKey: idem.key,
-          removeObject: deletePrivateObject,
-        });
-        return nativeDeletionResponse(
-          {
-            userId: payload.userId,
-            familyId: payload.family_id ?? null,
-            action: "account.delete",
-          },
-          {
-            success: true,
-            mode: result.mode,
-            filesRemoved: result.filesRemoved,
-            filesNotRemoved: result.filesNotRemoved,
-          },
-        );
-      } catch (error) {
-        if (error instanceof NativeAccountDeletionError)
-          return deletionError(error.status, error.code, error.message);
-        throw error;
-      }
+    try {
+      const result = await deleteD1MemberAccount(payload.userId, {
+        database: await getD1Database(),
+        idempotencyKey: idem.key,
+        removeObject: deletePrivateObject,
+      });
+      return nativeDeletionResponse(
+        {
+          userId: payload.userId,
+          familyId: payload.family_id ?? null,
+          action: "account.delete",
+        },
+        {
+          success: true,
+          mode: result.mode,
+          filesRemoved: result.filesRemoved,
+          filesNotRemoved: result.filesNotRemoved,
+        },
+      );
+    } catch (error) {
+      if (error instanceof NativeAccountDeletionError)
+        return deletionError(error.status, error.code, error.message);
+      throw error;
     }
-
-    return await runDeletion(
-      {
-        key: idem.key,
-        userId: payload.userId,
-        familyId: payload.family_id ?? null,
-        action: "account.delete",
-        hashBody: { mode: "account" },
-      },
-      async () => {
-        const result = await deleteMemberAccount(payload.userId);
-        return {
-          status: 200,
-          body: {
-            success: true,
-            mode: result.mode,
-            filesRemoved: result.filesRemoved,
-            filesNotRemoved: result.filesNotRemoved,
-          },
-        };
-      },
-    );
   } catch (error) {
     logRouteError("DELETE /api/users", error, getRequestId(request));
     return NextResponse.json(

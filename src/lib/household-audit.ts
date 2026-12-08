@@ -1,22 +1,4 @@
 import { randomUUID } from 'node:crypto'
-/**
- * Household audit history (#285, PR101 D-4; ADR-0008).
- *
- * What a parent changed in the household's settings, for parents to read
- * under Settings -> Recent changes (`GET /api/audit`). Rules:
- *
- * - Written in the SAME transaction as the change (callers pass their `tx`),
- *   so a row exists exactly when the change committed. Unlike the shared
- *   tablet's `DeviceAuditEvent` trail (`src/lib/device-audit.ts`, best effort,
- *   security events, 180 days), a failed audit write fails the change.
- * - `action` is a fixed vocabulary (`AUDIT_ACTIONS`). `summary` is one short
- *   sentence built here from a fixed template plus names only (a feature's
- *   title, a member's or a tablet's name, a role word). Never an email, a
- *   code, a token, a PIN, a place, a colour value or other free text.
- * - Kept 12 months (`AUDIT_RETENTION_MS`): older rows are pruned when a parent
- *   reads the history (no scheduled job). Deleted with the household.
- */
-import type { Prisma } from '@prisma/client'
 import { FEATURES, type FamilyFeatures, type FeatureKey } from '@/lib/features'
 
 import { AUDIT_ACTIONS, type AuditAction } from "@/lib/household-audit-contract";
@@ -42,8 +24,6 @@ export interface AuditEntry {
   summary: string
 }
 
-type AuditDb = Pick<Prisma.TransactionClient, 'auditLog'>
-
 /** Names are the only user text in a summary: one line, no control characters, clipped. */
 export function auditName(value: string | null | undefined, fallback: string): string {
   const clean = (value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -66,20 +46,6 @@ function toRow(entry: AuditEntry) {
     target_id: entry.targetId,
     summary: clip(entry.summary),
   }
-}
-
-/**
- * Record entries inside the caller's transaction. Errors propagate on purpose:
- * the change and its history commit or roll back together.
- */
-export async function writeAuditLog(db: AuditDb, entries: AuditEntry | AuditEntry[]): Promise<void> {
-  const list = Array.isArray(entries) ? entries : [entries]
-  if (list.length === 0) return
-  if (list.length === 1) {
-    await db.auditLog.create({ data: toRow(list[0]), select: { id: true } })
-    return
-  }
-  await db.auditLog.createMany({ data: list.map(toRow) })
 }
 
 /** Native callers put these effects after their current authority/source
@@ -230,57 +196,4 @@ export interface AuditEntryDto {
   targetId: string | null
   summary: string
   createdAt: string
-}
-
-type ReadDb = Pick<Prisma.TransactionClient, 'auditLog'>
-
-/**
- * One page of `familyId`'s history, newest first, after pruning rows past
- * retention. `nextCursor` is null on the last page.
- */
-export async function readAuditPage(
-  db: ReadDb,
-  familyId: string,
-  opts: { limit: number; cursor: AuditCursor | null; now: Date }
-): Promise<{ entries: AuditEntryDto[]; nextCursor: string | null }> {
-  const cutoff = new Date(opts.now.getTime() - AUDIT_RETENTION_MS)
-  await db.auditLog.deleteMany({ where: { family_id: familyId, created_at: { lt: cutoff } } })
-
-  const where: Prisma.AuditLogWhereInput = { family_id: familyId }
-  if (opts.cursor) {
-    where.OR = [
-      { created_at: { lt: opts.cursor.createdAt } },
-      { created_at: opts.cursor.createdAt, id: { lt: opts.cursor.id } },
-    ]
-  }
-  const rows = await db.auditLog.findMany({
-    where,
-    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
-    take: opts.limit + 1,
-    select: {
-      id: true,
-      action: true,
-      actor_kind: true,
-      actor_user_id: true,
-      target_type: true,
-      target_id: true,
-      summary: true,
-      created_at: true,
-      // Only a member of this household is named; a moved-away member reads as unknown.
-      actor: { select: { id: true, name: true, family_id: true } },
-    },
-  })
-  const page = rows.slice(0, opts.limit)
-  const entries = page.map((r) => ({
-    id: r.id,
-    action: r.action,
-    actorKind: r.actor_kind === 'device' ? ('device' as const) : ('person' as const),
-    actor: r.actor && r.actor.family_id === familyId ? { id: r.actor.id, name: r.actor.name } : null,
-    targetType: r.target_type,
-    targetId: r.target_id,
-    summary: r.summary,
-    createdAt: r.created_at.toISOString(),
-  }))
-  const last = page[page.length - 1]
-  return { entries, nextCursor: rows.length > opts.limit && last ? encodeAuditCursor(last) : null }
 }

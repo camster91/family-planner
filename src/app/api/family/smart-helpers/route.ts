@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { authenticateWithFamily, requireParent } from "@/lib/api-auth";
-import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
-import { prisma } from "@/lib/prisma";
 import { readBoundedJson } from "@/lib/bounded-body";
 import { claudeAiDeploymentReady } from "@/lib/ai/flags";
 import {
@@ -24,7 +22,7 @@ const body = z
   .strict();
 
 function db() {
-  return storageBackend() === "d1" ? getD1Database() : Promise.resolve(prisma!);
+  return getD1Database();
 }
 
 async function view(familyId: string) {

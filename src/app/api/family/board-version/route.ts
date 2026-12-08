@@ -1,6 +1,5 @@
 import { withRouteTelemetry } from "@/lib/route-telemetry";
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { checkRateLimit } from "@/lib/rate-limit-db";
 import { loadTodayBoard } from "@/app/dashboard/today/board-snapshot";
@@ -55,7 +54,7 @@ async function handleGET(request: NextRequest) {
       );
     }
 
-    const board = await loadTodayBoard(prisma!, {
+    const board = await loadTodayBoard({
       familyId: auth.user.family_id,
       role: auth.user.role,
       memberProtocol: requestedMemberProtocol(request),

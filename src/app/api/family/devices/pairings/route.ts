@@ -1,5 +1,4 @@
 import { NextRequest } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { checkRateLimit } from '@/lib/rate-limit-db'
 import { writeDeviceAudit } from '@/lib/device-audit'
 import { createPairing, formatPairingCode, normaliseLabel } from '@/lib/device-pairing'
@@ -45,7 +44,7 @@ export async function POST(request: NextRequest) {
     const perFamily = await checkRateLimit(`device-pair-create-fam:${familyId}`, 10, 60 * 60 * 1000)
     if (!perFamily.allowed) return rateLimited(perFamily)
 
-    const result = await createPairing(prisma!, { familyId, userId, label, now: deviceClock.now(), replacesDeviceId, generation: manager.generation })
+    const result = await createPairing({ familyId, userId, label, now: deviceClock.now(), replacesDeviceId, generation: manager.generation })
     if (!result.ok) {
       // Foreign and missing tablets are the same 404.
       if (result.code === 'REPLACE_NOT_FOUND') return deviceError(404, 'NOT_FOUND')
@@ -56,14 +55,14 @@ export async function POST(request: NextRequest) {
     }
 
     for (const pairingId of result.superseded) {
-      await writeDeviceAudit(prisma!, {
+      await writeDeviceAudit({
         familyId,
         actorUserId: userId,
         type: 'device.pairing_cancelled',
         metadata: { pairingId, reason: 'superseded' },
       })
     }
-    await writeDeviceAudit(prisma!, {
+    await writeDeviceAudit({
       familyId,
       actorUserId: userId,
       type: 'device.pairing_created',

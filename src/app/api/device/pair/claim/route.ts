@@ -1,5 +1,4 @@
 import { NextRequest } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { checkRateLimit } from '@/lib/rate-limit-db'
 import { getClientIp } from '@/lib/client-ip'
 import { log } from '@/lib/logger'
@@ -43,7 +42,7 @@ export async function POST(request: NextRequest) {
     const appVersion = typeof body?.appVersion === 'string' && body.appVersion.trim() ? body.appVersion.trim().slice(0, 32) : null
 
     const now = deviceClock.now()
-    const result = await claimPairing(prisma!, { code: body?.code, platform, appVersion, now })
+    const result = await claimPairing({ code: body?.code, platform, appVersion, now })
     if (!result.ok) {
       // System-wide failure counter: an alert, not a block.
       const failures = await checkRateLimit('device-pair-claim-fail:global', 500, 60 * 60 * 1000)
@@ -51,7 +50,7 @@ export async function POST(request: NextRequest) {
       return deviceError(400, 'PAIRING_CODE_INVALID')
     }
 
-    await writeDeviceAudit(prisma!, {
+    await writeDeviceAudit({
       familyId: result.familyId,
       type: 'device.pairing_claimed',
       metadata: { pairingId: result.pairingId, platform, appVersion },

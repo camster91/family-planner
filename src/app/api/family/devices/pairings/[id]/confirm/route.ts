@@ -1,5 +1,4 @@
 import { NextRequest } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { writeDeviceAudit } from '@/lib/device-audit'
 import { confirmPairing } from '@/lib/device-pairing'
 import { deviceClock, deviceError, deviceInternalError, deviceJson, killSwitch, readJson } from '@/lib/device-http'
@@ -25,7 +24,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return deviceError(400, 'VALIDATION_ERROR', { message: 'Enter the 4 digits shown on the tablet.' })
     }
 
-    const result = await confirmPairing(prisma!, {
+    const result = await confirmPairing({
       pairingId: id,
       familyId: manager.familyId,
       userId: manager.userId,
@@ -38,7 +37,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         return deviceError(404, 'NOT_FOUND')
       case 'confirmed':
         if (result.newly) {
-          await writeDeviceAudit(prisma!, {
+          await writeDeviceAudit({
             familyId: manager.familyId,
             actorUserId: manager.userId,
             type: 'device.pairing_confirmed',
@@ -54,7 +53,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         return deviceError(409, 'PAIRING_NOT_CLAIMED')
       case 'mismatch':
         if (result.cancelledNow) {
-          await writeDeviceAudit(prisma!, {
+          await writeDeviceAudit({
             familyId: manager.familyId,
             actorUserId: manager.userId,
             type: 'device.pairing_cancelled',

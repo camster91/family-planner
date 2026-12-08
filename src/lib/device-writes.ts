@@ -23,22 +23,17 @@
  * and a key is never shared between tablets or with a person.
  */
 import type { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { normalizeFeatures } from '@/lib/features'
 import { checkRateLimit } from '@/lib/rate-limit-db'
 import {
   idempotencyError,
-  readIdempotencyKey,
-  withIdempotency,
-  type EffectResult,
-  type EffectRun,
+  readIdempotencyKey
 } from '@/lib/idempotency'
 import { NO_STORE, deviceError, rateLimited, readJson } from '@/lib/device-http'
 import { authenticateDevice } from '@/lib/device-route'
 import type { DeviceActor } from '@/lib/device-session'
 import { isProfileChoreEnabled } from '@/lib/chore-profile'
 import { memberIdentityIdSchema } from '@/lib/member-subject-contract'
-import { storageBackend } from '@/lib/storage-backend'
 import { getD1Database } from '@/lib/cloudflare/database'
 import { readD1DeviceWriteGate } from '@/lib/cloudflare/device-writes'
 
@@ -84,102 +79,31 @@ export async function openDeviceWrite(
   if (!auth.ok) return auth
   const { actor } = auth
 
-  if (storageBackend() === 'd1') {
-    const db = await getD1Database()
-    const family = await db.prepare('SELECT device_writes_enabled,features FROM "Family" WHERE id=?1').bind(actor.familyId).first<{ device_writes_enabled: number | null; features: string | null }>()
-    if (!family?.device_writes_enabled) return { ok: false, response: deviceError(403, 'DEVICE_WRITES_OFF') }
-    if (!normalizeFeatures(family.features === null ? null : JSON.parse(family.features))[feature]) return { ok: false, response: deviceError(403, 'FEATURE_DISABLED') }
-    const limit = await checkRateLimit(`device-write:${actor.deviceId}`, DEVICE_WRITE_LIMIT, DEVICE_WRITE_WINDOW_MS)
-    if (!limit.allowed) return { ok: false, response: rateLimited(limit) }
-    const { key, error: keyError } = readIdempotencyKey(request)
-    if (keyError) return { ok: false, response: noStore(keyError) }
-    if (!key) return { ok: false, response: noStore(idempotencyError('IDEMPOTENCY_KEY_REQUIRED')) }
-    const raw = await readJson(request)
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, response: deviceError(400, 'VALIDATION_ERROR') }
-    const body = raw as Record<string, unknown>
-    if (options?.allowProfile && body.protocol === 2 && body.selection && typeof body.selection === 'object' && !Array.isArray(body.selection)) {
-      if (!isProfileChoreEnabled()) return { ok: false, response: deviceError(409, 'MEMBER_PROTOCOL_UNAVAILABLE') }
-      const selection = body.selection as Record<string, unknown>
-      const memberId = selection.memberId
-      if (Object.keys(body).length !== 2 || Object.keys(selection).length !== 1 || typeof memberId !== 'string' || !memberIdentityIdSchema.safeParse(memberId).success)
-        return { ok: false, response: deviceError(400, 'VALIDATION_ERROR') }
-      return { ok: true, ctx: { actor, key, body, profileMemberId: memberId } }
-    }
-    const memberId = body.actingMemberId
-    if (typeof memberId !== 'string' || !ID_PATTERN.test(memberId)) return { ok: false, response: deviceError(400, 'ACTING_MEMBER_INVALID') }
-    const gate = await readD1DeviceWriteGate(actor, feature, memberId, db)
-    if (!gate.ok) return { ok: false, response: deviceError(gate.status, gate.code as any) }
-    return { ok: true, ctx: { actor, key, body, member: gate.member } }
-  }
-
-  const family = await prisma!.family.findUnique({
-    where: { id: actor.familyId },
-    select: { device_writes_enabled: true, features: true },
-  })
+  const db = await getD1Database()
+  const family = await db.prepare('SELECT device_writes_enabled,features FROM "Family" WHERE id=?1').bind(actor.familyId).first<{ device_writes_enabled: number | null; features: string | null }>()
   if (!family?.device_writes_enabled) return { ok: false, response: deviceError(403, 'DEVICE_WRITES_OFF') }
-  if (!normalizeFeatures(family.features)[feature]) return { ok: false, response: deviceError(403, 'FEATURE_DISABLED') }
-
+  if (!normalizeFeatures(family.features === null ? null : JSON.parse(family.features))[feature]) return { ok: false, response: deviceError(403, 'FEATURE_DISABLED') }
   const limit = await checkRateLimit(`device-write:${actor.deviceId}`, DEVICE_WRITE_LIMIT, DEVICE_WRITE_WINDOW_MS)
   if (!limit.allowed) return { ok: false, response: rateLimited(limit) }
-
   const { key, error: keyError } = readIdempotencyKey(request)
   if (keyError) return { ok: false, response: noStore(keyError) }
   if (!key) return { ok: false, response: noStore(idempotencyError('IDEMPOTENCY_KEY_REQUIRED')) }
-
   const raw = await readJson(request)
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ok: false, response: deviceError(400, 'VALIDATION_ERROR') }
-  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, response: deviceError(400, 'VALIDATION_ERROR') }
   const body = raw as Record<string, unknown>
   if (options?.allowProfile && body.protocol === 2 && body.selection && typeof body.selection === 'object' && !Array.isArray(body.selection)) {
     if (!isProfileChoreEnabled()) return { ok: false, response: deviceError(409, 'MEMBER_PROTOCOL_UNAVAILABLE') }
     const selection = body.selection as Record<string, unknown>
     const memberId = selection.memberId
-    if (
-      Object.keys(body).length !== 2 ||
-      Object.keys(selection).length !== 1 ||
-      typeof memberId !== 'string' ||
-      !memberIdentityIdSchema.safeParse(memberId).success
-    ) return { ok: false, response: deviceError(400, 'VALIDATION_ERROR') }
+    if (Object.keys(body).length !== 2 || Object.keys(selection).length !== 1 || typeof memberId !== 'string' || !memberIdentityIdSchema.safeParse(memberId).success)
+      return { ok: false, response: deviceError(400, 'VALIDATION_ERROR') }
     return { ok: true, ctx: { actor, key, body, profileMemberId: memberId } }
   }
   const memberId = body.actingMemberId
-  if (typeof memberId !== 'string' || !ID_PATTERN.test(memberId)) {
-    return { ok: false, response: deviceError(400, 'ACTING_MEMBER_INVALID') }
-  }
-  const member = await prisma!.user.findFirst({
-    where: { id: memberId, family_id: actor.familyId },
-    select: { id: true, name: true },
-  })
-  if (!member) return { ok: false, response: deviceError(400, 'ACTING_MEMBER_INVALID') }
-
-  return { ok: true, ctx: { actor, key, body, member } }
-}
-
-/**
- * Run a tablet write at most once per (device, key). `action` is the fixed
- * idempotency action name; `hashed` is the validated request (route id
- * included), which is hashed, never stored.
- */
-export async function runDeviceWrite(
-  ctx: DeviceWriteContext,
-  action: string,
-  hashed: Record<string, unknown>,
-  /**
-   * `run.recordId` is the idempotency record holding the lock. It is stable for
-   * the life of the key, including a takeover after a crash, so an effect that
-   * creates a row can stamp it and find that row again on a retry.
-   */
-  effect: (run: EffectRun) => Promise<EffectResult>
-): Promise<NextResponse> {
-  const res = await withIdempotency(
-    prisma!,
-    ctx.key,
-    { scope: `device:${ctx.actor.deviceId}`, familyId: ctx.actor.familyId, userId: null, action },
-    hashed,
-    effect
-  )
-  return noStore(res)
+  if (typeof memberId !== 'string' || !ID_PATTERN.test(memberId)) return { ok: false, response: deviceError(400, 'ACTING_MEMBER_INVALID') }
+  const gate = await readD1DeviceWriteGate(actor, feature, memberId, db)
+  if (!gate.ok) return { ok: false, response: deviceError(gate.status, gate.code as any) }
+  return { ok: true, ctx: { actor, key, body, member: gate.member } }
 }
 
 function noStore(res: NextResponse): NextResponse {

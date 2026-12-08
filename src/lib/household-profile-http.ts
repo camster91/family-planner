@@ -1,4 +1,3 @@
-import { storageBackend } from "@/lib/storage-backend";
 import { manageD1HouseholdProfile, listD1HouseholdProfiles } from "@/lib/cloudflare/household-profiles";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -10,14 +9,12 @@ import { idempotencyError, readIdempotencyKey } from "@/lib/idempotency";
 import {
   HouseholdProfileError,
   householdProfileCommand,
-  manageHouseholdProfile,
   type PublicHouseholdProfile,
 } from "@/lib/household-profile-management";
 import {
   isProfileAgeAllowed,
   profileRoleSchema,
 } from "@/lib/member-subject-contract";
-import { prisma } from "@/lib/prisma";
 import { isProfileAccountLinkEnabled } from "@/lib/profile-account-link-gate";
 import {
   isProfileChoreEnabled,
@@ -254,9 +251,7 @@ export async function runProfileCommand(
     // The command owns the transaction and replay record. Do not wrap this in
     // withIdempotency: nesting would create a second lock and split the effect.
     const actor = { userId: auth.user.id, familyId: auth.user.family_id, tokenVersion: auth.payload.tv ?? 0 };
-    const result = storageBackend() === "d1"
-      ? await manageD1HouseholdProfile(actor, key, input)
-      : await manageHouseholdProfile(prisma!, actor, key, input);
+    const result = await manageD1HouseholdProfile(actor, key, input);
     const headers: Record<string, string> = { ...NO_STORE };
     if (result.replayed) headers["Idempotency-Replayed"] = "true";
     const status = isRecord(input) && input.action === "create" ? 201 : 200;
@@ -316,30 +311,7 @@ export async function listProfiles(
   auth: ProfileAuth,
 ): Promise<NextResponse> {
   try {
-    const profiles = storageBackend() === "d1"
-      ? await listD1HouseholdProfiles({ userId: auth.user.id, familyId: auth.user.family_id, tokenVersion: auth.payload.tv ?? 0 })
-      : await prisma!.householdMember.findMany({
-      where: {
-        family_id: auth.user.family_id,
-        legacy_mapping: { is: null },
-        account_link: { is: null },
-        erasure_user_id: null,
-      },
-      select: {
-        id: true,
-        family_id: true,
-        name: true,
-        role: true,
-        age: true,
-        archived_at: true,
-        revision: true,
-      },
-      orderBy: [
-        { archived_at: { sort: "asc", nulls: "first" } },
-        { name: "asc" },
-        { id: "asc" },
-      ],
-    });
+    const profiles = await listD1HouseholdProfiles({ userId: auth.user.id, familyId: auth.user.family_id, tokenVersion: auth.payload.tv ?? 0 });
     const dtos = profiles.map(toProfileDto);
     if (dtos.some((profile): profile is null => profile === null)) {
       return apiError(

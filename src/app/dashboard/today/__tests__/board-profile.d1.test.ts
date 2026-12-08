@@ -62,8 +62,8 @@ async function withProfileGate<T>(enabled: boolean, run: () => Promise<T>): Prom
 
 describe("Today profile subjects on D1", () => {
   const d1 = useD1();
-  type Options = Parameters<typeof loadTodayBoard>[1];
-  const load = (options: Options) => loadTodayBoard(d1.db as unknown as Parameters<typeof loadTodayBoard>[0], options);
+  type Options = Parameters<typeof loadTodayBoard>[0];
+  const load = (options: Options) => loadTodayBoard(options, d1.db);
   const profileChore = (id: string, familyId: string, title: string, memberId: string, createdBy: string, due = DUE) => ({
     id, family_id: familyId, title, assigned_to: null, assigned_member_id: memberId, member_subject_erased: false, due_date: due, created_by: createdBy,
   });

@@ -11,7 +11,6 @@
  *   cookie is refused with 403, so a tablet can never manage devices.
  */
 import type { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { authenticateRequest } from '@/lib/api-auth'
 import { isParentRole } from '@/lib/role-capabilities'
 import { deviceClock, deviceError } from '@/lib/device-http'
@@ -35,7 +34,7 @@ type Fail = { ok: false; response: NextResponse }
 export type AuthenticatedDevice = { ok: true; actor: DeviceActor; device: DeviceRow }
 
 export async function authenticateDevice(request: NextRequest): Promise<AuthenticatedDevice | Fail> {
-  const result = await resolveDeviceAccess(prisma!, readDeviceCookies(request), deviceClock.now())
+  const result = await resolveDeviceAccess(readDeviceCookies(request), deviceClock.now())
   if (result.ok) return result
   const response = deviceError(result.status, result.code)
   if (result.code === 'DEVICE_REVOKED' || result.code === 'DEVICE_SESSION_INVALID') clearDeviceCookies(response)
@@ -47,7 +46,6 @@ export async function requireElevation(
   resolved: AuthenticatedDevice
 ): Promise<{ ok: true; actor: ElevatedParentActor } | Fail> {
   const result = await resolveElevation(
-    prisma!,
     resolved,
     request.headers.get(DEVICE_ELEVATION_HEADER),
     deviceClock.now()

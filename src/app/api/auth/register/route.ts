@@ -1,10 +1,8 @@
 import { getD1Database } from '@/lib/cloudflare/database'
 import { createD1Registration, findD1Account, findD1RegistrationInvite } from '@/lib/cloudflare/accounts'
 import { randomUUID } from 'node:crypto'
-import { storageBackend } from '@/lib/storage-backend'
 import { PRODUCT_BRAND } from '@/lib/brand'
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { sendAccountMail } from '@/lib/notification-delivery'
 import { escapeHtml } from '@/lib/escape-html'
 import { brandedEmailHtml, emailButton } from '@/lib/email-layout'
@@ -13,8 +11,7 @@ import { attachSessionCookie } from '@/lib/api-auth'
 import { checkRateLimit } from '@/lib/rate-limit-db'
 import { getClientIp } from '@/lib/client-ip'
 import { registerSchema } from '@/lib/validations'
-import { lockHouseholdForJoin } from '@/lib/household-lock'
-import { auditSummary, writeAuditLog } from '@/lib/household-audit'
+import { auditSummary } from '@/lib/household-audit'
 import { recordBetaMetric } from '@/lib/beta-metrics'
 import { hashInviteToken, normalizeEmail, normalizeInviteToken } from '@/lib/family-invite'
 import { deviceClock, deviceError, isSharedDeviceEnabled } from '@/lib/device-http'
@@ -37,7 +34,7 @@ export async function POST(request: NextRequest) {
   try {
     // Shared tablet (#240, O-13): registration can issue a person session
     // (invite branch), so a paired device is refused exactly like login.
-    if (await isPairedDeviceRequest(prisma!, request, deviceClock.now(), isSharedDeviceEnabled())) {
+    if (await isPairedDeviceRequest(request, deviceClock.now(), isSharedDeviceEnabled())) {
       return deviceError(409, 'DEVICE_MODE_LOGIN_BLOCKED')
     }
 
@@ -58,20 +55,7 @@ export async function POST(request: NextRequest) {
 
     let invite: { id: string; family_id: string; role: string; email: string; family: { name: string } } | null = null
     if (inviteToken) {
-      const found = storageBackend() === 'd1'
-        ? await findD1RegistrationInvite(await getD1Database(), hashInviteToken(inviteToken))
-        : await prisma!.familyInvite.findUnique({
-        where: { token_hash: hashInviteToken(inviteToken) },
-        select: {
-          id: true,
-          family_id: true,
-          role: true,
-          email: true,
-          expires_at: true,
-          accepted_at: true,
-          family: { select: { name: true } },
-        },
-      })
+      const found = await findD1RegistrationInvite(await getD1Database(), hashInviteToken(inviteToken))
       if (!found || found.accepted_at || found.expires_at < new Date()) {
         return NextResponse.json({ error: 'Invite not found or expired' }, { status: 400 })
       }
@@ -84,9 +68,7 @@ export async function POST(request: NextRequest) {
       invite = found
     }
 
-    const existing = storageBackend() === 'd1'
-      ? await findD1Account(await getD1Database(), email)
-      : await prisma!.user.findUnique({ where: { email } })
+    const existing = await findD1Account(await getD1Database(), email)
     if (existing) {
       return NextResponse.json({ error: 'Email already registered' }, { status: 409 })
     }
@@ -103,72 +85,25 @@ export async function POST(request: NextRequest) {
       createData.family_id = invite.family_id
     }
     let user
-    if (storageBackend() === 'd1') {
-      try {
-        user = await createD1Registration(await getD1Database(), {
-          userId: randomUUID(), email, passwordHash: hashed, name, now: Date.now(),
-          inviteTokenHash: inviteToken ? hashInviteToken(inviteToken) : undefined,
-          auditId: randomUUID(),
-          auditSummaries: {
-            parent: auditSummary.memberJoined(name, 'parent'),
-            teen: auditSummary.memberJoined(name, 'teen'),
-            child: auditSummary.memberJoined(name, 'child'),
-          },
-        })
-      } catch (error) {
-        if (error instanceof Error && error.message.includes('UNIQUE constraint failed: User.email')) {
-          return NextResponse.json({ error: 'Email already registered' }, { status: 409 })
-        }
-        throw error
-      }
-      if (!user) return NextResponse.json({ error: 'Invite not found or expired' }, { status: 400 })
-      if (invite && user.family_id) await recordBetaMetric(prisma!, user.family_id, 'member_joined')
-    } else if (invite) {
-      // Invite path: create the member and consume the invite in one
-      // transaction under the household membership lock, so the account can
-      // never be created into a household that a concurrent deletion is
-      // removing (src/lib/household-lock.ts, ACCOUNT_DELETION.md).
-      const inviteId = invite.id
-      const familyId = invite.family_id
-      user = await prisma!.$transaction(async (tx) => {
-        if (!(await lockHouseholdForJoin(tx, familyId))) return null
-        const consumed = await tx.familyInvite.updateMany({
-          where: { id: inviteId, accepted_at: null, expires_at: { gt: new Date() } },
-          data: { accepted_at: new Date() },
-        })
-        if (consumed.count === 0) return null
-        const created = await tx.user.create({ data: { ...createData, email_verified: true } as any })
-        // Household audit history (#285): the new member and their role, in this locked transaction.
-        await writeAuditLog(tx, {
-          familyId,
-          actorUserId: created.id,
-          actorKind: 'person',
-          action: 'member.joined',
-          targetType: 'member',
-          targetId: created.id,
-          summary: auditSummary.memberJoined(created.name, created.role),
-        })
-        return created
+    try {
+      user = await createD1Registration(await getD1Database(), {
+        userId: randomUUID(), email, passwordHash: hashed, name, now: Date.now(),
+        inviteTokenHash: inviteToken ? hashInviteToken(inviteToken) : undefined,
+        auditId: randomUUID(),
+        auditSummaries: {
+          parent: auditSummary.memberJoined(name, 'parent'),
+          teen: auditSummary.memberJoined(name, 'teen'),
+          child: auditSummary.memberJoined(name, 'child'),
+        },
       })
-      if (!user) {
-        return NextResponse.json({ error: 'Invite not found or expired' }, { status: 400 })
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('UNIQUE constraint failed: User.email')) {
+        return NextResponse.json({ error: 'Email already registered' }, { status: 409 })
       }
-      // Beta usage counts (#287): after the commit; never fails the request.
-      await recordBetaMetric(prisma!, familyId, 'member_joined')
-    } else {
-      try {
-        createData.email_verified = false
-        user = await prisma!.user.create({ data: createData as any })
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e)
-        if (msg.includes('email_verified') || msg.includes('does not exist')) {
-          delete createData.email_verified
-          user = await prisma!.user.create({ data: createData as any })
-        } else {
-          throw e
-        }
-      }
+      throw error
     }
+    if (!user) return NextResponse.json({ error: 'Invite not found or expired' }, { status: 400 })
+    if (invite && user.family_id) await recordBetaMetric(user.family_id, 'member_joined')
 
     if (invite) {
       const { password: _pw, reset_token, reset_token_expires, verify_token, verify_token_expires, token_version, ...safeUser } = user as typeof user & {

@@ -1,6 +1,5 @@
 import { withRouteTelemetry } from "@/lib/route-telemetry";
 import { NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { loadTodayBoard } from "@/app/dashboard/today/board-snapshot";
 import {
   requestedMemberProtocol,
@@ -46,7 +45,7 @@ async function handleGET(request: NextRequest) {
     );
     if (!limit.allowed) return rateLimited(limit);
 
-    const board = await loadTodayBoard(prisma!, {
+    const board = await loadTodayBoard({
       familyId: auth.actor.familyId,
       audience: "device",
       memberProtocol: requestedMemberProtocol(request),

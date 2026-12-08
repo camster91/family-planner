@@ -11,7 +11,6 @@ let mockRole = 'teen'
 jest.mock('@/lib/session', () => ({
   resolveSession: jest.fn(async (p: any) => ({ ...p, role: mockRole, family_id: 'fam-1' })),
 }))
-jest.mock('@/lib/prisma', () => ({ prisma: undefined }))
 
 import { middleware } from '@/middleware'
 import { signToken } from '@/lib/auth'

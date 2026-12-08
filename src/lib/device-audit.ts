@@ -1,14 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { storageBackend } from "@/lib/storage-backend";
-/**
- * Shared-device audit trail (SHARED_DEVICE.md §10).
- *
- * Fixed vocabulary, fixed metadata keys per type. Never names, free text,
- * codes, PINs, tokens, IPs or user agents. Writes are best effort: an audit
- * failure is logged and never turns a security action (revocation, reuse
- * detection, lockout) into an error for the caller.
- */
-import type { Prisma, PrismaClient } from "@prisma/client";
 import { log } from "@/lib/logger";
 
 type PairingCancelReason =
@@ -85,9 +75,6 @@ export type DeviceAuditEntry =
   | { type: "parent_pin.cleared_by_reset"; metadata: Record<string, never> };
 
 export type DeviceAuditType = DeviceAuditEntry["type"];
-
-type AuditDb = Pick<PrismaClient, "deviceAuditEvent">;
-
 export type DeviceAuditInput = DeviceAuditEntry & {
   familyId: string;
   deviceId?: string | null;
@@ -99,28 +86,12 @@ export type DeviceAuditInput = DeviceAuditEntry & {
 };
 
 export async function writeDeviceAudit(
-  db: AuditDb,
   entry: DeviceAuditInput,
 ): Promise<void> {
   try {
-    if (storageBackend() === "d1") {
-      const { getD1Database } = await import("@/lib/cloudflare/database");
-      await writeD1DeviceAudit(await getD1Database(), entry);
-      return;
-    }
-    await db.deviceAuditEvent.create({
-      data: {
-        family_id: entry.familyId,
-        device_id: entry.deviceId ?? null,
-        actor_user_id: entry.actorUserId ?? null,
-        subject_member_id: entry.subjectMemberId ?? null,
-        subject_member_erased: entry.subjectMemberErased ?? false,
-        type: entry.type,
-        metadata: entry.metadata as Prisma.InputJsonValue,
-        ...(entry.at ? { created_at: entry.at } : {}),
-      },
-      select: { id: true },
-    });
+    const { getD1Database } = await import("@/lib/cloudflare/database");
+    await writeD1DeviceAudit(await getD1Database(), entry);
+    return;
   } catch (error) {
     // `type` is the fixed audit event name; the error is reduced to its class name and code.
     log.error("device.audit_write_failed", error, { type: entry.type });

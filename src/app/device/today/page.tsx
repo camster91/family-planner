@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { after } from "next/server";
 import { cookies } from "next/headers";
-import { prisma } from "@/lib/prisma";
 import { describeError, log } from "@/lib/logger";
 import { refreshStaleSubscriptions } from "@/lib/calendar-import/sync";
 import { deviceClock, isSharedDeviceEnabled } from "@/lib/device-http";
@@ -34,7 +33,6 @@ export default async function DeviceTodayPage() {
   if (hasAccessCookie) {
     try {
       const resolved = await resolveDeviceAccess(
-        prisma!,
         readDeviceCookies({ cookies: cookieStore }),
         deviceClock.now(),
       );

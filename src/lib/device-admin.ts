@@ -1,9 +1,3 @@
-/**
- * Parent-facing device list shapes (SHARED_DEVICE.md §7, §12.1). Explicit
- * selects only; never token hashes or elevation columns.
- */
-import type { PrismaClient } from '@prisma/client'
-
 export const DEVICE_LIST_SELECT = {
   id: true,
   label: true,
@@ -44,25 +38,4 @@ export function serializeDevice(row: DeviceListRow, hasLiveSession: boolean) {
     revokedAt: row.revoked_at ? row.revoked_at.toISOString() : null,
     revokeReason: row.revoke_reason,
   }
-}
-
-/** Devices (of `familyId`) that still hold a refreshable session generation. */
-export async function devicesWithLiveSession(
-  db: Pick<PrismaClient, 'deviceSession'>,
-  familyId: string,
-  deviceIds: string[],
-  now: Date
-): Promise<Set<string>> {
-  if (deviceIds.length === 0) return new Set()
-  const live = await db.deviceSession.findMany({
-    where: {
-      device_id: { in: deviceIds },
-      family_id: familyId,
-      revoked_at: null,
-      rotated_at: null,
-      refresh_expires_at: { gt: now },
-    },
-    select: { device_id: true },
-  })
-  return new Set(live.map((s) => s.device_id))
 }

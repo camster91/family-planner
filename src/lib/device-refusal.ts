@@ -9,7 +9,6 @@
  * expiry rules in `isPairedDeviceRequest`.
  */
 import type { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import {
   deviceClock,
   deviceError,
@@ -26,7 +25,6 @@ export async function hasLivePairedDevice(
   request: DeviceCookieSource,
 ): Promise<boolean> {
   return isPairedDeviceRequest(
-    prisma!,
     request,
     deviceClock.now(),
     isSharedDeviceEnabled(),

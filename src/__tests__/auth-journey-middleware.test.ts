@@ -11,7 +11,6 @@ jest.mock('next/server', () => require('@/__tests__/helpers/two-household').next
 jest.mock('@/lib/session', () => ({
   resolveSession: jest.fn(async (p: any) => ({ ...p, role: 'parent', family_id: null })),
 }))
-jest.mock('@/lib/prisma', () => ({ prisma: undefined }))
 
 import { middleware } from '@/middleware'
 import { signToken } from '@/lib/auth'

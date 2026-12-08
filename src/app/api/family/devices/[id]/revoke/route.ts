@@ -1,9 +1,6 @@
-import { storageBackend } from '@/lib/storage-backend'
 import { NextRequest } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { checkRateLimit } from '@/lib/rate-limit-db'
 import type { RevokeReason } from '@/lib/device-audit'
-import { DEVICE_LIST_SELECT, serializeDevice } from '@/lib/device-admin'
 import {
   deviceClock,
   deviceError,
@@ -14,8 +11,6 @@ import {
   readJson,
 } from '@/lib/device-http'
 import { requireDeviceManager } from '@/lib/device-route'
-import { revokeDevice } from '@/lib/device-session'
-import { auditSummary, writeAuditLog } from '@/lib/household-audit'
 import { getRequestId } from '@/lib/request-id'
 
 // Request reasons map onto the fixed audit vocabulary (§10); "other" is a plain parent removal.
@@ -46,40 +41,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const limit = await checkRateLimit(`device-revoke:${userId}`, 30, 60 * 60 * 1000)
     if (!limit.allowed) return rateLimited(limit)
 
-    if (storageBackend() === 'd1') {
-      const { manageD1Device } = await import('@/lib/cloudflare/device-management')
-      const result = await manageD1Device({kind:'person',actor:manager},{kind:'revoke',id,reason},deviceClock.now())
-      return result.body ? deviceJson(result.body) : deviceError(result.status,result.code!,{message:result.message})
-    }
-
-    const existing = await prisma!.householdDevice.findFirst({
-      where: { id, family_id: familyId },
-      select: { id: true },
-    })
-    if (!existing) return deviceError(404, 'NOT_FOUND')
-
+    const { manageD1Device } = await import('@/lib/cloudflare/device-management')
+    const result = await manageD1Device({kind:'person',actor:manager},{kind:'revoke',id,reason},deviceClock.now())
+    return result.body ? deviceJson(result.body) : deviceError(result.status,result.code!,{message:result.message})
     // Household audit history (#285): only when this call removed it, in the same transaction.
     // The label is read after the revoke's row update, which waited for any
     // overlapping rename to commit, so the row names the tablet's final label.
-    await revokeDevice(
-      prisma!,
-      { deviceId: id, familyId, revokedBy: userId, reason, now: deviceClock.now() },
-      async (tx) => {
-        const row = await tx.householdDevice.findFirst({ where: { id, family_id: familyId }, select: { label: true } })
-        await writeAuditLog(tx, {
-          familyId,
-          actorUserId: userId,
-          actorKind: 'person',
-          action: 'device.removed',
-          targetType: 'device',
-          targetId: id,
-          summary: auditSummary.deviceRemoved(row?.label, reason),
-        })
-      }
-    )
-
-    const row = await prisma!.householdDevice.findFirst({ where: { id, family_id: familyId }, select: DEVICE_LIST_SELECT })
-    return deviceJson({ device: row ? serializeDevice(row, false) : null })
   } catch (error) {
     return deviceInternalError('family_devices.revoke', error, getRequestId(request))
   }

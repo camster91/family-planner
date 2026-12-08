@@ -1,7 +1,6 @@
 import jwt from 'jsonwebtoken'
 import bcrypt from 'bcryptjs'
 import { randomUUID } from 'node:crypto'
-import { storageBackend } from './storage-backend'
 import type {
   LocalPasswordComputeAdapter,
   PasswordComputeServiceBinding,
@@ -88,11 +87,8 @@ export interface TokenPayload {
 }
 
 async function configuredPasswordCompute(): Promise<LocalPasswordComputeAdapter | null> {
-  // PostgreSQL/local test execution retains the existing in-process bcrypt
-  // behavior. Native D1 is the Cloudflare production path and must have the
-  // private compute service configured; it never silently falls back to HTTP
-  // bcrypt when that binding is absent.
-  if (storageBackend() !== 'd1') return null
+  // The Cloudflare Worker must have the private compute service configured; it
+  // never silently falls back to in-request bcrypt when that binding is absent.
   const { getCloudflareContext } = await import('@opennextjs/cloudflare')
   const { createPasswordComputeServiceAdapter } = await import('./cloudflare/local-password-compute')
   const { env } = getCloudflareContext()
