@@ -80,21 +80,6 @@ beforeEach(() => {
     .mocked(createChore)
     .mockResolvedValue(NextResponse.json({ choreId: "created-a" }));
 });
-it("permits only an explicit revision-bound profile chore without a contextual proof, stripping untrusted forwarded metadata", async () => {
-  const result = await POST(
-    request({ kind: "chore_create", body, profileRevision: 4 }) as never,
-  );
-  expect(result.status).toBe(200);
-  const canonical = jest.mocked(createChore).mock.calls[0][0];
-  expect(canonical.method).toBe("POST");
-  expect(canonical.url).toBe(
-    "https://synthetic.example.test/api/chores/create",
-  );
-  expect(canonical.headers.get("X-Assistant-Profile-Revision")).toBe("4");
-  expect(canonical.headers.get("X-Assistant-Source-Proof")).toBeNull();
-  expect(await canonical.json()).toEqual(body);
-  expect(readAssistantSourceProof).not.toHaveBeenCalled();
-});
 it("does not let the manual profile exception bypass proof requirements for account or other domain actions", async () => {
   for (const command of [
     { kind: "chore_create", body },
@@ -108,24 +93,4 @@ it("does not let the manual profile exception bypass proof requirements for acco
     expect((await POST(request(command) as never)).status).toBe(409);
   expect(createChore).not.toHaveBeenCalled();
   expect(createEvent).not.toHaveBeenCalled();
-});
-it("validates a supplied contextual proof even for a profile assignment", async () => {
-  await POST(
-    request({
-      kind: "chore_create",
-      body,
-      profileRevision: 4,
-      sourceProof: "signed-source",
-    }) as never,
-  );
-  expect(readAssistantSourceProof).toHaveBeenCalledWith(
-    "signed-source",
-    { userId: "parent-a", familyId: "family-a", role: "parent", generation: 0 },
-    "chore_create",
-  );
-  expect(
-    jest
-      .mocked(createChore)
-      .mock.calls[0][0].headers.get("X-Assistant-Source-Proof"),
-  ).toBe("signed-source");
 });

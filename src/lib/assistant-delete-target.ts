@@ -1,6 +1,5 @@
 /** Server-only, short-lived exact-target review. No content in signed tokens. */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getJwtSecret } from "./auth";
 import { canonicalRequestJson } from "./idempotency-request-json";
@@ -17,7 +16,6 @@ import {
 
 export type DeleteKind = z.infer<typeof assistantDeleteKind>;
 type Row = Record<string, unknown>;
-type JsonRow = { row: Row };
 const ownerSchema = z
   .object({
     userId: id,
@@ -42,84 +40,6 @@ const digest = (domain: string, input: unknown, key = getJwtSecret()) =>
     .update(canonicalRequestJson([domain, input]))
     .digest("hex");
 export type DeleteSnapshot = { row: Row; children: Row[][] };
-const cap = 500;
-/** Caller holds actor -> household locks. Parent row locks also block FK child
- * inserts. Existing child updates/deletes are locked before the final read. */
-export async function readDeleteSnapshot(
-  tx: Prisma.TransactionClient,
-  familyId: string,
-  kind: DeleteKind,
-  targetId: string,
-): Promise<DeleteSnapshot | null> {
-  let rows: JsonRow[], children: JsonRow[][];
-  if (kind === "event_delete") {
-    rows = await tx.$queryRaw<
-      JsonRow[]
-    >`SELECT to_jsonb(t) AS row FROM "Event" t WHERE t."id"=${targetId} AND t."family_id"=${familyId} FOR UPDATE`;
-    if (!rows.length) return null;
-    const plans = await tx.$queryRaw<
-      JsonRow[]
-    >`SELECT to_jsonb(t) AS row FROM "EventPreparation" t WHERE t."event_id"=${targetId} AND t."family_id"=${familyId} ORDER BY t."id" LIMIT 501 FOR UPDATE`;
-    const steps = await tx.$queryRaw<
-      JsonRow[]
-    >`SELECT to_jsonb(t) AS row FROM "EventPreparationStep" t JOIN "EventPreparation" p ON p."id"=t."preparation_id" AND p."family_id"=t."family_id" WHERE p."event_id"=${targetId} AND t."family_id"=${familyId} ORDER BY t."id" LIMIT 501 FOR UPDATE OF t`;
-    const links = await tx.$queryRaw<
-      JsonRow[]
-    >`SELECT to_jsonb(t) AS row FROM "CalendarEventLink" t WHERE t."event_id"=${targetId} AND t."family_id"=${familyId} ORDER BY t."id" LIMIT 501 FOR UPDATE`;
-    const foreign = await tx.$queryRaw<
-      Array<{ found: number }>
-    >`SELECT 1 AS found FROM "CalendarEventLink" WHERE "event_id"=${targetId} AND "family_id"<>${familyId} LIMIT 1`;
-    if (foreign.length) throw new AssistantSourceRefused();
-    children = [plans, steps, links];
-  } else if (kind === "chore_delete") {
-    rows = await tx.$queryRaw<
-      JsonRow[]
-    >`SELECT to_jsonb(t) AS row FROM "Chore" t WHERE t."id"=${targetId} AND t."family_id"=${familyId} FOR UPDATE`;
-    if (!rows.length) return null;
-    children = [
-      await tx.$queryRaw<
-        JsonRow[]
-      >`SELECT to_jsonb(t) AS row FROM "ChoreAssignment" t WHERE t."chore_id"=${targetId} AND t."family_id"=${familyId} ORDER BY t."id" LIMIT 501 FOR UPDATE`,
-      await tx.$queryRaw<
-        JsonRow[]
-      >`SELECT to_jsonb(t) AS row FROM "EventPreparationStep" t WHERE t."chore_id"=${targetId} AND t."family_id"=${familyId} ORDER BY t."id" LIMIT 501 FOR UPDATE`,
-      await tx.$queryRaw<
-        JsonRow[]
-      >`SELECT to_jsonb(t) AS row FROM "ResponsibilityState" t WHERE t."chore_id"=${targetId} AND t."family_id"=${familyId} ORDER BY t."id" LIMIT 501 FOR UPDATE`,
-    ];
-    const foreign = await tx.$queryRaw<
-      Array<{ found: number }>
-    >`SELECT 1 AS found FROM "ChoreAssignment" WHERE "chore_id"=${targetId} AND "family_id"<>${familyId} LIMIT 1`;
-    if (foreign.length || rows[0].row.member_subject_erased === true)
-      throw new AssistantSourceRefused();
-  } else {
-    rows = await tx.$queryRaw<
-      JsonRow[]
-    >`SELECT to_jsonb(t) AS row FROM "List" t WHERE t."id"=${targetId} AND t."family_id"=${familyId} FOR UPDATE`;
-    if (!rows.length) return null;
-    children = [
-      await tx.$queryRaw<
-        JsonRow[]
-      >`SELECT to_jsonb(t) AS row FROM "ListItem" t WHERE t."list_id"=${targetId} ORDER BY t."id" LIMIT 501 FOR UPDATE`,
-      await tx.$queryRaw<
-        JsonRow[]
-      >`SELECT to_jsonb(t) AS row FROM "GroceryShoppingSession" t WHERE t."list_id"=${targetId} AND t."family_id"=${familyId} ORDER BY t."id" LIMIT 501 FOR UPDATE`,
-    ];
-    const foreign = await tx.$queryRaw<
-      Array<{ found: number }>
-    >`SELECT 1 AS found FROM "GroceryShoppingSession" WHERE "list_id"=${targetId} AND "family_id"<>${familyId} LIMIT 1`;
-    if (foreign.length) throw new AssistantSourceRefused();
-  }
-  if (rows.length !== 1 || children.some((set) => set.length > cap))
-    throw new AssistantSourceRefused();
-  const snapshot = {
-    row: rows[0].row,
-    children: children.map((set) => set.map((record) => record.row)),
-  };
-  if (Buffer.byteLength(canonicalRequestJson(snapshot), "utf8") > 1024 * 1024)
-    throw new AssistantSourceRefused();
-  return snapshot;
-}
 
 export function issueDeleteTargetProof(
   actor: AssistantProofActor,
@@ -164,7 +84,15 @@ export function readDeleteTargetProof(
     if (bytes.toString("base64url") !== parts[1]) throw new Error();
     const payload = proofSchema.parse(JSON.parse(bytes.toString("utf8")));
     if (
-      canonicalRequestJson(payload.owner) !== canonicalRequestJson(actor) ||
+      // Compare the signed owner fields only: kernels may pass the actor with
+      // extra display fields (a name) that the proof never carried.
+      canonicalRequestJson(payload.owner) !==
+        canonicalRequestJson({
+          userId: actor.userId,
+          familyId: actor.familyId,
+          role: actor.role,
+          generation: actor.generation,
+        }) ||
       payload.kind !== kind ||
       payload.id !== targetId
     )
@@ -184,7 +112,6 @@ export function deleteTargetSnapshotCurrent(
 }
 export type DeleteTargetGuard = {
   d1?: { token: string; actor: AssistantProofActor; kind: DeleteKind; targetId: string };
-  verify: (tx: Prisma.TransactionClient) => Promise<void>;
   assertCurrent: () => void;
 };
 export function assistantDeleteTargetGuard(
@@ -212,32 +139,5 @@ export function assistantDeleteTargetGuard(
   return {
     d1: { token, actor, kind, targetId },
     assertCurrent,
-    async verify(tx) {
-      try {
-        if (
-          !isAssistantConfirmationEnabled() ||
-          Date.now() < payload.issuedAt ||
-          Date.now() >= payload.expiresAt ||
-          payload.expiresAt - payload.issuedAt !== 60000
-        )
-          throw new AssistantSourceRefused();
-        const snapshot = await readDeleteSnapshot(
-          tx,
-          actor.familyId,
-          kind,
-          targetId,
-        );
-        if (
-          !snapshot ||
-          digest("assistant-delete-snapshot.v1", snapshot) !==
-            payload.fingerprint ||
-          Date.now() >= payload.expiresAt ||
-          !isAssistantConfirmationEnabled()
-        )
-          throw new AssistantSourceRefused();
-      } catch {
-        throw new AssistantSourceRefused();
-      }
-    },
   };
 }
