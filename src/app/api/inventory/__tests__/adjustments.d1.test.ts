@@ -9,6 +9,7 @@
  * concurrent finishers, and the cascades.
  */
 import { json, params, routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
+import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
 import { GET as listGET, POST as createPOST } from "../route";
 import { DELETE as itemDELETE, GET as itemGET, PATCH as itemPATCH } from "../[id]/route";
 import { POST as consumePOST } from "../[id]/consume/route";
@@ -52,6 +53,23 @@ describe("inventory consume / discard / undo on D1", () => {
   beforeEach(() => {
     d1.seed.household({ id: FAM, features: ON, members: [{ id: PARENT, role: "parent" }, { id: TEEN, role: "teen" }, { id: CHILD, role: "child" }] });
     d1.seed.household({ id: FAM2, features: ON, members: [{ id: OTHER, role: "parent" }] });
+  });
+
+  // Folded in from the fake-Prisma adjustments.test.ts.
+  it("401 without a session on every consume/discard/undo/history handler, writing nothing", async () => {
+    const item = await newItem(PARENT, { name: "Milk", amount: 2 });
+    expect((await consume(PARENT, item.id, { amount: 1 })).status).toBe(200);
+    const adjustment = d1.get<{ id: string }>('SELECT id FROM "InventoryAdjustment" WHERE item_id = ?', item.id)!;
+    const anonymous = (path: string, method = "POST") => routeRequest(path, { method });
+    const before = d1Snapshot(d1);
+    const statuses = [
+      (await consumePOST(anonymous(`/api/inventory/${item.id}/consume`), P(item.id))).status,
+      (await discardPOST(anonymous(`/api/inventory/${item.id}/discard`), P(item.id))).status,
+      (await undoPOST(anonymous(`/api/inventory/adjustments/${adjustment.id}/undo`), P(adjustment.id))).status,
+      (await historyGET(anonymous("/api/inventory/adjustments", "GET"))).status,
+    ];
+    expect(new Set(statuses)).toEqual(new Set([401]));
+    expect(d1Snapshot(d1)).toEqual(before);
   });
 
   it("a row written without the #158 columns reads as an active best-before item", async () => {
