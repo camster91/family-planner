@@ -51,9 +51,12 @@ One page. Update it when something here stops being true; put history in
 - `npm run beta:scorecard` reads the local dev D1 by default. It reads
   production only with `--remote` plus `BETA_SCORECARD_ALLOW_REMOTE=1`, and
   only with Cameron's approval.
-- CI on every PR: Build & Test (unit, D1 suites, D1 schema/identity smokes),
-  D1 read smoke, Cloudflare build and bundle measurement, E2E viewport
-  shards with screenshot baselines, Android tests, GitGuardian. No CI job
+- CI on every PR: `Build & Test` (a final job that passes only when the
+  parallel secret scan, typecheck, lint/format/D1 smokes/audit, unit and D1
+  Jest shard jobs all pass), D1 read smoke, Cloudflare build and bundle
+  measurement, E2E (one shared build, then each viewport split across 4
+  machines; `E2E (Playwright)` gates them), Android tests, GitGuardian.
+  A PR's CI takes about 12 minutes (was about 30). No CI job
   runs Postgres. None of these are required checks yet (launch checklist
   row 8).
 - Lint: the React Compiler rules `static-components`, `immutability`,
