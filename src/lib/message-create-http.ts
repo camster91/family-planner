@@ -7,6 +7,7 @@ import { featureGate } from '@/lib/feature-gate-server'
 import { logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
 import { readIdempotencyKey, withIdempotency } from '@/lib/idempotency'
+import { IDEMPOTENCY_REPLAYED_HEADER } from '@/lib/idempotency-key'
 import { authorizeMessageActorInTx, createMessageEffect } from '@/lib/message-mutations'
 import { messageExpectedOwnerMatches, messageSendWindowOpen, messageSendWindowRefusal } from '@/lib/message-owner-contract'
 import { boundedRequestText, RequestBodyTooLarge } from '@/lib/bounded-request-text'
@@ -86,7 +87,9 @@ export async function postMessage(request: NextRequest, requireOwner = false) {
       response.headers.set('Cache-Control', 'private, no-store')
       return response
     }
-    return NextResponse.json(response.body, { status: response.status, headers: { 'Cache-Control': 'private, no-store' } })
+    const headers: Record<string, string> = { 'Cache-Control': 'private, no-store' }
+    if ('replayed' in response && response.replayed) headers[IDEMPOTENCY_REPLAYED_HEADER] = 'true'
+    return NextResponse.json(response.body, { status: response.status, headers })
   } catch (error) {
     logRouteError('POST /api/messages', error, getRequestId(request))
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

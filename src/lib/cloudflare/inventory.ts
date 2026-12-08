@@ -47,6 +47,7 @@ import {
   foodProductSourceUrl,
 } from "@/lib/food-product-provider";
 import { IDEMPOTENCY_TTL_MS } from "@/lib/idempotency-key";
+import { notFoundResult } from "@/lib/inventory-http";
 
 const ITEM_SELECT = {
   ...INVENTORY_ITEM_SELECT,
@@ -513,7 +514,7 @@ export function updateD1Inventory(
         where: { id, family_id: actor.familyId },
         select: ITEM_SELECT,
       });
-      if (!current) return { status: 404, body: { error: "Item not found" } };
+      if (!current) return notFoundResult();
       if (current.status !== "active")
         return { status: 409, body: { error: "This item was already finished" } };
       if (
@@ -587,7 +588,7 @@ export function deleteD1Inventory(
         where: { id, family_id: actor.familyId },
         select: { id: true, updated_at: true },
       });
-      if (!current) return { status: 404, body: { error: "Item not found" } };
+      if (!current) return notFoundResult();
       if (
         expectedVersion &&
         current.updated_at.getTime() !== new Date(expectedVersion).getTime()
@@ -643,13 +644,13 @@ export function adjustD1Inventory(
         });
         return item
           ? { status: 200, body: { item: toInventoryDto(item as unknown as InventoryRow, today), adjustment: toAdjustmentDto(replay as unknown as AdjustmentRow) } }
-          : { status: 404, body: { error: "Item not found" } };
+          : notFoundResult();
       }
       const item = await db.inventoryItem.findFirst({
         where: { id, family_id: actor.familyId },
         select: ITEM_SELECT,
       });
-      if (!item) return { status: 404, body: { error: "Item not found" } };
+      if (!item) return notFoundResult();
       if (item.status !== "active") return { status: 409, body: { error: "This item was already finished" } };
       if (
         expectedVersion &&
