@@ -114,10 +114,19 @@ export function RecipePicker({
   const sequence = React.useRef(0);
   const searchInputId = React.useId();
 
+  const pageKey = { query, offset: page.offset, retry };
+  const [shownPage, setShownPage] = React.useState(pageKey);
+  if (
+    shownPage.query !== query ||
+    shownPage.offset !== page.offset ||
+    shownPage.retry !== retry
+  ) {
+    setShownPage(pageKey);
+    setState("loading");
+  }
   React.useEffect(() => {
     const generation = ++sequence.current;
     const controller = new AbortController();
-    setState("loading");
     // Debounce typing without downloading the rest of the household library.
     const timer = setTimeout(
       () => {

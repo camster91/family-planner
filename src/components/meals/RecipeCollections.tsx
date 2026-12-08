@@ -1,5 +1,11 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { usePendingFormNavigationController } from "@/components/layout/pending-form-navigation";
 import {
@@ -11,6 +17,40 @@ import { useRecipeCurationText } from "@/i18n/recipe-curation";
 import { requestRecipeCurationJson as requestOwnedJson } from "@/lib/recipe-curation-client";
 import { RECIPE_OWNER_HEADER, readRecipeOwner, sameRecipeOwner, type RecipeOwner } from "@/lib/recipe-owner-contract";
 type Collection = { id: string; name: string; revision: number };
+type CollectionsRead =
+  | { kind: "held" }
+  | { kind: "reply"; receivedOwner: RecipeOwner | null; body: unknown };
+async function readCollections(
+  owner: RecipeOwner | null,
+  signal: AbortSignal,
+): Promise<CollectionsRead> {
+  const response = await requestOwnedJson(
+    "/api/recipes/collections",
+    {
+      signal,
+      ...(owner
+        ? { headers: { [RECIPE_OWNER_HEADER]: JSON.stringify(owner) } }
+        : {}),
+    },
+    128 * 1024,
+  );
+  if (
+    response.kind === "reply" &&
+    (response.response.status === 401 ||
+      response.response.status === 403 ||
+      (response.body as { error?: { code?: string } } | null)?.error?.code ===
+        "RECIPE_OWNER_CHANGED")
+  )
+    return { kind: "held" };
+  if (response.kind !== "reply" || !response.response.ok) throw new Error();
+  return {
+    kind: "reply",
+    receivedOwner: readRecipeOwner(
+      response.response.headers?.get(RECIPE_OWNER_HEADER) ?? null,
+    ),
+    body: response.body,
+  };
+}
 export function RecipeCollections({
   value,
   onSelect,
@@ -39,6 +79,9 @@ export function RecipeCollections({
   >(null);
   const [ownerHold, setOwnerHold] = useState(false);
   const owner = useRef<RecipeOwner | null>(expectedOwner ?? null);
+  const [shownOwner, setShownOwner] = useState<RecipeOwner | null>(
+    expectedOwner ?? null,
+  );
   const ownerHeld = useRef(false);
   const controller = useRef<AbortController | null>(null);
   const reloadFocus = useRef<HTMLButtonElement>(null);
@@ -57,54 +100,74 @@ export function RecipeCollections({
   const action = useRef(false);
   const mutating = useRef(false);
   const latestValue = useRef(value);
-  latestValue.current = value;
+  useLayoutEffect(() => {
+    latestValue.current = value;
+  });
   usePendingFormNavigationController(busy);
-  const load = useCallback(async () => {
-    if (action.current || ownerHeld.current) return;
+  const applyLoad = useCallback(
+    (own: number, read: CollectionsRead | null) => {
+      if (own !== generation.current) return;
+      try {
+        if (!read) throw new Error();
+        if (read.kind === "held") {
+          holdOwner();
+          return;
+        }
+        if (
+          !read.receivedOwner ||
+          (owner.current && !sameRecipeOwner(owner.current, read.receivedOwner))
+        ) {
+          holdOwner();
+          return;
+        }
+        const result = collectionResponse.parse(read.body);
+        owner.current = read.receivedOwner;
+        setShownOwner(read.receivedOwner);
+        setRows(result.collections);
+        setUncertain(false);
+        setMessage("refreshed");
+      } catch {
+        setUncertain(true);
+        setMessage("readError");
+      } finally {
+        action.current = false;
+        setLoading(false);
+      }
+    },
+    [holdOwner],
+  );
+  /** Starts a read unless one is in flight; callers show the loading state. */
+  const startLoad = useCallback(() => {
+    if (action.current || ownerHeld.current) return false;
     action.current = true;
     const own = ++generation.current;
     const abort = new AbortController();
     controller.current = abort;
-    setLoading(true);
-    try {
-      const response = await requestOwnedJson(
-        "/api/recipes/collections",
-        { signal: abort.signal, ...(owner.current ? { headers: { [RECIPE_OWNER_HEADER]: JSON.stringify(owner.current) } } : {}) },
-        128 * 1024,
-      );
-      if (own !== generation.current) return;
-      if (response.kind === "reply" && (response.response.status === 401 || response.response.status === 403 ||
-          (response.body as { error?: { code?: string } } | null)?.error?.code === "RECIPE_OWNER_CHANGED")) {
-        holdOwner(); return;
-      }
-      if (response.kind !== "reply" || !response.response.ok) throw new Error();
-      const receivedOwner = readRecipeOwner(response.response.headers?.get(RECIPE_OWNER_HEADER) ?? null);
-      if (!receivedOwner || (owner.current && !sameRecipeOwner(owner.current, receivedOwner))) { holdOwner(); return; }
-      const result = collectionResponse.parse(response.body);
-      owner.current = receivedOwner;
-      setRows(result.collections);
-      setUncertain(false);
-      setMessage("refreshed");
-    } catch {
-      if (own === generation.current) {
-        setUncertain(true);
-        setMessage("readError");
-      }
-    } finally {
-      if (own === generation.current) {
-        action.current = false;
-        setLoading(false);
-      }
-    }
-  }, [holdOwner]);
+    void readCollections(owner.current, abort.signal).then(
+      (read) => applyLoad(own, read),
+      () => applyLoad(own, null),
+    );
+    return true;
+  }, [applyLoad]);
+  const load = useCallback(() => {
+    if (startLoad()) setLoading(true);
+  }, [startLoad]);
+  // Each mounted reader (a new hold callback restarts it) shows its first read.
+  const [readFor, setReadFor] = useState<{
+    onOwnerHold: typeof onOwnerHold;
+  } | null>(null);
+  if (!readFor || readFor.onOwnerHold !== onOwnerHold) {
+    setReadFor({ onOwnerHold });
+    if (!ownerHold) setLoading(true);
+  }
   useEffect(() => {
-    void load();
+    startLoad();
     return () => {
       generation.current++;
       controller.current?.abort();
       action.current = false;
     };
-  }, [load]);
+  }, [startLoad]);
   const selected = rows.find((row) => row.id === editing);
   async function write(remove = false) {
     if (action.current || ownerHeld.current || !owner.current || !["parent", "teen"].includes(owner.current.role)
@@ -217,7 +280,7 @@ export function RecipeCollections({
           )}
         </select>
       </label>
-      {canEdit && owner.current && ["parent", "teen"].includes(owner.current.role) && (
+      {canEdit && shownOwner && ["parent", "teen"].includes(shownOwner.role) && (
         <button
           type="button"
           className="btn-tinted min-h-[44px]"

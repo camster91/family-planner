@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { readRecipeJson } from "@/lib/recipe-read-client";
 import { useRecipePresentationText } from "@/i18n/recipe-presentation";
@@ -35,16 +35,17 @@ export function RecipeReuseLauncher({
     error?: boolean;
   } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const validId = id ? /^[A-Za-z0-9_-]{1,128}$/.test(id) : false;
+  const [requested, setRequested] = useState<{
+    id: typeof id;
+    attempt: number;
+  } | null>(null);
+  if (!requested || requested.id !== id || requested.attempt !== attempt) {
+    setRequested({ id, attempt });
+    setLoad(!id ? null : validId ? { id } : { id, error: true });
+  }
   useEffect(() => {
-    if (!id) {
-      setLoad(null);
-      return;
-    }
-    setLoad({ id });
-    if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
-      setLoad({ id, error: true });
-      return;
-    }
+    if (!id || !validId) return;
     let active = true;
     const controller = new AbortController();
     void (async () => {
@@ -65,9 +66,11 @@ export function RecipeReuseLauncher({
       active = false;
       controller.abort();
     };
-  }, [id, attempt]);
+  }, [id, attempt, validId]);
   const callbacks = useRef({ onUse, onDismiss });
-  callbacks.current = { onUse, onDismiss };
+  useLayoutEffect(() => {
+    callbacks.current = { onUse, onDismiss };
+  });
   const consumed = useRef<string | null>(null);
   const recipe = load?.id === id ? load.recipe : undefined;
   const error = load?.id === id && load.error;

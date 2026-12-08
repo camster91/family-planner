@@ -62,6 +62,7 @@ export function OnlineRecipePicker({
   const [partial, setPartial] = React.useState(false);
   const [held, setHeld] = React.useState(false);
   const owner = React.useRef<RecipeOwner | null>(null);
+  const [shownOwner, setShownOwner] = React.useState<RecipeOwner | null>(null);
   const heldRef = React.useRef(false);
   const controller = React.useRef<AbortController | null>(null);
   const generation = React.useRef(0);
@@ -148,6 +149,7 @@ export function OnlineRecipePicker({
         return;
       }
       owner.current = received;
+      setShownOwner(received);
       if (kind === "search") {
         const data = recipeDiscoveryResponse.parse(response.body);
         setResults(data.results);
@@ -188,13 +190,13 @@ export function OnlineRecipePicker({
     return (
       <RecipeEditor
         submitLabel={planLabel}
-        expectedRecipeOwner={owner.current ?? undefined}
+        expectedRecipeOwner={shownOwner ?? undefined}
         onOwnerHold={hold}
         recoveryIdentity={
-          owner.current
+          shownOwner
             ? {
-                userId: owner.current.actorId,
-                familyId: owner.current.familyId,
+                userId: shownOwner.actorId,
+                familyId: shownOwner.familyId,
               }
             : undefined
         }
@@ -301,7 +303,7 @@ export function OnlineRecipePicker({
             </ul>
           </details>
         )}
-        {owner.current && ["parent", "teen"].includes(owner.current.role) && (
+        {shownOwner && ["parent", "teen"].includes(shownOwner.role) && (
           <button
             type="button"
             disabled={disabled}
