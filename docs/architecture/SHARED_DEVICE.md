@@ -10,6 +10,8 @@ flush on pause, Back on `/device/*`) is merged (#246); its device evidence is st
 Decision record: ADR-0006
 (`adr/0006-shared-device-session-contract.md`), which implements ADR-0002.
 **Last grounded against source:** 2026-09-26.
+
+> PostgreSQL was retired on 2026-12-08; dated notes below that mention Postgres, migrate.js or PG suites are history. Schema now lives in `database/cloudflare/` (device tables: `0003_credential_devices.sql`; `DevicePairing`: `0005_domain_tables.sql`).
 **Parent:** #127. **Related:** #120 (Android appliance), #131 (Figma), #136 (security), #159 (Today board),
 #162 (offline/idempotency).
 
@@ -31,7 +33,7 @@ device mode is an opt-in re-pair through Settings → Devices (§19) while the k
 | CSRF is a double-submit cookie (`csrf_token` + `X-CSRF-Token`) on every unsafe `/api/*` method except a fixed exemption list.                                                                                                | `src/middleware.ts`, `src/lib/csrf.ts`                                                                   |
 | Middleware only gates `/dashboard` and auth routes, and applies the kid allowlist.                                                                                                                                           | `src/middleware.ts`, `src/lib/kid-access.ts`                                                             |
 | Single-use secrets are stored as `sha256` hex and consumed with one atomic `updateMany`.                                                                                                                                     | `src/lib/tokens.ts`                                                                                      |
-| Rate limiting is Postgres-backed (`RateLimitEntry`, unique `key`), counts every call (`checkRateLimit`) or only failures (`isRateLimited` + `checkRateLimit` on failure), and falls back to per-process memory on DB error.  | `src/lib/rate-limit-db.ts`                                                                               |
+| Rate limiting is D1-backed (`RateLimitEntry`, unique `key`, one `INSERT … ON CONFLICT(key) DO UPDATE`), counts every call (`checkRateLimit`) or only failures (`isRateLimited` + `checkRateLimit` on failure), and refuses the request when D1 is unavailable. | `src/lib/rate-limit-db.ts`, `src/lib/cloudflare/rate-limit.ts` |
 | Client IP is taken `TRUSTED_PROXY_HOPS` from the right of `X-Forwarded-For`.                                                                                                                                                 | `src/lib/client-ip.ts`                                                                                   |
 | Role capability helpers: `isParentRole`, `canCreateList`, `shapeHandoffForRole`, etc.                                                                                                                                        | `src/lib/role-capabilities.ts`                                                                           |
 | Shared-surface DTO with explicit `select`s, scoped by `family_id`.                                                                                                                                                           | `src/app/dashboard/today/today-board-data.ts`                                                            |
@@ -40,7 +42,7 @@ device mode is an opt-in re-pair through Settings → Devices (§19) while the k
 | `Activity.user_id` is required, so device events cannot be stored there without a contract change.                                                                                                                           | `prisma/schema.prisma` `Activity`                                                                        |
 | `ListItem.added_by`, `Chore.created_by`, `Event.created_by`, `FamilyMeal.created_by` are required `User` FKs.                                                                                                                | `prisma/schema.prisma`                                                                                   |
 | Android is a Capacitor shell loading `https://family.ashbi.ca`; `MainActivity` is a bare `BridgeActivity`; backup and device transfer are disabled.                                                                          | `capacitor.config.ts`, `android/app/src/main/java/.../MainActivity.java`, `docs/architecture/ANDROID.md` |
-| The schema is applied by idempotent DDL on every container start (`CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, FK `DO $$ … duplicate_object`).                                                                  | `scripts/migrate.js`                                                                                     |
+| The schema is the reviewed, numbered D1 migrations, applied with `wrangler d1 migrations apply` (`migrations_dir` in `wrangler.jsonc`). | `database/cloudflare/NNNN_*.sql` |
 | No scheduled jobs without Cameron's approval.                                                                                                                                                                                | `AGENTS.md`                                                                                              |
 
 ## 2. Identity and ownership
@@ -191,6 +193,10 @@ Notes:
   days, then are hidden (not deleted) until their last audit row ages out.
 
 ### 3.1 `scripts/migrate.js` DDL notes
+
+History: this was the PostgreSQL DDL plan. On D1 the tables are `HouseholdDevice`, `DeviceSession`,
+`ParentElevationPin` and `DeviceAuditEvent` in `database/cloudflare/0003_credential_devices.sql` and `DevicePairing` in
+`database/cloudflare/0005_domain_tables.sql`.
 
 All five tables reference `Family`/`User`, which are created in `CREATE_TABLES_SQL`, so the DDL belongs in
 `CREATE_TABLES_SQL` (not `POST_FEATURE_SQL`). Pattern, for `HouseholdDevice`:
@@ -353,12 +359,14 @@ digits on **their** screen, the real tablet shows "code already used", and the p
   `409 DEVICE_LIMIT_REACHED` when that sum is already 5. A replacing pairing (`replacesDeviceId`, §7 "Replace")
   frees its target's slot: active tablets that a pending pairing (or this one) replaces are subtracted, each
   tablet once, so a full household can still replace a tablet.
-- The limit is re-checked at issue (§5.1 step 4) inside the same transaction that creates the `HouseholdDevice`,
-  after `SELECT … FOR UPDATE` on the household's `Family` row, so concurrent issues serialise. Over the limit →
-  the pairing is cancelled and the tablet's status returns `409 DEVICE_LIMIT_REACHED`. A replacing pairing
-  revokes its target (reason `replaced`, `revoked_by` = the confirming parent, sessions revoked, elevation
-  cleared) in that same transaction, before the re-check; if the household would still be over the limit the
-  whole transaction rolls back (the old tablet stays active) and the pairing is cancelled.
+- The limit is re-checked at issue (§5.1 step 4) in the same D1 batch that creates the `HouseholdDevice`. The batch
+  re-checks the active-device count and pairing rows it read (read witness) and is planned again on a write conflict,
+  so concurrent issues cannot both pass (`src/lib/cloudflare/device-pairing.ts`). Over the limit → the pairing is
+  cancelled and the tablet's status returns `409 DEVICE_LIMIT_REACHED`. A replacing pairing's target is subtracted
+  from the count; the same batch revokes it (reason `replaced`, `revoked_by` = the confirming parent, sessions
+  revoked, elevation cleared). If the household would still be over the limit, only the cancellation is written (the
+  old tablet stays active). `src/lib/cloudflare/__tests__/device.d1.test.ts` covers concurrent issue and both
+  replacing cases.
 - Rate limits in §11.
 
 ## 6. Elevation (parent on the tablet)
@@ -563,7 +571,7 @@ included only when the `lists` feature is on.
 the owner's per-household choice (§16 O-16). Since 2026-11-19 the parent's phone also asks, when it confirms a
 pairing, "Let everyone tick chores and add groceries on this tablet?" with **Yes (recommended)** preselected and
 **View only**; Yes turns the same household switch on through `PATCH /api/family/board-settings` (audited, one
-route for D1 and Postgres), View only changes nothing (the "connected" step says when tapping is already on for the
+route), View only changes nothing (the "connected" step says when tapping is already on for the
 household). The same switch is on Settings › Devices (`TabletTappingSwitch.tsx`) and first in Board settings. These are the only non-elevated writes, each behind #162 (a
 required `Idempotency-Key`, scope `device:<deviceId>`) and the flag:
 
@@ -886,7 +894,7 @@ tablet D1b; **H2** with parent P2 and tablet D2. Each household has canary strin
 41. Existing suites (`src/__tests__/session-generation.test.ts`, `auth-tokens.test.ts`, every `isolation.test.ts`,
     `e2e/fridge.spec.ts`) pass unchanged.
 42. Kill switch off: all device routes `404`, device cookies ignored, `/dashboard/today?mode=fridge` unchanged.
-43. `node scripts/migrate.js` twice on a fresh database and once on a copy of the current schema: idempotent.
+43. The `database/cloudflare/` migrations apply to a fresh local D1 (`wrangler d1 migrations apply --local`).
 44. Android: current released APK against a candidate server pairs, shows the board, survives
     `adb shell am kill com.ashbi.familyplanner` during a refresh (rule 3), and handles revoke.
 
@@ -924,6 +932,8 @@ which the child issues assume unless Cameron decides otherwise on #157.
 | O-16 | Turning on §9.2 tablet writes for a household (#274)                            | Off by default (`Family.device_writes_enabled = false`); a parent opts in per household in the board settings, knowing "Who's this?" is unverified | On by default for households with a paired tablet                                        | Stored default stays **off**; since Cameron's 2026-11-19 decision, confirming a pairing asks with **Yes (recommended)** preselected, so tapping is on for a newly paired tablet unless the parent picks View only (§9.2). Enabling the server kill switch in production still needs Cameron's approval |
 
 ## 17. Child issues (ready to file)
+
+These are the original issue texts as filed; their `scripts/migrate.js` and Postgres steps are history.
 
 ### 17.1 `[Shared Device] Schema, device auth and API for pairing, sessions, elevation and revocation`
 
@@ -1094,9 +1104,9 @@ skipped.
 
 | Area                                                                               | Source                                                                                                                          |
 | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Schema (§3)                                                                        | `prisma/schema.prisma` (five models, relation fields on `Family`/`User`); `scripts/migrate.js` `CREATE_TABLES_SQL` and FK block |
+| Schema (§3) | `database/cloudflare/0003_credential_devices.sql` and `0005_domain_tables.sql` (`DevicePairing`); types in `prisma/schema.prisma` |
 | Tokens, resolution, refresh rules 1–4, elevation, revocation, cookies (§4, §6, §8) | `src/lib/device-session.ts`                                                                                                     |
-| Pairing codes, claim, confirm, issue with `SELECT … FOR UPDATE` (§5)               | `src/lib/device-pairing.ts`                                                                                                     |
+| Pairing codes, claim, confirm, issue in one re-checked D1 batch (§5) | `src/lib/device-pairing.ts`, `src/lib/cloudflare/device-pairing.ts` |
 | Route guards (device cookie only / person parent only)                             | `src/lib/device-route.ts`                                                                                                       |
 | Error envelope, `Cache-Control: private, no-store`, kill switch                    | `src/lib/device-http.ts`                                                                                                        |
 | Audit vocabulary (§10)                                                             | `src/lib/device-audit.ts`                                                                                                       |
@@ -1110,9 +1120,9 @@ Tests: `src/lib/__tests__/device-session.test.ts`, `src/app/api/device/__tests__
 `src/app/api/family/devices/__tests__/devices.test.ts`, `src/app/api/__tests__/device-route-allowlist.test.ts`
 (§14.1 item 1, walks every `src/app/api/**/route.ts`), `src/app/api/auth/login/__tests__/device-guard.test.ts`,
 `src/__tests__/device-middleware.test.ts`, the device-audience cases in
-`src/app/dashboard/today/__tests__/today-board-data.test.ts`, and the real-Postgres suite
-`src/lib/cloudflare/__tests__/device.d1.test.ts` (D1 harness; parallel claims, concurrent issue under
-`FOR UPDATE`, no plaintext at rest, family-delete cascade).
+`src/app/dashboard/today/__tests__/today-board-data.test.ts`, and the D1 suite
+`src/lib/cloudflare/__tests__/device.d1.test.ts` (D1 harness; parallel claims, concurrent issue in one re-checked
+batch, no plaintext at rest, family-delete cascade).
 
 Details this contract left open, as implemented:
 
@@ -1193,7 +1203,7 @@ As implemented:
 ## 20. Tablet writes and setup status (#274)
 
 Shipped behind `SHARED_DEVICE_ENABLED` **and** the per-household `Family.device_writes_enabled` (default off,
-`prisma/schema.prisma` and the idempotent `ALTER TABLE … ADD COLUMN IF NOT EXISTS` in `scripts/migrate.js`).
+`database/cloudflare/0001_identity.sql`).
 
 | Area                                                                                                                                      | Source                                                                                                                                                             |
 | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
