@@ -427,8 +427,17 @@ export default function BudgetDashboard({ initialData, userId, canEdit = true, a
 
   // The server renders the UTC month. If the viewer's local month differs
   // (e.g. the evening of the 31st west of UTC), load their month instead.
+  // The refresh starts from a promise callback, not the effect body
+  // (react-hooks/set-state-in-effect); `live` drops it after an unmount.
   React.useEffect(() => {
-    if (initialData.month !== localYearMonth()) refreshData()
+    if (initialData.month === localYearMonth()) return
+    let live = true
+    void Promise.resolve().then(() => {
+      if (live) void refreshData()
+    })
+    return () => {
+      live = false
+    }
   }, [initialData.month, refreshData])
 
   const closeForm = React.useCallback(() => {

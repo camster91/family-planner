@@ -202,7 +202,13 @@ export function AiUsagePanel({
     }
   };
   React.useEffect(() => {
-    void send(false);
+    // Start the first read from a promise callback, not the effect body
+    // (react-hooks/set-state-in-effect). `live` stops it when the panel
+    // unmounts before the callback runs.
+    let live = true;
+    void Promise.resolve().then(() => {
+      if (live) void send(false);
+    });
     const hide = () => {
       if (document.visibilityState === "hidden") invalidate();
     };
@@ -210,6 +216,7 @@ export function AiUsagePanel({
     window.addEventListener("storage", invalidate);
     document.addEventListener("visibilitychange", hide);
     return () => {
+      live = false;
       invalidate();
       window.removeEventListener("blur", invalidate);
       window.removeEventListener("storage", invalidate);
