@@ -20,7 +20,7 @@ export const dynamic = 'force-dynamic'
  * - a chore of the device's household (foreign and missing are the same 404);
  * - due today (its date is "today" in some zone right now, since the server
  *   cannot know the tablet's zone), else 409 `CHORE_NOT_DUE_TODAY`;
- * - the person route's own `completeChore`: status `completed` (waiting for a
+ * - the person route's completion rules: status `completed` (waiting for a
  *   parent's check, the verify flow is unchanged), no photo, no XP; the
  *   activity row names the member picked with "Who's this?".
  *

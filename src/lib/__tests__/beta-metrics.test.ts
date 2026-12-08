@@ -134,7 +134,6 @@ describe('source scan', () => {
       'src/app/api/meals/create/route.ts',
       'src/app/api/meals/route.ts',
       'src/lib/chore-check-http.ts',
-      'src/lib/chore-complete.ts',
       'src/lib/cloudflare/chore-create-http.ts',
       'src/lib/cloudflare/membership-http.ts',
       'src/lib/reward-claim-http.ts',

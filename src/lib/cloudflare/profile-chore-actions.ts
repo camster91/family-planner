@@ -7,7 +7,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { DeviceActor } from "@/lib/device-session";
-import { isDueTodaySomewhere } from "@/lib/chore-complete";
+import { isDueTodaySomewhere } from "@/lib/chore-today";
 import {
   isProfileChoreEnabled,
   isProfileChoreRecurrenceSupported,
