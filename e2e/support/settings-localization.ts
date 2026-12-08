@@ -79,6 +79,14 @@ export class SettingsRequests {
       },
     ],
   ]);
+  /**
+   * Pathname of the page whose API requests are recorded, or null to record
+   * every request. A request sent by an earlier page (identified by its
+   * Referer) is still answered, but it is not counted and never takes a
+   * queued reply. Resetting `calls` alone cannot exclude such a request: the
+   * Today page's sync-health check can reach this handler after the reset.
+   */
+  documentPath: string | null = null;
   private queue = new Map<string, Promise<Reply>[]>();
   private releases: (() => void)[] = [];
   count(method: string, path: string) {
@@ -144,13 +152,22 @@ export class SettingsRequests {
         body = raw;
       }
     }
-    this.calls.push({
-      path,
-      method,
-      body,
-      contentType: request.headers()["content-type"] ?? null,
-    });
-    const queued = this.queue.get(key(method, path))?.shift();
+    // Read synchronously so calls keep their arrival order.
+    const referer = request.headers().referer;
+    const fromEarlierPage =
+      this.documentPath !== null &&
+      referer !== undefined &&
+      new URL(referer).pathname !== this.documentPath;
+    if (!fromEarlierPage)
+      this.calls.push({
+        path,
+        method,
+        body,
+        contentType: request.headers()["content-type"] ?? null,
+      });
+    const queued = fromEarlierPage
+      ? undefined
+      : this.queue.get(key(method, path))?.shift();
     let response = queued
       ? await queued
       : method === "GET"
