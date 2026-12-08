@@ -298,7 +298,13 @@ export function claimD1Reward(actor: D1RewardActor, input: { rewardId: string },
     authorize: db => authority(db, actor),
     plan: async db => {
       const current = await rewardFor(db, actor, input.rewardId);
-      if (!current) return failure(404, "Reward not found");
+      if (!current) {
+        // As on PostgreSQL: the legacy claim route answers another household's
+        // reward with 403 (requireFamilyMatch); the owned-command route, and a
+        // reward that does not exist, answer 404.
+        const foreign = !command && (await db.reward.findFirst({ where: { id: input.rewardId }, select: { id: true } }));
+        return foreign ? failure(403, "Forbidden") : failure(404, "Reward not found");
+      }
       const mismatch = ownerMismatch(command, actor) ?? commandSource(command, current);
       if (mismatch) return mismatch;
       if (current.status !== "available" || !bool(current.is_active)) return failure(400, "Reward is not available");
