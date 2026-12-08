@@ -23,6 +23,7 @@ import {
   updateInventorySchema,
 } from "@/lib/inventory";
 import { resolveInventoryIngredient } from "@/lib/inventory";
+import { effectError } from "@/lib/inventory-http";
 import { addUTCDays, parseDateOnly } from "@/lib/dates";
 import { startOfTodayUTC } from "@/lib/dates";
 import {
@@ -131,7 +132,13 @@ export async function readD1Inventory(
   const result = await readSnapshot(
     actor,
     async (db) => {
-      const rows = await db.inventoryItem.findMany({
+      // SQLite LIKE (Prisma `contains`) has no default escape, so `%` and `_`
+      // in a search word would be wildcards. LIKE still returns a superset
+      // there; keep only literal (case-insensitive) matches, then page.
+      const literal = options.query && /[%_]/.test(options.query)
+        ? options.query.toLowerCase()
+        : null;
+      const found = await db.inventoryItem.findMany({
         where: {
           family_id: actor.familyId,
           status: "active",
@@ -146,9 +153,13 @@ export async function readD1Inventory(
         },
         select: ITEM_SELECT,
         orderBy: [{ name: "asc" }, { id: "asc" }],
-        skip: options.offset,
-        take: options.limit + 1,
+        ...(literal ? {} : { skip: options.offset, take: options.limit + 1 }),
       });
+      const rows = literal
+        ? found
+            .filter((row) => row.name.toLowerCase().includes(literal))
+            .slice(options.offset, options.offset + options.limit + 1)
+        : found;
       const hasMore = rows.length > options.limit;
       return {
         items: (hasMore ? rows.slice(0, options.limit) : rows).map((row) =>
@@ -530,7 +541,11 @@ export function updateD1Inventory(
         }
       const updated = new Date(Math.max(now.getTime(), current.updated_at.getTime() + 1));
       next.updated_at = updated.getTime();
-      const row = { ...current, ...next, updated_at: updated } as unknown as InventoryRow;
+      const merged: Record<string, unknown> = { ...current, ...next, updated_at: updated };
+      // `next` holds SQL values (Unix ms); the response DTO needs Dates.
+      for (const field of ["expires_on", "purchased_on", "opened_on"] as const)
+        if (typeof merged[field] === "number") merged[field] = new Date(merged[field] as number);
+      const row = merged as unknown as InventoryRow;
       const entries = Object.entries(next);
       return {
         status: 200,
@@ -700,16 +715,17 @@ export function undoD1InventoryAdjustment(
         where: { id: adjustmentId, family_id: actor.familyId },
         select: { ...ADJUSTMENT_SELECT },
       });
-      if (!adjustment) return { status: 404, body: { error: "That change was not found" } };
+      // Same coded bodies as the PostgreSQL route (INVENTORY_ADJUSTMENT_NOT_FOUND / INVENTORY_UNDO_CONFLICT).
+      if (!adjustment) return effectError(404, "INVENTORY_ADJUSTMENT_NOT_FOUND", "That change was not found");
       const item = await db.inventoryItem.findFirst({
         where: { id: adjustment.item_id, family_id: actor.familyId },
         select: ITEM_SELECT,
       });
-      if (!item) return { status: 404, body: { error: "That change was not found" } };
+      if (!item) return effectError(404, "INVENTORY_ADJUSTMENT_NOT_FOUND", "That change was not found");
       if (adjustment.undone_at)
         return { status: 200, body: { item: toInventoryDto(item as unknown as InventoryRow, today), adjustment: toAdjustmentDto(adjustment as unknown as AdjustmentRow), alreadyUndone: true } };
       if (item.status !== adjustment.status_after || item.updated_at.getTime() !== adjustment.item_version.getTime())
-        return { status: 409, body: { error: "This item changed after that, so it cannot be undone. Edit the item instead." } };
+        return effectError(409, "INVENTORY_UNDO_CONFLICT", "This item changed after that, so it cannot be undone. Edit the item instead.");
       const version = nextItemVersion(item.updated_at, now);
       const updated = { ...item, status: adjustment.status_before, amount: adjustment.amount_before, finished_at: null, updated_at: version } as unknown as InventoryRow;
       const marked = { ...adjustment, undone_at: now, undone_by: actor.userId } as unknown as AdjustmentRow;
@@ -741,6 +757,10 @@ export async function changeD1Inventory(
     input.expected_family_id !== actor.familyId
   )
     return { status: 403, body: { error: { code: "AUTH_CONTEXT_CHANGED" } }, replayed: false };
+  // Same intent-age window as the PostgreSQL path and the D1 intake/restock.
+  const age = Date.now() - new Date(input.issued_at).getTime();
+  if (!Number.isFinite(age) || age < -60_000 || age > IDEMPOTENCY_TTL_MS - 3_600_000)
+    return { status: 409, body: { error: { code: "CHANGE_INTENT_EXPIRED" } }, replayed: false };
   const operation = input.operation;
   const today = startOfTodayUTC();
   let result:
@@ -765,7 +785,9 @@ export async function changeD1Inventory(
             result.status === 404
               ? "CHANGE_TARGET_UNAVAILABLE"
               : result.status === 400
-                ? "CHANGE_AMOUNT_INVALID"
+                ? operation.kind === "edit"
+                  ? "CHANGE_EDIT_INVALID"
+                  : "CHANGE_AMOUNT_INVALID"
                 : "CHANGE_CONFLICT",
         },
       },

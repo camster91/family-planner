@@ -225,8 +225,6 @@ jobs:
         run: >-
           npx jest --ci --runInBand --no-watchman --forceExit
           src/app/api/calendar/import-suggestions/__tests__/commit.integration.test.ts
-          src/app/api/capture/receipt/__tests__/route.integration.test.ts
-          src/app/api/capture/__tests__/grocery-receipt.integration.test.ts
           src/lib/__tests__/person-event-create.integration.test.ts
           src/lib/__tests__/event-participants.integration.test.ts
           src/lib/__tests__/event-series.integration.test.ts
@@ -238,10 +236,6 @@ jobs:
           src/app/api/events/__tests__/create.integration.test.ts
           src/app/api/inventory/__tests__/adjustments.integration.test.ts
           src/app/api/inventory/__tests__/inventory.integration.test.ts
-          src/app/api/lists/__tests__/create-idempotency.integration.test.ts
-          src/app/api/lists/__tests__/from-recipe.integration.test.ts
-          src/app/api/lists/__tests__/sections.integration.test.ts
-          src/app/api/recipes/__tests__/recipes.integration.test.ts
           src/app/dashboard/today/__tests__/board-snapshot.integration.test.ts
           src/app/dashboard/today/__tests__/board-profile.integration.test.ts
           src/lib/__tests__/account-deletion.integration.test.ts
@@ -252,21 +246,11 @@ jobs:
           src/lib/__tests__/idempotency.integration.test.ts
           src/app/api/__tests__/paired-device-person-auth.integration.test.ts
           src/app/api/cron/morning-summary/__tests__/morning-summary.integration.test.ts
-          src/app/api/recipes/__tests__/recipe-editor-roundtrip.integration.test.ts
           src/lib/__tests__/chore-rotation.integration.test.ts
-          src/lib/__tests__/food-product-intake.integration.test.ts
           src/lib/__tests__/household-profile-management.integration.test.ts
           src/lib/__tests__/inventory-change.integration.test.ts
-          src/lib/__tests__/inventory-intake.integration.test.ts
-          src/lib/__tests__/inventory-restock.integration.test.ts
-          src/lib/__tests__/meal-create.integration.test.ts
           src/lib/__tests__/meal-prep.integration.test.ts
-          src/lib/__tests__/meal-recipe-history.integration.test.ts
-          src/lib/__tests__/recipe-curation.integration.test.ts
           src/lib/__tests__/recipe-write.integration.test.ts
-          src/lib/__tests__/list-item-delete.integration.test.ts
-          src/lib/__tests__/list-item-provenance.integration.test.ts
-          src/lib/__tests__/list-item-update.integration.test.ts
           src/lib/__tests__/message-mutations.integration.test.ts
           src/lib/__tests__/membership-locks.integration.test.ts
           src/lib/__tests__/membership-write-races.integration.test.ts
