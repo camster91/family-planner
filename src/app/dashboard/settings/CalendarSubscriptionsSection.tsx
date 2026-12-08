@@ -72,7 +72,8 @@ export default function CalendarSubscriptionsSection() {
   const syncCopy = useCalendarSyncCopy();
   const [subs, setSubs] = useState<Subscription[]>([]);
   // Keeps "Last updated 3 min ago" current (#271).
-  const now = useNow(30 * 1000) ?? Date.now();
+  const [mountedAt] = useState(() => Date.now());
+  const now = useNow(30 * 1000) ?? mountedAt;
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const loadInFlight = useRef(false);

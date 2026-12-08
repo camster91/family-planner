@@ -70,7 +70,7 @@ export function useBoardSync({
     pollerRef.current = new BoardVersionPoller({
       fetchVersion: () => checkRef.current(),
       refresh: () => refreshRef.current(),
-      now: () => Date.now(),
+      now: Date.now,
       isVisible: () => document.visibilityState === 'visible',
       isOnline: () => navigator.onLine,
       onChange: () => {

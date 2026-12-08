@@ -15,9 +15,10 @@ import {
 const state = { ambient: true, dim: false }
 
 function CoveredRetrySurface({ onWake, onRetry, elapsedMs = 60_000 }: { onWake: () => void; onRetry: () => void; elapsedMs?: number }) {
+  const [now] = React.useState(() => Date.now() + elapsedMs)
   const { covered } = useIdleCover({
     enabled: true,
-    now: Date.now() + elapsedMs,
+    now,
     display: { idleMinutes: 1, night: null },
   })
   return covered ? <AmbientCoverFallback state={state} status="error" onWake={onWake} onRetry={onRetry} /> : null

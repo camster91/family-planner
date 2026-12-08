@@ -326,6 +326,7 @@ export function RecipeDraftBoundary(
       ? await store.current!.save(saved.key, saved.body, draft, provenance)
       : await store.current!.begin(
           newIdempotencyKey(),
+          // eslint-disable-next-line react-hooks/purity -- flush runs from effects and handlers, not during render
           newReviewDocument(next, draft, provenance, Date.now()),
         );
     acknowledged.current = JSON.stringify(draft);

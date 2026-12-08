@@ -744,6 +744,7 @@ export default function CreateChoreForm({
       if (current()) { submitController.current = null; submitPending.current = false; setLoading(false); }
     }
   };
+  // eslint-disable-next-line react-hooks/purity -- retry window is re-checked against the clock on each render by design
   const accountRetryAge = accountRequest.current ? Date.now() - accountRequest.current.issuedAt : -1;
   const canRetryAccountSave = !!accountRequest.current?.owner && originalRecoveryRequest.current?.action === "chore.create"
     && accountRetryAge >= 0 && accountRetryAge < IDEMPOTENCY_TTL_MS;
