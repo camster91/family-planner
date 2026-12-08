@@ -789,13 +789,10 @@ describe("routine stacks on D1", () => {
     ).toMatchObject({ status: 400, ...failure("ROUTINE_STACK_STEP_REQUIRED") });
     process.env.HOUSEHOLD_PROFILE_CHORE_ENABLED = "1";
 
-    // Reassigning profile-owned rows to an account with a protocol-1 client
-    // never commits: the subject trigger refuses dropping the canonical
-    // member without an erasure, and the batch rolls back.
-    // D1 differs: this surfaces as a thrown D1 error (a 500 from the route)
-    // where Postgres answers 409 MEMBER_PROTOCOL_UNAVAILABLE.
-    await expect(
-      save(
+    // A protocol-1 client never edits a routine with profile-owned steps:
+    // 409 MEMBER_PROTOCOL_UNAVAILABLE, nothing written.
+    expect(
+      await save(
         {
           ...profileDraft,
           stack_id: stackId,
@@ -805,7 +802,7 @@ describe("routine stacks on D1", () => {
         key("reassign-protocol-1"),
         actorA,
       ),
-    ).rejects.toThrow(/Canonical subject needs explicit erasure/);
+    ).toMatchObject({ status: 409, ...failure("MEMBER_PROTOCOL_UNAVAILABLE") });
     expect(stackRows(stackId)).toHaveLength(2);
     expect(d1.count("Chore", "family_id = ? AND assigned_to IS NULL AND assigned_member_id = ? AND routine_stack_id = ?", FAMILY_A, MEMBER_PROFILE_CHILD, stackId)).toBe(2);
 
