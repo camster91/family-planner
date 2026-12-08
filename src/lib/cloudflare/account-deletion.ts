@@ -2958,6 +2958,9 @@ const HOUSEHOLD_DELETE_ORDER = [
   "IdempotencyRecord",
   "BetaMetricDaily",
 ] as const;
+/** Every household-scoped D1 table a whole-household delete clears (tests
+ * check this against the schema so a new family_id table is not missed). */
+export const D1_HOUSEHOLD_DELETE_TABLES: readonly string[] = HOUSEHOLD_DELETE_ORDER;
 
 export async function deleteD1Household(
   familyId: string,
