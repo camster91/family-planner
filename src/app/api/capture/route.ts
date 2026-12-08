@@ -1,4 +1,3 @@
-import { storageBackend } from "@/lib/storage-backend";
 import { withD1ReadClient } from "@/lib/cloudflare/read-client";
 import { getD1Database } from "@/lib/cloudflare/database";
 import {
@@ -16,7 +15,6 @@ import {
   draftFromImage,
   resolveCaptureConfig,
 } from "@/lib/capture";
-import { prisma } from "@/lib/prisma";
 import { isFeatureEnabled, normalizeFeatures } from "@/lib/features";
 import { RequestBodyTooLargeError, readBoundedJson } from "@/lib/bounded-body";
 import { checkRateLimit } from "@/lib/rate-limit-db";
@@ -91,27 +89,17 @@ async function handlePOST(
 
     // The provider is configured per family, in the app, not in the server env.
     const family =
-      storageBackend() === "d1"
-        ? await withD1ReadClient((db) =>
-            db.family.findUnique({
-              where: { id: auth.user.family_id },
-              select: {
-                features: true,
-                capture_ai_key_enc: true,
-                capture_ai_base_url: true,
-                capture_ai_model: true,
-              },
-            }),
-          )
-        : await prisma!.family.findUnique({
-            where: { id: auth.user.family_id },
-            select: {
-              features: true,
-              capture_ai_key_enc: true,
-              capture_ai_base_url: true,
-              capture_ai_model: true,
-            },
-          });
+      await withD1ReadClient((db) =>
+                    db.family.findUnique({
+                      where: { id: auth.user.family_id },
+                      select: {
+                        features: true,
+                        capture_ai_key_enc: true,
+                        capture_ai_base_url: true,
+                        capture_ai_model: true,
+                      },
+                    }),
+                  );
     // Photo import is part of the Assistant feature (simple mode keeps it off
     // until a parent turns it on), so a direct call cannot bypass the hidden UI.
     if (assistantOff(family)) return captureFeatureOff();
@@ -177,25 +165,16 @@ async function handlePOST(
         );
       }
       const latest =
-        storageBackend() === "d1"
-          ? await withD1ReadClient((db) =>
-              db.family.findUnique({
-                where: { id: current.user.family_id },
-                select: {
-                  capture_ai_key_enc: true,
-                  capture_ai_base_url: true,
-                  capture_ai_model: true,
-                },
-              }),
-            )
-          : await prisma!.family.findUnique({
-              where: { id: current.user.family_id },
-              select: {
-                capture_ai_key_enc: true,
-                capture_ai_base_url: true,
-                capture_ai_model: true,
-              },
-            });
+        await withD1ReadClient((db) =>
+                        db.family.findUnique({
+                          where: { id: current.user.family_id },
+                          select: {
+                            capture_ai_key_enc: true,
+                            capture_ai_base_url: true,
+                            capture_ai_model: true,
+                          },
+                        }),
+                      );
       const latestConfig = resolveCaptureConfig(latest);
       // Credentials stay in memory: never log the differing values.
       if (
@@ -229,7 +208,7 @@ async function handlePOST(
           ? body.mimeType
           : "image/jpeg";
       const meter = createAiUsageJob(
-        storageBackend() === "d1" ? await getD1Database() : prisma!,
+        await getD1Database(),
         {
           userId: auth.user.id,
           familyId: auth.user.family_id,
@@ -261,7 +240,7 @@ async function handlePOST(
     }
 
     const meter = createAiUsageJob(
-      storageBackend() === "d1" ? await getD1Database() : prisma!,
+      await getD1Database(),
       {
         userId: auth.user.id,
         familyId: auth.user.family_id,
@@ -318,52 +297,40 @@ export async function GET(request: NextRequest) {
   }
 
   const family =
-    storageBackend() === "d1"
-      ? await withD1ReadClient((db) =>
-          db.family.findUnique({
-            where: { id: auth.user.family_id },
-            select: {
-              features: true,
-              capture_ai_key_enc: true,
-              capture_ai_base_url: true,
-              capture_ai_model: true,
-            },
-          }),
-        )
-      : await prisma!.family.findUnique({
-          where: { id: auth.user.family_id },
-          select: {
-            features: true,
-            capture_ai_key_enc: true,
-            capture_ai_base_url: true,
-            capture_ai_model: true,
-          },
-        });
+    await withD1ReadClient((db) =>
+                db.family.findUnique({
+                  where: { id: auth.user.family_id },
+                  select: {
+                    features: true,
+                    capture_ai_key_enc: true,
+                    capture_ai_base_url: true,
+                    capture_ai_model: true,
+                  },
+                }),
+              );
   if (assistantOff(family)) {
     const refusal = captureFeatureOff();
     refusal.headers.set("Cache-Control", "private, no-store");
     return refusal;
   }
-  if (storageBackend() === "d1") {
-    const [fresh, refusal] = await authenticateWithFamily(request);
-    if (refusal) {
-      refusal.headers.set("Cache-Control", "private, no-store");
-      return refusal;
-    }
-    if (
-      fresh.user.id !== auth.user.id ||
-      fresh.user.family_id !== auth.user.family_id ||
-      fresh.user.role !== auth.user.role ||
-      (fresh.payload.tv ?? 0) !== (auth.payload.tv ?? 0)
-    )
-      return NextResponse.json(
-        {
-          error: "Your account or household changed. Please try again.",
-          code: "CAPTURE_SOURCE_CHANGED",
-        },
-        { status: 409, headers: { "Cache-Control": "private, no-store" } },
-      );
+  const [fresh, refusal] = await authenticateWithFamily(request);
+  if (refusal) {
+    refusal.headers.set("Cache-Control", "private, no-store");
+    return refusal;
   }
+  if (
+    fresh.user.id !== auth.user.id ||
+    fresh.user.family_id !== auth.user.family_id ||
+    fresh.user.role !== auth.user.role ||
+    (fresh.payload.tv ?? 0) !== (auth.payload.tv ?? 0)
+  )
+    return NextResponse.json(
+      {
+        error: "Your account or household changed. Please try again.",
+        code: "CAPTURE_SOURCE_CHANGED",
+      },
+      { status: 409, headers: { "Cache-Control": "private, no-store" } },
+    );
   const config = resolveCaptureConfig(family);
   // `allowed` lets the UI show "Ask a parent to add this." to a child instead
   // of a box that would only ever return 403 (D4).

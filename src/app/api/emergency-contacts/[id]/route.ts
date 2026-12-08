@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
-import { storageBackend } from '@/lib/storage-backend'
 import { updateD1EmergencyContact, deleteD1EmergencyContact } from '@/lib/cloudflare/health'
-import { authenticateWithFamily, requireFamilyMatch, requireParent } from '@/lib/api-auth'
+import { authenticateWithFamily, requireParent } from '@/lib/api-auth'
 import { refusePairedDevice } from '@/lib/device-route'
 import { featureGate } from '@/lib/feature-gate-server'
 import { logRouteError } from '@/lib/api-error'
@@ -40,43 +38,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 })
     }
-    if (storageBackend() === 'd1') {
-      const result = await updateD1EmergencyContact({ userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 }, id, parsed.data)
-      return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store' } })
-    }
-
-    const existing = await prisma!.emergencyContact.findUnique({
-      where: { id },
-      select: { family_id: true },
-    })
-
-    if (!existing) {
-      return NextResponse.json({ error: 'Not found' }, { status: 404 })
-    }
-
-    const familyError = requireFamilyMatch(existing.family_id, auth.user.family_id)
-    if (familyError) return familyError
-
+    const result = await updateD1EmergencyContact({ userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 }, id, parsed.data)
+    return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store' } })
     // Only the keys the caller sent (zod drops unknown keys).
-    const data = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined))
-
     // A linked person must be a member of the caller's family (#102).
-    if (data.person_id) {
-      const person = await prisma!.user.findFirst({
-        where: { id: data.person_id, family_id: auth.user.family_id },
-        select: { id: true },
-      })
-      if (!person) {
-        return NextResponse.json({ error: 'Person not in your family' }, { status: 400 })
-      }
-    }
-
-    const updated = await prisma!.emergencyContact.update({
-      where: { id },
-      data,
-    })
-
-    return NextResponse.json({ contact: updated })
   } catch (err) {
     logRouteError('PATCH /api/emergency-contacts/[id]', err, getRequestId(request))
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -101,26 +66,8 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 
     const { id } = await params
 
-    if (storageBackend() === 'd1') {
-      const result = await deleteD1EmergencyContact({ userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 }, id)
-      return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store' } })
-    }
-
-    const existing = await prisma!.emergencyContact.findUnique({
-      where: { id },
-      select: { family_id: true },
-    })
-
-    if (!existing) {
-      return NextResponse.json({ error: 'Not found' }, { status: 404 })
-    }
-
-    const familyError = requireFamilyMatch(existing.family_id, auth.user.family_id)
-    if (familyError) return familyError
-
-    await prisma!.emergencyContact.delete({ where: { id } })
-
-    return NextResponse.json({ success: true })
+    const result = await deleteD1EmergencyContact({ userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 }, id)
+    return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store' } })
   } catch (err) {
     logRouteError('DELETE /api/emergency-contacts/[id]', err, getRequestId(request))
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

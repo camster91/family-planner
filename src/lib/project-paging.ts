@@ -1,6 +1,5 @@
 /** Additive project-summary paging. A cursor is a read position, never authority. */
 import { z } from "zod";
-import type { Prisma } from "@prisma/client";
 export const PROJECT_PAGE_MAX = 100;
 export const PROJECT_OVERVIEW_PAGE_SIZE = 24;
 type Scope = { familyId: string; status: string | null };
@@ -75,12 +74,4 @@ export function parseProjectPaging(
     }
   }
   return { ok: true, paged: true, limit: Number(limit), cursor: position };
-}
-export function afterProjectCursor(cursor: Cursor): Prisma.ProjectWhereInput {
-  return {
-    OR: [
-      { created_at: { lt: cursor.createdAt } },
-      { created_at: cursor.createdAt, id: { gt: cursor.id } },
-    ],
-  };
 }

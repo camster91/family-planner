@@ -1,6 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import { readD1BudgetCategories, createD1BudgetCategory } from "@/lib/cloudflare/budget";
 import { authenticateWithFamily, requireParent } from "@/lib/api-auth";
 import { refusePairedDevice } from "@/lib/device-route";
@@ -29,36 +27,11 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type") as "income" | "expense" | null;
 
-    if (storageBackend() === "d1") {
-      const result = await readD1BudgetCategories(
-        { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 },
-        type,
-      );
-      return NextResponse.json(result.body, { status: result.status, headers: { "Cache-Control": "private, no-store" } });
-    }
-
-    const where: Record<string, unknown> = {
-      family_id: auth.user.family_id,
-    };
-
-    if (type && ["income", "expense"].includes(type)) {
-      where.type = type;
-    }
-
-    const categories = await prisma!.budgetCategory.findMany({
-      where,
-      include: {
-        _count: {
-          select: { transactions: true },
-        },
-        creator: {
-          select: { id: true, name: true },
-        },
-      },
-      orderBy: { name: "asc" },
-    });
-
-    return NextResponse.json({ categories });
+    const result = await readD1BudgetCategories(
+      { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 },
+      type,
+    );
+    return NextResponse.json(result.body, { status: result.status, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     logRouteError("GET /api/budget/categories", error, getRequestId(request));
     return NextResponse.json(
@@ -97,53 +70,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (storageBackend() === "d1") {
-      const result = await createD1BudgetCategory(
-        { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 },
-        parsed.data,
-      );
-      return NextResponse.json(result.body, { status: result.status, headers: { "Cache-Control": "private, no-store" } });
-    }
-
-    const { name, icon, color, type, budget_limit } = parsed.data;
-
+    const result = await createD1BudgetCategory(
+      { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 },
+      parsed.data,
+    );
+    return NextResponse.json(result.body, { status: result.status, headers: { "Cache-Control": "private, no-store" } });
     // Check for duplicate name within the same family and type
-    const existing = await prisma!.budgetCategory.findFirst({
-      where: {
-        family_id: auth.user.family_id,
-        name: { equals: name, mode: "insensitive" },
-        type,
-      },
-    });
-
-    if (existing) {
-      return NextResponse.json(
-        { error: `A ${type} category named "${name}" already exists` },
-        { status: 409 },
-      );
-    }
-
-    const category = await prisma!.budgetCategory.create({
-      data: {
-        family_id: auth.user.family_id,
-        name,
-        icon: icon || "📦",
-        color: color || "#6B7280",
-        type: type || "expense",
-        budget_limit: budget_limit ?? null,
-        created_by: auth.user.id,
-      },
-      include: {
-        _count: {
-          select: { transactions: true },
-        },
-        creator: {
-          select: { id: true, name: true },
-        },
-      },
-    });
-
-    return NextResponse.json({ category }, { status: 201 });
   } catch (error) {
     logRouteError("POST /api/budget/categories", error, getRequestId(request));
     return NextResponse.json(

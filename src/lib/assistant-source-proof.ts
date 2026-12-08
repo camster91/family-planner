@@ -3,18 +3,16 @@ import { normalizeFeatures, type FamilyFeatures } from "./features";
  * Canonical effects own permission, membership locks, validation and receipts. */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import type { Prisma, PrismaClient } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import type { NextRequest } from "next/server";
 import { getJwtSecret } from "./auth";
-import { lockUser, lockHousehold } from "./household-lock";
 import { memberIdentityIdSchema as id } from "./member-subject-contract";
 import { assistantGroundingLeaseCurrent } from "./assistant-grounding-lease";
 import { isAssistantTodayEnabled } from "./assistant-today-capability";
 import {
   isAssistantReferencesEnabled,
   loadReferencedAssistantToday,
-  type AssistantReferenceCatalog,
-  type AssistantSourceRow,
+  type AssistantReferenceCatalog
 } from "./assistant-references";
 import {
   ASSISTANT_SOURCE_PROOF_HEADER,
@@ -164,47 +162,7 @@ export function assistantSourceLeaseEnd(payload: ReturnType<typeof readAssistant
   }
   return end;
 }
-/** Source IDs come only from the scoped server loader, never model/client URLs.
- * Lock parents before children, then reread. These are positive-record locks,
- * not predicate/range locks or a claim that a bounded Today window is complete. */
-async function lockSources(
-  tx: Prisma.TransactionClient,
-  familyId: string,
-  sources: AssistantSourceRow[],
-) {
-  const selected = (kind: AssistantSourceRow["kind"]) =>
-    JSON.stringify(
-      [
-        ...new Set(
-          sources.filter((row) => row.kind === kind).map((row) => row.id),
-        ),
-      ].sort(),
-    );
-  const users = new Set<string>(),
-    recipes = new Set<string>(),
-    lists = new Set<string>();
-  for (const source of sources) {
-    const input = source.versionInput as {
-      row?: { cook?: { id?: string }; recipe?: { id?: string } };
-      dependencies?: Array<{ id?: string }>;
-    };
-    for (const member of input.dependencies ?? [])
-      if (id.safeParse(member.id).success) users.add(member.id!);
-    if (id.safeParse(input.row?.cook?.id).success)
-      users.add(input.row!.cook!.id!);
-    if (id.safeParse(input.row?.recipe?.id).success)
-      recipes.add(input.row!.recipe!.id!);
-    if (source.containerId) lists.add(source.containerId);
-  }
-  await tx.$queryRaw`SELECT "id" FROM "User" WHERE "family_id"=${familyId} AND "id" IN (SELECT jsonb_array_elements_text(${JSON.stringify([...users].sort())}::jsonb)) ORDER BY "id" FOR SHARE`;
-  await tx.$queryRaw`SELECT "id" FROM "Recipe" WHERE "family_id"=${familyId} AND "id" IN (SELECT jsonb_array_elements_text(${JSON.stringify([...recipes].sort())}::jsonb)) ORDER BY "id" FOR SHARE`;
-  await tx.$queryRaw`SELECT "id" FROM "List" WHERE "family_id"=${familyId} AND "id" IN (SELECT jsonb_array_elements_text(${JSON.stringify([...lists].sort())}::jsonb)) ORDER BY "id" FOR SHARE`;
-  await tx.$queryRaw`SELECT "id" FROM "Event" WHERE "family_id"=${familyId} AND "id" IN (SELECT jsonb_array_elements_text(${selected("event")}::jsonb)) ORDER BY "id" FOR SHARE`;
-  await tx.$queryRaw`SELECT "id" FROM "Chore" WHERE "family_id"=${familyId} AND "id" IN (SELECT jsonb_array_elements_text(${selected("chore")}::jsonb)) ORDER BY "id" FOR SHARE`;
-  await tx.$queryRaw`SELECT "id" FROM "FamilyMeal" WHERE "family_id"=${familyId} AND "id" IN (SELECT jsonb_array_elements_text(${selected("dinner")}::jsonb)) ORDER BY "id" FOR SHARE`;
-  await tx.$queryRaw`SELECT i."id" FROM "ListItem" i JOIN "List" l ON l."id"=i."list_id" WHERE l."family_id"=${familyId} AND i."id" IN (SELECT jsonb_array_elements_text(${selected("grocery")}::jsonb)) ORDER BY i."id" FOR SHARE OF i`;
-  await tx.$queryRaw`SELECT "id" FROM "InventoryItem" WHERE "family_id"=${familyId} AND "id" IN (SELECT jsonb_array_elements_text(${selected("inventory")}::jsonb)) ORDER BY "id" FOR SHARE`;
-}
+
 export type AssistantSourceGuard = {
   actor: AssistantProofActor;
   /** Original signed context; only native D1 verification may consume it. */
@@ -214,7 +172,6 @@ export type AssistantSourceGuard = {
   /** Recheck gates/lease after any intervening canonical target-lock waits. */
   assertCurrent?: () => void;
   /** After completed-receipt replay, before the first effect in the same tx. */
-  verify: (tx: Prisma.TransactionClient) => Promise<void>;
 };
 export function assistantSourceGuard(
   request: Pick<NextRequest, "headers">,
@@ -250,71 +207,5 @@ export function assistantSourceGuard(
       )
         throw new AssistantSourceRefused();
     },
-    async verify(tx) {
-      try {
-        if (
-          !isAssistantConfirmationEnabled() ||
-          !isAssistantReferencesEnabled() ||
-          !isAssistantTodayEnabled() ||
-          !leaseCurrent(payload, Date.now())
-        )
-          throw new AssistantSourceRefused();
-        const family = await tx.family.findUnique({
-          where: { id: actor.familyId },
-          select: { features: true },
-        });
-        if (
-          !family ||
-          mac(
-            "assistant-features.v1",
-            normalizeFeatures(family.features),
-            getJwtSecret(),
-          ) !== payload.features
-        )
-          throw new AssistantSourceRefused();
-        const input = {
-          ...actor,
-          userId: actor.userId,
-          familyId: actor.familyId,
-          role: actor.role,
-          generation: actor.generation,
-          serverNow: new Date(payload.issuedAt),
-          localNow: new Date(payload.issuedAt),
-          viewerTimeZone: payload.timeZone,
-          surface: "person" as const,
-          materializeSeries: false,
-        };
-        const before = await loadReferencedAssistantToday(tx, input);
-        if (!before) throw new AssistantSourceRefused();
-        await lockSources(tx, actor.familyId, before.sources);
-        const current = await loadReferencedAssistantToday(tx, input);
-        if (
-          !current ||
-          mac("assistant-context.v1", current.context, getJwtSecret()) !==
-            payload.context ||
-          mac("assistant-catalog.v1", current.catalog, getJwtSecret()) !==
-            payload.catalog ||
-          !leaseCurrent(payload, Date.now()) ||
-          !isAssistantConfirmationEnabled() ||
-          !isAssistantReferencesEnabled() ||
-          !isAssistantTodayEnabled()
-        )
-          throw new AssistantSourceRefused();
-      } catch {
-        throw new AssistantSourceRefused();
-      }
-    },
   };
-}
-export async function authorizeAssistantSourceReplay(
-  db: Pick<PrismaClient, "$transaction">,
-  guard: AssistantSourceGuard | undefined,
-) {
-  if (!guard) return null;
-  await db.$transaction(async (tx) => {
-    await lockUser(tx, guard.actor.userId);
-    await lockHousehold(tx, guard.actor.familyId);
-    await guard.authorize(tx);
-  });
-  return null;
 }

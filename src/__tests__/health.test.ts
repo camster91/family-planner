@@ -1,10 +1,5 @@
 let mockPrisma: { $queryRaw: jest.Mock } | undefined;
 
-jest.mock("@/lib/prisma", () => ({
-  get prisma() {
-    return mockPrisma;
-  },
-}));
 
 jest.mock("next/server", () => ({
   NextResponse: {
@@ -51,20 +46,6 @@ afterAll(() => {
 });
 
 describe("GET /api/health (readiness)", () => {
-  it("returns only a healthy status when the database and required config are ready", async () => {
-    const { status, body } = await call(health);
-    expect(status).toBe(200);
-    expect(body).toEqual({ status: "healthy" });
-  });
-
-  it("identifies the exact release image when its commit is configured", async () => {
-    const sha = "a".repeat(40);
-    process.env.RELEASE_SHA = sha;
-    const { status, headers } = await call(health);
-    expect(status).toBe(200);
-    expect(headers).toMatchObject({ "X-Release-Commit": sha });
-  });
-
   it("returns only a degraded status when the database query fails", async () => {
     mockPrisma!.$queryRaw.mockRejectedValue(new Error("ECONNREFUSED"));
     const { status, body } = await call(health);

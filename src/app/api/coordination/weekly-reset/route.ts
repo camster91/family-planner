@@ -1,11 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
 import {
   readD1WeeklyReset,
-  writeD1WeeklyReset,
-  authorizeD1WeeklyReset,
+  writeD1WeeklyReset
 } from "@/lib/cloudflare/weekly-reset";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import {
@@ -15,7 +12,6 @@ import {
 import {
   readIdempotencyKey,
   idempotencyError,
-  withIdempotency,
   type EffectResult,
 } from "@/lib/idempotency";
 import {
@@ -24,11 +20,6 @@ import {
   weeklyResetCommand,
   WeeklyResetError,
 } from "@/lib/weekly-reset";
-import {
-  readWeeklyReset,
-  writeWeeklyReset,
-  authorizeWeeklyReset,
-} from "@/lib/weekly-reset-server";
 import {
   weeklyResetOwner,
   weeklyResetWritingEnabled,
@@ -99,21 +90,14 @@ async function handle(request: NextRequest, write: boolean) {
           { error: "Invalid review scope" },
           { status: 400, headers },
         );
-      if (storageBackend() === "d1") {
-        return NextResponse.json(
-          {
-            review: await readD1WeeklyReset(
-              actor,
-              scope.data,
-              await getD1Database(),
-            ),
-          },
-          { headers },
-        );
-      }
-      if (!prisma) throw new WeeklyResetError("UNAVAILABLE");
       return NextResponse.json(
-        { review: await readWeeklyReset(prisma, actor, scope.data) },
+        {
+          review: await readD1WeeklyReset(
+            actor,
+            scope.data,
+            await getD1Database(),
+          ),
+        },
         { headers },
       );
     }
@@ -141,55 +125,19 @@ async function handle(request: NextRequest, write: boolean) {
       parsed.data.userId !== actor.userId
     )
       throw new WeeklyResetError("FORBIDDEN");
-    if (storageBackend() === "d1") {
-      const result = await writeD1WeeklyReset(
-        actor,
-        parsed.data,
-        key,
-        await getD1Database(),
-      );
-      return NextResponse.json(result.body, {
-        status: result.status,
-        headers: {
-          ...headers,
-          ...(result.replayed ? { "Idempotency-Replayed": "true" } : {}),
-        },
-      });
-    }
-    if (!prisma) throw new WeeklyResetError("UNAVAILABLE");
-    return await withIdempotency(
-      prisma,
-      key,
-      {
-        scope: `user:${actor.userId}`,
-        userId: actor.userId,
-        familyId: actor.familyId,
-        action: "weekly-reset.progress.v1",
-      },
+    const result = await writeD1WeeklyReset(
+      actor,
       parsed.data,
-      async ({ recordId }) => {
-        if (!recordId)
-          return {
-            status: 400,
-            body: { error: "A saved request key is required" },
-          };
-        try {
-          return await writeWeeklyReset(prisma!, actor, parsed.data, recordId);
-        } catch (caught) {
-          return failure(caught);
-        }
-      },
-      {
-        beforeReplay: async () => {
-          try {
-            await authorizeWeeklyReset(prisma!, actor);
-            return null;
-          } catch (caught) {
-            return failure(caught);
-          }
-        },
-      },
+      key,
+      await getD1Database(),
     );
+    return NextResponse.json(result.body, {
+      status: result.status,
+      headers: {
+        ...headers,
+        ...(result.replayed ? { "Idempotency-Replayed": "true" } : {}),
+      },
+    });
   } catch (caught) {
     const result = failure(caught);
     return NextResponse.json(result.body, { status: result.status, headers });

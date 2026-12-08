@@ -160,7 +160,6 @@ describe('every notification in the source goes through the policy', () => {
   it('finds the known senders (guards the scan itself)', () => {
     const rels = new Set(sentTypes().map((s) => s.rel))
     expect(rels).toContain(path.join('lib', 'chore-check-http.ts'))
-    expect(rels).toContain(path.join('lib', 'reward-claim-http.ts'))
     expect(rels).toContain(path.join('app', 'api', 'notifications', 'route.ts'))
   })
 

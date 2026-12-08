@@ -16,8 +16,8 @@ const TOMORROW = new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth(), NOW.
 
 describe('board snapshot on D1', () => {
   const d1 = useD1()
-  type Options = Parameters<typeof loadTodayBoard>[1]
-  const load = (options: Options) => loadTodayBoard(d1.db as unknown as Parameters<typeof loadTodayBoard>[0], options)
+  type Options = Parameters<typeof loadTodayBoard>[0]
+  const load = (options: Options) => loadTodayBoard(options, d1.db)
 
   beforeEach(() => {
     jest.spyOn(console, 'warn').mockImplementation(() => undefined)

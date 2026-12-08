@@ -1,16 +1,13 @@
-import { PROJECT_TASK_PAGE_SIZE, parseProjectTaskPaging, afterProjectTaskCursor, encodeProjectTaskCursor, projectTaskPageOrder } from "@/lib/project-task-paging";
+import { PROJECT_TASK_PAGE_SIZE, parseProjectTaskPaging } from "@/lib/project-task-paging";
 import { ProjectTaskPageNav } from "./ProjectTaskPageNav";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { getServerActor, getServerUser } from "@/lib/supabase/server";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
+import { getServerActor } from "@/lib/supabase/server";
 import { readD1Project, readD1ProjectTasks } from "@/lib/cloudflare/notes-projects";
 import { withD1ReadClient } from "@/lib/cloudflare/read-client";
 import { LargeHeader } from "@/components/ui/large-header";
 import { ProgressRing } from "@/components/ui/progress-ring";
 import { FeatureOffState } from "@/components/ui/feature-gate";
-import { isFeatureEnabled, normalizeFeatures } from "@/lib/features";
 import {
   ProjectCalendarCopy,
   ProjectDetailBackLink,
@@ -34,8 +31,7 @@ interface ProjectDetailPageProps {
 }
 
 async function ProjectDetailContent({ id, taskCursors = [] }: { id: string; taskCursors?: string[] }) {
-  const backend = storageBackend();
-  const sessionUser = backend === "d1" ? await getServerActor() : await getServerUser();
+  const sessionUser = await getServerActor();
   if (!sessionUser) return null;
   const familyId = sessionUser.family_id;
   if (!familyId) return null;
@@ -51,104 +47,45 @@ async function ProjectDetailContent({ id, taskCursors = [] }: { id: string; task
   let completedTasks = 0;
   let familyMembers: Array<{ id: string; name: string }> = [];
 
-  if (backend === "d1") {
-    const actor = sessionUser as NonNullable<Awaited<ReturnType<typeof getServerActor>>>;
-    const native = await readD1Project({
+  const actor = sessionUser as NonNullable<Awaited<ReturnType<typeof getServerActor>>>;
+  const native = await readD1Project({
+    userId: actor.id,
+    familyId,
+    role: actor.role!,
+    generation: actor.tokenVersion,
+  }, id);
+  if (native.status === 401) return null;
+  if (native.status === 403) {
+    return <FeatureOffState featureKey="projects" canManage={sessionUser.role === "parent"} />;
+  }
+  if (native.status === 404) notFound();
+  if (native.status !== 200) return null;
+  project = (native.body as any).project;
+  totalTasks = Number(project.taskCount ?? 0);
+  completedTasks = Number(project.completedTaskCount ?? 0);
+
+  if (taskPaging.ok && taskPaging.paged) {
+    const page = await readD1ProjectTasks({
       userId: actor.id,
       familyId,
       role: actor.role!,
       generation: actor.tokenVersion,
-    }, id);
-    if (native.status === 401) return null;
-    if (native.status === 403) {
+    }, id, null, taskPaging);
+    if (page.status === 401) return null;
+    if (page.status === 403) {
       return <FeatureOffState featureKey="projects" canManage={sessionUser.role === "parent"} />;
     }
-    if (native.status === 404) notFound();
-    if (native.status !== 200) return null;
-    project = (native.body as any).project;
-    totalTasks = Number(project.taskCount ?? 0);
-    completedTasks = Number(project.completedTaskCount ?? 0);
-
-    if (taskPaging.ok && taskPaging.paged) {
-      const page = await readD1ProjectTasks({
-        userId: actor.id,
-        familyId,
-        role: actor.role!,
-        generation: actor.tokenVersion,
-      }, id, null, taskPaging);
-      if (page.status === 401) return null;
-      if (page.status === 403) {
-        return <FeatureOffState featureKey="projects" canManage={sessionUser.role === "parent"} />;
-      }
-      if (page.status === 404) notFound();
-      if (page.status !== 200) return null;
-      const body = page.body as any;
-      tasks = body.tasks ?? [];
-      nextTaskCursor = body.nextCursor ?? null;
-    }
-    familyMembers = await withD1ReadClient((db) => db.user.findMany({
-      where: { family_id: familyId },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    }));
-  } else {
-    const user = await prisma!.user.findUnique({
-      where: { id: sessionUser.id },
-      select: {
-        family_id: true,
-        role: true,
-        family: { select: { features: true } },
-      },
-    });
-    if (!user || user.family_id !== familyId) return null;
-
-    // Same server-side gate as the projects list (route inventory F-2).
-    if (!isFeatureEnabled(normalizeFeatures(user.family?.features), "projects")) {
-      return (
-        <FeatureOffState
-          featureKey="projects"
-          canManage={sessionUser.role !== "teen" && sessionUser.role !== "child"}
-        />
-      );
-    }
-
-    project = await prisma!.project.findFirst({
-      where: { id, family_id: familyId },
-      include: {
-        creator: {
-          select: { id: true, name: true, avatar_url: true },
-        },
-      },
-    });
-    if (!project || project.family_id !== familyId) notFound();
-
-    const [taskRows, counts] = await Promise.all([
-      taskPaging.ok && taskPaging.paged
-        ? prisma!.projectTask.findMany({
-            where: { project_id: id, project: { family_id: familyId },
-              ...(taskPaging.cursor ? afterProjectTaskCursor(taskPaging.cursor) : {}) },
-            include: { assignee: { select: { id: true, name: true, avatar_url: true } } },
-            orderBy: projectTaskPageOrder, take: PROJECT_TASK_PAGE_SIZE + 1,
-          })
-        : Promise.resolve([]),
-      prisma!.projectTask.groupBy({
-        by: ["completed"], where: { project_id: id, project: { family_id: familyId } },
-        _count: { _all: true },
-      }),
-    ]);
-    tasks = taskRows.slice(0, PROJECT_TASK_PAGE_SIZE);
-    nextTaskCursor = taskRows.length > PROJECT_TASK_PAGE_SIZE
-      ? encodeProjectTaskCursor(taskScope, tasks[tasks.length - 1]) : null;
-    totalTasks = counts.reduce((total, row) => total + row._count._all, 0);
-    completedTasks = counts.filter((row) => row.completed).reduce((total, row) => total + row._count._all, 0);
-
-    // Get family members for assignment dropdown.
-    familyMembers = await prisma!.user.findMany({
-      where: { family_id: familyId },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    });
+    if (page.status === 404) notFound();
+    if (page.status !== 200) return null;
+    const body = page.body as any;
+    tasks = body.tasks ?? [];
+    nextTaskCursor = body.nextCursor ?? null;
   }
+  familyMembers = await withD1ReadClient((db) => db.user.findMany({
+    where: { family_id: familyId },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  }));
   const progress = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
   // Plain data only: this is a server component, so nothing it passes to the

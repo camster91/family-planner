@@ -9,7 +9,6 @@ import {
 } from "./assistant-reference-contract";
 import {
   loadAssistantTodayContext,
-  type AssistantTodayDb,
   type AssistantTodayContext,
   type LoadAssistantTodayContextInput,
 } from "./assistant-today-context";
@@ -106,11 +105,10 @@ export type AssistantReferenceCatalog = ReturnType<
   typeof buildAssistantReferenceCatalog
 >;
 export async function loadReferencedAssistantToday(
-  db: AssistantTodayDb,
   input: LoadAssistantTodayContextInput & { generation: number },
 ) {
   let rows: AssistantSourceRow[] = [];
-  const context = await loadAssistantTodayContext(db, {
+  const context = await loadAssistantTodayContext({
     ...input,
     onSources: (current) => {
       rows = current;

@@ -1,27 +1,18 @@
 import { CHORE_PHOTO_MAX_BYTES } from '@/lib/chore-photo-contract'
 import { NextRequest, NextResponse } from 'next/server'
-import { writeFile, mkdir, rename, unlink } from 'fs/promises'
-import { existsSync } from 'fs'
-import path from 'path'
 import { authenticateWithFamily } from '@/lib/api-auth'
 import { log } from '@/lib/logger'
 import { logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
 import { sniffImageType } from '@/lib/image-sniff'
 import { RequestBodyTooLargeError, readBoundedFormData } from '@/lib/bounded-body'
-import { prisma } from '@/lib/prisma'
 import { chorePhotoPath } from '@/lib/chore-photos'
-import { lockHouseholdForJoin } from '@/lib/household-lock'
 import { checkRateLimit } from '@/lib/rate-limit-db'
 import { resolveUploadDir } from '@/lib/upload-dir'
-import { storageBackend } from '@/lib/storage-backend'
 import {
-  FAMILY_UPLOAD_QUOTA_BYTES,
   FAMILY_UPLOAD_QUOTA_MESSAGE,
   UPLOAD_RATE_LIMIT_MAX,
-  UPLOAD_RATE_LIMIT_WINDOW_MS,
-  familyUploadBytes,
-  pruneUnreferencedUploads,
+  UPLOAD_RATE_LIMIT_WINDOW_MS
 } from '@/lib/upload-housekeeping'
 
 export const dynamic = 'force-dynamic'
@@ -113,64 +104,54 @@ export async function POST(request: NextRequest) {
     const ext = sniffed.ext
     const filename = `${hash}.${ext}`
 
-    if (storageBackend() === 'd1') {
-      const [{ getPrivateObjectStore }, { pruneD1UnreferencedUploads, storeD1ChoreUpload }] = await Promise.all([
-        import('@/lib/cloudflare/storage'),
-        import('@/lib/cloudflare/uploads'),
-      ])
-      const bucket = await getPrivateObjectStore()
-      // R2 has no scheduler or transaction. Prune only this household's stale
-      // unreferenced rows before admission; the helper rechecks every reference
-      // in its native D1 delete batch and removes objects after commit.
-      await pruneD1UnreferencedUploads({
+    const [{ getPrivateObjectStore }, { pruneD1UnreferencedUploads, storeD1ChoreUpload }] = await Promise.all([
+      import('@/lib/cloudflare/storage'),
+      import('@/lib/cloudflare/uploads'),
+    ])
+    const bucket = await getPrivateObjectStore()
+    // R2 has no scheduler or transaction. Prune only this household's stale
+    // unreferenced rows before admission; the helper rechecks every reference
+    // in its native D1 delete batch and removes objects after commit.
+    await pruneD1UnreferencedUploads({
+      familyId: auth.user.family_id,
+      bucket,
+      keepFilename: filename,
+    }).catch(() => {})
+    const stored = await storeD1ChoreUpload({
+      actor: {
+        userId: auth.user.id,
         familyId: auth.user.family_id,
-        bucket,
-        keepFilename: filename,
-      }).catch(() => {})
-      const stored = await storeD1ChoreUpload({
-        actor: {
-          userId: auth.user.id,
-          familyId: auth.user.family_id,
-          generation: auth.payload.tv ?? 0,
-        },
-        bytes: buf,
-        filename,
-        contentType: sniffed.mime,
-        bucket,
-      })
-      if (stored.kind === 'gone') return NextResponse.json({ error: 'Household not found' }, { status: 404 })
-      if (stored.kind === 'quota') {
-        log.warn('upload.photo.quota_exceeded')
-        return NextResponse.json({ error: FAMILY_UPLOAD_QUOTA_MESSAGE }, { status: 413 })
-      }
-      if (stored.kind === 'collision') {
-        log.warn('upload.photo.collision')
-        return NextResponse.json({ error: 'Upload failed, please try again' }, { status: 409 })
-      }
-      log.info('upload.photo', { size: buf.length, type: sniffed.mime })
-      return NextResponse.json({
-        url: chorePhotoPath(filename),
-        filename,
-        size: stored.row.size_bytes,
-        type: stored.row.content_type,
-      })
+        generation: auth.payload.tv ?? 0,
+      },
+      bytes: buf,
+      filename,
+      contentType: sniffed.mime,
+      bucket,
+    })
+    if (stored.kind === 'gone') return NextResponse.json({ error: 'Household not found' }, { status: 404 })
+    if (stored.kind === 'quota') {
+      log.warn('upload.photo.quota_exceeded')
+      return NextResponse.json({ error: FAMILY_UPLOAD_QUOTA_MESSAGE }, { status: 413 })
     }
+    if (stored.kind === 'collision') {
+      log.warn('upload.photo.collision')
+      return NextResponse.json({ error: 'Upload failed, please try again' }, { status: 409 })
+    }
+    log.info('upload.photo', { size: buf.length, type: sniffed.mime })
+    return NextResponse.json({
+      url: chorePhotoPath(filename),
+      filename,
+      size: stored.row.size_bytes,
+      type: stored.row.content_type,
+    })
 
     // The PostgreSQL backend stores files on the local filesystem. Keep all
     // filesystem setup below the D1/R2 branch: Workers have no local upload
     // directory and must never execute these calls.
-    const choreUploadDir = path.join(UPLOAD_DIR, 'chores')
-    if (!existsSync(choreUploadDir)) {
-      await mkdir(choreUploadDir, { recursive: true })
-    }
-    const filepath = path.join(choreUploadDir, filename)
-
     // Opportunistic cleanup of this household's stale, unreferenced uploads
     // (src/lib/upload-housekeeping.ts). It runs before the quota check so a
     // household at its quota can recover by uploading again; it never fails
     // the upload and never touches the file this request is storing.
-    await pruneUnreferencedUploads(prisma!, familyId, { uploadDir: UPLOAD_DIR, keepFilename: filename })
-
     // Order against household deletion (D-3, src/lib/household-lock.ts):
     // 1. the bytes are written to a private temp file;
     // 2. one transaction under the household lock re-checks the household and
@@ -183,77 +164,8 @@ export async function POST(request: NextRequest) {
     // 5. the temp file is always removed (finally).
     // Identical bytes map to the same name, so a concurrent same-household
     // upload moving the same content into place is harmless.
-    const tmp = `${filepath}.${crypto.randomUUID()}.tmp`
-    await writeFile(tmp, buf)
-
     // A row owned by another family would mean a 64-bit hash collision across
     // households: refuse rather than hand over or share the file.
-    let outcome: 'ok' | 'gone' | 'collision' | 'quota'
-    let created = false
-    try {
-      outcome = await prisma!.$transaction(async (tx) => {
-        if (!(await lockHouseholdForJoin(tx, familyId))) return 'gone' as const
-        const existing = await tx.upload.findUnique({ where: { filename }, select: { family_id: true } })
-        if (existing && existing.family_id !== familyId) return 'collision' as const
-        // Quota under the household lock, so concurrent uploads cannot both
-        // squeeze past it. A same-household re-upload stores nothing new.
-        if (!existing && (await familyUploadBytes(tx, familyId)) + buf.length > FAMILY_UPLOAD_QUOTA_BYTES) {
-          return 'quota' as const
-        }
-        if (!existing) {
-          await tx.upload.create({
-            data: {
-              family_id: familyId,
-              uploaded_by: auth.user.id,
-              filename,
-              content_type: sniffed.mime,
-              size_bytes: buf.length,
-            },
-          })
-          created = true
-        }
-        return 'ok' as const
-      })
-      if (outcome === 'ok') {
-        const placed = !existsSync(filepath)
-        if (placed) {
-          try {
-            await rename(tmp, filepath)
-          } catch (err) {
-            // No file behind the row: take back the row this request created.
-            if (created) await prisma!.upload.deleteMany({ where: { filename, family_id: familyId } }).catch(() => {})
-            throw err
-          }
-        }
-        const still = await prisma!.upload.findUnique({ where: { filename }, select: { family_id: true } })
-        if (!still || still.family_id !== familyId) {
-          if (placed) await unlink(filepath).catch(() => {})
-          outcome = 'gone'
-        }
-      }
-    } finally {
-      await unlink(tmp).catch(() => {})
-    }
-    if (outcome === 'gone') {
-      return NextResponse.json({ error: 'Household not found' }, { status: 404 })
-    }
-    if (outcome === 'quota') {
-      log.warn('upload.photo.quota_exceeded')
-      return NextResponse.json({ error: FAMILY_UPLOAD_QUOTA_MESSAGE }, { status: 413 })
-    }
-    if (outcome === 'collision') {
-      log.warn('upload.photo.collision')
-      return NextResponse.json({ error: 'Upload failed, please try again' }, { status: 409 })
-    }
-
-    log.info('upload.photo', { size: buf.length, type: sniffed.mime })
-
-    return NextResponse.json({
-      url: chorePhotoPath(filename),
-      filename,
-      size: buf.length,
-      type: sniffed.mime,
-    })
   } catch (error) {
     logRouteError('POST /api/upload', error, getRequestId(request))
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

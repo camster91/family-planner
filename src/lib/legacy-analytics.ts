@@ -1,4 +1,3 @@
-import type { PrismaClient } from '@prisma/client'
 import { escapeLikePattern } from '@/lib/household-search'
 
 /**
@@ -44,40 +43,4 @@ export function isLegacyAnalyticsType(type: unknown): boolean {
   return (
     typeof type === 'string' && type.startsWith(LEGACY_ANALYTICS_TYPE_PREFIX) && !DOMAIN_EVENT_TYPES.includes(type)
   )
-}
-
-type PruneDb = { activity: Pick<PrismaClient['activity'], 'deleteMany'> }
-
-/**
- * Delete one household's legacy analytics rows older than the retention
- * window. Bounded: one indexed statement (`Activity(family_id, created_at)`)
- * scoped to the caller's household. Never throws; returns the number deleted
- * (0 on failure).
- */
-export async function pruneLegacyAnalytics(db: PruneDb, familyId: string, now: Date = new Date()): Promise<number> {
-  if (typeof familyId !== 'string' || familyId.length === 0) return 0
-  try {
-    const cutoff = new Date(now.getTime() - LEGACY_ANALYTICS_RETENTION_MS)
-    const result = await db.activity.deleteMany({
-      where: { family_id: familyId, created_at: { lt: cutoff }, type: legacyAnalyticsTypeFilter() },
-    })
-    return typeof result?.count === 'number' ? result.count : 0
-  } catch (error) {
-    // Housekeeping only: never fail the request. No household id, no content.
-    console.warn('Legacy analytics prune failed:', error instanceof Error ? error.name : 'unknown error')
-    return 0
-  }
-}
-
-/**
- * Delete every household's legacy analytics rows older than the retention
- * window, for the machine-only cron run. Unlike `pruneLegacyAnalytics` this
- * throws, so the cron can log and count the failure.
- */
-export async function pruneAllLegacyAnalytics(db: PruneDb, now: Date = new Date()): Promise<number> {
-  const cutoff = new Date(now.getTime() - LEGACY_ANALYTICS_RETENTION_MS)
-  const result = await db.activity.deleteMany({
-    where: { created_at: { lt: cutoff }, type: legacyAnalyticsTypeFilter() },
-  })
-  return typeof result?.count === 'number' ? result.count : 0
 }

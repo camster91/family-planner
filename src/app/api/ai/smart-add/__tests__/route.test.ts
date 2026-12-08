@@ -7,8 +7,6 @@ jest.mock(
   "next/server",
   () => require("@/__tests__/helpers/two-household").nextServerMock,
 );
-jest.mock("@/lib/prisma", () => ({ prisma: null }));
-jest.mock("@/lib/storage-backend", () => ({ storageBackend: () => "d1" }));
 jest.mock("@/lib/cloudflare/database", () => ({
   getD1Database: async () => ({ fake: "d1" }),
 }));

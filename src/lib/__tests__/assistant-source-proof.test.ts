@@ -91,67 +91,6 @@ it("binds the signed source basis to identity, household, generation, role and o
     JSON.stringify(readAssistantSourceProof(value, owner, "event_create")),
   ).not.toMatch(/apiKey|reply|href|title/);
 });
-it("keeps decoding distinct from new-effect expiry so canonical completed receipts can replay", async () => {
-  const value = token();
-  jest.mocked(Date.now).mockReturnValue(Date.parse("2026-10-22T12:01:00Z"));
-  expect(readAssistantSourceProof(value, owner, "event_create")).toBeDefined();
-  const guard = assistantSourceGuard(request(value), owner, "event_create")!;
-  await expect(guard.verify({} as never)).rejects.toBeInstanceOf(
-    AssistantSourceRefused,
-  );
-  expect(loadReferencedAssistantToday).not.toHaveBeenCalled();
-});
-it("rereads the protected source basis without materializing recurring tasks and rejects changed features or catalogs", async () => {
-  const tx = {
-    $queryRaw: jest.fn().mockResolvedValue([]),
-    user: {
-      findUnique: jest.fn().mockResolvedValue({
-        role: "parent",
-        family_id: owner.familyId,
-        token_version: 3,
-      }),
-    },
-    family: { findUnique: jest.fn().mockResolvedValue({ features }) },
-  };
-  const snapshot = { context, catalog: [], sources: [] };
-  jest.mocked(loadReferencedAssistantToday).mockResolvedValue(snapshot);
-  const guard = assistantSourceGuard(request(token()), owner, "event_create")!;
-  await guard.authorize(tx as never);
-  await guard.verify(tx as never);
-  expect(loadReferencedAssistantToday).toHaveBeenCalledTimes(2);
-  expect(loadReferencedAssistantToday).toHaveBeenLastCalledWith(
-    tx,
-    expect.objectContaining({
-      materializeSeries: false,
-      userId: owner.userId,
-      familyId: owner.familyId,
-    }),
-  );
-  tx.family.findUnique.mockResolvedValue({
-    features: { ...features, calendar: false },
-  });
-  await expect(guard.verify(tx as never)).rejects.toBeInstanceOf(
-    AssistantSourceRefused,
-  );
-  tx.family.findUnique.mockResolvedValue({ features });
-  jest
-    .mocked(loadReferencedAssistantToday)
-    .mockResolvedValueOnce(snapshot)
-    .mockResolvedValueOnce({
-      ...snapshot,
-      context: {
-        ...context,
-        today: {
-          ...context.today,
-          groceries: [{ item: "Changed", quantity: 1, list: "Groceries" }],
-        },
-      },
-    });
-  await expect(guard.verify(tx as never)).rejects.toBeInstanceOf(
-    AssistantSourceRefused,
-  );
-});
-
 it("bounds native batch admission at the first expired millisecond or local midnight", () => {
   const regular = readAssistantSourceProof(token(), owner, "event_create");
   expect(assistantSourceLeaseEnd(regular)).toBe(Date.parse(context.expiresAt));

@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateWithFamily } from "@/lib/api-auth";
-import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
-import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit-db";
 import { RequestBodyTooLargeError, readBoundedJson } from "@/lib/bounded-body";
 import { isValidTimeZone } from "@/lib/calendar-import/timezone";
@@ -40,7 +38,7 @@ function json(body: unknown, status = 200) {
 }
 
 function db() {
-  return storageBackend() === "d1" ? getD1Database() : Promise.resolve(prisma!);
+  return getD1Database();
 }
 
 /** The viewer's date must be a real day within one day of the server's UTC date. */

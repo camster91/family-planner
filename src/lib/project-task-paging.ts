@@ -1,6 +1,5 @@
 /** Opt-in task keysets; read positions never establish household/project authority. */
 import { z } from "zod";
-import type { Prisma } from "@prisma/client";
 export const PROJECT_TASK_PAGE_SIZE = 40;
 export const PROJECT_TASK_PAGE_MAX = 100;
 type Scope = { familyId: string; projectId: string; completed: boolean | null };
@@ -47,13 +46,3 @@ export function parseProjectTaskPaging(params: URLSearchParams, scope: Scope): P
   }
   return { ok: true, paged: true, limit: Number(limit), cursor: position };
 }
-export function afterProjectTaskCursor(cursor: Cursor): Prisma.ProjectTaskWhereInput {
-  return { OR: [
-    { position: { gt: cursor.position } },
-    { position: cursor.position, created_at: { gt: cursor.createdAt } },
-    { position: cursor.position, created_at: cursor.createdAt, id: { gt: cursor.id } },
-  ] };
-}
-export const projectTaskPageOrder = [
-  { position: "asc" }, { created_at: "asc" }, { id: "asc" },
-] satisfies Prisma.ProjectTaskOrderByWithRelationInput[];

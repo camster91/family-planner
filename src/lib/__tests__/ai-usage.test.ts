@@ -1,7 +1,6 @@
 import {
   isAiUsageAdopted,
-  isAiUsageReady,
-  reserveAiUsage,
+  isAiUsageReady
 } from "../ai-usage-server";
 /** Authored/unrun. Exact arithmetic and non-content transport contracts. */
 import {
@@ -124,37 +123,6 @@ it("reports only validated numeric usage, never provider text or arbitrary metad
     /PRIVATE_|prompt_tokens|api_key/,
   );
 });
-
-it("does not activate spending without the rollback contract and never falls back to legacy mode for a partial opt-in", async () => {
-  const previous = {
-    ready: process.env.FAMILY_AI_USAGE_READY,
-    rollback: process.env.FAMILY_AI_USAGE_ROLLBACK_READY,
-  };
-  try {
-    process.env.FAMILY_AI_USAGE_READY = "1";
-    delete process.env.FAMILY_AI_USAGE_ROLLBACK_READY;
-    expect(isAiUsageAdopted()).toBe(true);
-    expect(isAiUsageReady()).toBe(false);
-    const db = { $transaction: jest.fn() };
-    await expect(
-      reserveAiUsage(
-        db as never,
-        { userId: "person-a", familyId: "family-a", generation: 0 },
-        config,
-        "assistant",
-        { inputBytes: 100, maxOutputTokens: 1300 },
-      ),
-    ).rejects.toMatchObject({ code: "AI_PAUSED" });
-    expect(db.$transaction).not.toHaveBeenCalled();
-  } finally {
-    if (previous.ready === undefined) delete process.env.FAMILY_AI_USAGE_READY;
-    else process.env.FAMILY_AI_USAGE_READY = previous.ready;
-    if (previous.rollback === undefined)
-      delete process.env.FAMILY_AI_USAGE_ROLLBACK_READY;
-    else process.env.FAMILY_AI_USAGE_ROLLBACK_READY = previous.rollback;
-  }
-});
-
 it("requires a scoped usage observer for every adopted provider path", async () => {
   const previous = {
     ready: process.env.FAMILY_AI_USAGE_READY,

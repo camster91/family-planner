@@ -6,7 +6,6 @@ import { refusePairedDevice } from '@/lib/device-route'
 import { featureGate } from '@/lib/feature-gate-server'
 import { logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
-import { prisma } from '@/lib/prisma'
 import { sniffImageType } from '@/lib/image-sniff'
 import {
   MESSAGE_ATTACHMENT_MAX_BYTES,
@@ -17,9 +16,6 @@ import {
   type MessageAttachmentMime,
 } from '@/lib/message-attachments'
 import { checkRateLimit } from '@/lib/rate-limit-db'
-import { storageBackend } from '@/lib/storage-backend'
-
-
 const MESSAGE_UPLOAD_RATE_LIMIT = 20
 const MESSAGE_UPLOAD_RATE_WINDOW_MS = 60 * 60 * 1000
 const MESSAGE_MIMES = new Set<MessageAttachmentMime>([
@@ -30,7 +26,7 @@ const MESSAGE_MIMES = new Set<MessageAttachmentMime>([
 ])
 
 function d1AttachmentFailure(error: unknown): NextResponse | null {
-  if (storageBackend() !== 'd1' || !(error instanceof Error)) return null
+  if (!(error instanceof Error)) return null
   switch (error.message) {
     case 'MESSAGE_FAMILY_NOT_FOUND':
       return NextResponse.json({ error: 'Household not found' }, { status: 404 })
@@ -184,9 +180,8 @@ export async function postMessageAttachment(request: NextRequest, requireOwner =
       )
     }
 
-    await pruneUnboundMessageAttachments(prisma!, auth.user.family_id, {})
+    await pruneUnboundMessageAttachments(auth.user.family_id, {})
     const attachment = await storeMessageAttachment(
-      prisma!,
       auth.user.family_id,
       auth.user.id,
       bytes,

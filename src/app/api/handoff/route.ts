@@ -1,15 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { randomBytes } from "crypto";
-import { prisma } from "@/lib/prisma";
 import { authenticateWithFamily, requireParent } from "@/lib/api-auth";
 import { refusePairedDevice } from "@/lib/device-route";
 import { featureGate } from "@/lib/feature-gate-server";
-import { shapeHandoffForRole } from "@/lib/role-capabilities";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
-import { shareExpiry } from "@/lib/handoff-share";
 import { createHandoffSchema } from "@/lib/validations";
-import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
 import { createD1Handoff, readD1Handoffs } from "@/lib/cloudflare/handoffs";
 import { D1PersonReceiptError } from "@/lib/cloudflare/person-effect";
@@ -32,33 +27,22 @@ export async function GET(request: NextRequest) {
     const gate = await featureGate(auth.user.family_id, "handoff");
     if (gate) return gate;
 
-    if (storageBackend() === "d1") {
-      const result = await readD1Handoffs(
-        {
-          userId: auth.user.id,
-          familyId: auth.user.family_id,
-          role: auth.user.role,
-          generation: auth.payload.tv ?? 0,
-        },
-        await getD1Database(),
-      );
-      return NextResponse.json(result.body, {
-        status: result.status,
-        headers: { "Cache-Control": "private, no-store" },
-      });
-    }
-
-    const handoffs = await prisma!.handoff.findMany({
-      where: { family_id: auth.user.family_id },
-      orderBy: { created_at: "desc" },
+    const result = await readD1Handoffs(
+      {
+        userId: auth.user.id,
+        familyId: auth.user.family_id,
+        role: auth.user.role,
+        generation: auth.payload.tv ?? 0,
+      },
+      await getD1Database(),
+    );
+    return NextResponse.json(result.body, {
+      status: result.status,
+      headers: { "Cache-Control": "private, no-store" },
     });
-
     // D2 (#102): parents get every field. Teens get everything except the
     // share token (a bearer credential for the public sitter page). Children
     // get only who is coming and when (CHILD_HANDOFF_FIELDS).
-    return NextResponse.json({
-      handoffs: handoffs.map((h) => shapeHandoffForRole(h, auth.user.role)),
-    });
   } catch (err) {
     logRouteError("GET /api/handoff", err, getRequestId(request));
     return NextResponse.json(
@@ -134,51 +118,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (storageBackend() === "d1") {
-      const { key, error: keyError } = readIdempotencyKey(request);
-      if (keyError) return keyError;
-      const result = await createD1Handoff(
-        {
-          userId: auth.user.id,
-          familyId: auth.user.family_id,
-          role: auth.user.role,
-          generation: auth.payload.tv ?? 0,
-        },
-        parsed.data,
-        key,
-        await getD1Database(),
-      );
-      return NextResponse.json(result.body, {
-        status: result.status,
-        headers: {
-          "Cache-Control": "private, no-store",
-          ...(result.replayed ? { "Idempotency-Replayed": "true" } : {}),
-        },
-      });
-    }
-
-    const handoff = await prisma!.handoff.create({
-      data: {
-        family_id: auth.user.family_id,
-        sitter_name,
-        sitter_phone: sitter_phone?.trim() || null,
-        arrival_time: parsedArrival,
-        departure_time: parsedDeparture,
-        kids_bedtimes: kids_bedtimes?.trim() || null,
-        where_snacks: where_snacks?.trim() || null,
-        pickup_authorized: pickup_authorized?.trim() || null,
-        code_words: code_words?.trim() || null,
-        pet_care: pet_care?.trim() || null,
-        emergency_notes: emergency_notes?.trim() || null,
-        house_notes: house_notes?.trim() || null,
-        general_notes: general_notes?.trim() || null,
-        share_token: randomBytes(16).toString("hex"),
-        share_expires_at: shareExpiry(parsedDeparture),
-        created_by: auth.user.id,
+    const { key, error: keyError } = readIdempotencyKey(request);
+    if (keyError) return keyError;
+    const result = await createD1Handoff(
+      {
+        userId: auth.user.id,
+        familyId: auth.user.family_id,
+        role: auth.user.role,
+        generation: auth.payload.tv ?? 0,
+      },
+      parsed.data,
+      key,
+      await getD1Database(),
+    );
+    return NextResponse.json(result.body, {
+      status: result.status,
+      headers: {
+        "Cache-Control": "private, no-store",
+        ...(result.replayed ? { "Idempotency-Replayed": "true" } : {}),
       },
     });
-
-    return NextResponse.json({ handoff }, { status: 201 });
   } catch (err) {
     if (err instanceof D1PersonReceiptError) return idempotencyError(err.code);
     logRouteError("POST /api/handoff", err, getRequestId(request));

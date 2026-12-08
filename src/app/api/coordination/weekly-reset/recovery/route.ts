@@ -1,13 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import {
   boundedRequestText,
   RequestBodyTooLarge,
 } from "@/lib/bounded-request-text";
-import { authorizeWeeklyReset } from "@/lib/weekly-reset-server";
 import { WeeklyResetError } from "@/lib/weekly-reset";
 import {
   weeklyResetOwner,
@@ -18,7 +15,6 @@ import {
   WEEKLY_RESET_OWNER_HEADER,
   weeklyResetRecoveryInput,
 } from "@/lib/weekly-reset-recovery";
-import { reviewWeeklyResetRequest } from "@/lib/weekly-reset-recovery-server";
 import {
   authorizeD1WeeklyReset,
   reviewD1WeeklyResetRequest,
@@ -39,54 +35,9 @@ async function handle(request: NextRequest, review: boolean) {
       tokenVersion: auth.payload.tv ?? 0,
     };
     const owner = weeklyResetOwner(request, auth.payload, auth.user);
-    if (storageBackend() === "d1") {
-      const database = await getD1Database();
-      if (!review) {
-        await authorizeD1WeeklyReset(actor, database);
-        return NextResponse.json(
-          {
-            contract: WEEKLY_RESET_RECOVERY,
-            enabled: weeklyResetWritingEnabled() && owner !== null,
-            owner,
-            userId: actor.userId,
-            familyId: actor.familyId,
-          },
-          { headers },
-        );
-      }
-      if (
-        !owner ||
-        request.headers.get(WEEKLY_RESET_OWNER_HEADER) !== owner.scope
-      )
-        throw new WeeklyResetError("FORBIDDEN");
-      let raw: unknown;
-      try {
-        raw = JSON.parse(await boundedRequestText(request, 10000));
-      } catch (error) {
-        if (error instanceof RequestBodyTooLarge) throw error;
-        throw new WeeklyResetError("CONFLICT");
-      }
-      const body = weeklyResetRecoveryInput.safeParse(raw);
-      if (!body.success)
-        return NextResponse.json(
-          { error: { code: "WEEKLY_RESET_INVALID_REQUEST" } },
-          { status: 400, headers },
-        );
-      return NextResponse.json(
-        await reviewD1WeeklyResetRequest(
-          actor,
-          body.data.entry,
-          owner.scope,
-          weeklyResetWritingEnabled(),
-          new Date(),
-          database,
-        ),
-        { headers },
-      );
-    }
-    if (!prisma) throw new WeeklyResetError("UNAVAILABLE");
+    const database = await getD1Database();
     if (!review) {
-      await authorizeWeeklyReset(prisma, actor);
+      await authorizeD1WeeklyReset(actor, database);
       return NextResponse.json(
         {
           contract: WEEKLY_RESET_RECOVERY,
@@ -103,21 +54,27 @@ async function handle(request: NextRequest, review: boolean) {
       request.headers.get(WEEKLY_RESET_OWNER_HEADER) !== owner.scope
     )
       throw new WeeklyResetError("FORBIDDEN");
-    const body = weeklyResetRecoveryInput.safeParse(
-      JSON.parse(await boundedRequestText(request, 10000)),
-    );
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await boundedRequestText(request, 10000));
+    } catch (error) {
+      if (error instanceof RequestBodyTooLarge) throw error;
+      throw new WeeklyResetError("CONFLICT");
+    }
+    const body = weeklyResetRecoveryInput.safeParse(raw);
     if (!body.success)
       return NextResponse.json(
         { error: { code: "WEEKLY_RESET_INVALID_REQUEST" } },
         { status: 400, headers },
       );
     return NextResponse.json(
-      await reviewWeeklyResetRequest(
-        prisma,
+      await reviewD1WeeklyResetRequest(
         actor,
         body.data.entry,
         owner.scope,
         weeklyResetWritingEnabled(),
+        new Date(),
+        database,
       ),
       { headers },
     );

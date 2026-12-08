@@ -1,6 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import { D1PersonReceiptError } from "@/lib/cloudflare/person-effect";
 import { idempotencyError } from "@/lib/idempotency";
 import { deleteD1BudgetTransaction, updateD1BudgetTransaction } from "@/lib/cloudflare/budget";
@@ -10,14 +8,7 @@ import { featureGate } from "@/lib/feature-gate-server";
 import { updateTransactionSchema } from "@/lib/validations";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
-import { readIdempotencyKey, withIdempotency } from "@/lib/idempotency";
-import {
-  authorizeBudgetTransactionReplay,
-  budgetTransactionAction,
-  deleteBudgetTransactionWithReceipt,
-  updateBudgetTransactionWithReceipt,
-} from "@/lib/budget-transaction-write";
-
+import { readIdempotencyKey } from "@/lib/idempotency";
 export const dynamic = "force-dynamic";
 
 interface RouteContext {
@@ -68,47 +59,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const { key, error: keyError } = readIdempotencyKey(request);
     if (keyError) return keyError;
 
-    if (storageBackend() === "d1") {
-      const result = await updateD1BudgetTransaction(
-        { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 },
-        id,
-        parsed.data,
-        key,
-      );
-      return NextResponse.json(result.body, { status: result.status, headers: result.replayed ? { "Idempotency-Replayed": "true", "Cache-Control": "private, no-store" } : { "Cache-Control": "private, no-store" } });
-    }
-
-    const response = await withIdempotency(
-      prisma!,
+    const result = await updateD1BudgetTransaction(
+      { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 },
+      id,
+      parsed.data,
       key,
-      {
-        scope: `user:${auth.user.id}`,
-        familyId: auth.user.family_id,
-        userId: auth.user.id,
-        action: budgetTransactionAction("update"),
-      },
-      { id, ...parsed.data },
-      ({ recordId }) =>
-        updateBudgetTransactionWithReceipt(
-          prisma!,
-          id,
-          parsed.data,
-          { familyId: auth.user.family_id, userId: auth.user.id },
-          recordId,
-        ),
-      {
-        beforeReplay: () =>
-          authorizeBudgetTransactionReplay(
-            prisma!,
-            "update",
-            { familyId: auth.user.family_id, userId: auth.user.id },
-            id,
-            key ?? undefined,
-          ),
-      },
     );
-    response.headers.set("Cache-Control", "private, no-store");
-    return response;
+    return NextResponse.json(result.body, { status: result.status, headers: result.replayed ? { "Idempotency-Replayed": "true", "Cache-Control": "private, no-store" } : { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof D1PersonReceiptError) return idempotencyError(error.code);
     logRouteError(
@@ -150,45 +107,12 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     const { key, error: keyError } = readIdempotencyKey(request);
     if (keyError) return keyError;
 
-    if (storageBackend() === "d1") {
-      const result = await deleteD1BudgetTransaction(
-        { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 },
-        id,
-        key,
-      );
-      return NextResponse.json(result.body, { status: result.status, headers: result.replayed ? { "Idempotency-Replayed": "true", "Cache-Control": "private, no-store" } : { "Cache-Control": "private, no-store" } });
-    }
-
-    const response = await withIdempotency(
-      prisma!,
+    const result = await deleteD1BudgetTransaction(
+      { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 },
+      id,
       key,
-      {
-        scope: `user:${auth.user.id}`,
-        familyId: auth.user.family_id,
-        userId: auth.user.id,
-        action: budgetTransactionAction("delete"),
-      },
-      { id },
-      ({ recordId }) =>
-        deleteBudgetTransactionWithReceipt(
-          prisma!,
-          id,
-          { familyId: auth.user.family_id, userId: auth.user.id },
-          recordId,
-        ),
-      {
-        beforeReplay: () =>
-          authorizeBudgetTransactionReplay(
-            prisma!,
-            "delete",
-            { familyId: auth.user.family_id, userId: auth.user.id },
-            id,
-            key ?? undefined,
-          ),
-      },
     );
-    response.headers.set("Cache-Control", "private, no-store");
-    return response;
+    return NextResponse.json(result.body, { status: result.status, headers: result.replayed ? { "Idempotency-Replayed": "true", "Cache-Control": "private, no-store" } : { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof D1PersonReceiptError) return idempotencyError(error.code);
     logRouteError(

@@ -1,15 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateWithFamily, requireParent } from "@/lib/api-auth";
-import { prisma } from "@/lib/prisma";
 import { timelineQuery } from "@/lib/review-inbox/timeline-contract";
 import {
-  readChangeTimeline,
   decodeTimelineCursor,
   TimelineAccessError,
 } from "@/lib/review-inbox/timeline";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
-import { storageBackend } from "@/lib/storage-backend";
 import { readD1ChangeTimeline } from "@/lib/cloudflare/review-inbox";
 export const dynamic = "force-dynamic";
 const reply = (body: unknown, status = 200) =>
@@ -52,9 +49,7 @@ export async function GET(request: NextRequest) {
       tokenVersion: auth.payload.tv ?? 0,
     };
     return reply(
-      storageBackend() === "d1"
-        ? await readD1ChangeTimeline(actor, query.data)
-        : await readChangeTimeline(prisma!, actor, query.data),
+      await readD1ChangeTimeline(actor, query.data),
     );
   } catch (error) {
     if (error instanceof TimelineAccessError)
