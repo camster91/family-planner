@@ -1,4 +1,3 @@
-import { storageBackend } from "@/lib/storage-backend";
 import {
   readD1DisplayPreferences,
   updateD1DisplayPreferences,
@@ -7,7 +6,6 @@ import {
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateWithUser } from "@/lib/api-auth";
 import { refusePairedDevice } from "@/lib/device-route";
-import { prisma } from "@/lib/prisma";
 import { apiError, logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
 import {
@@ -15,10 +13,7 @@ import {
   defaultsPatchSchema,
 } from "@/lib/display-preferences-schema";
 import {
-  DisplayPreferencesError,
-  readDisplayPreferences,
-  updateDisplayPreferences,
-  updateDisplayDefaults,
+  DisplayPreferencesError
 } from "@/lib/display-preferences-server";
 const headers = { "Cache-Control": "private, no-store" };
 /** Explicit-state, revision-guarded writes are safe to reconcile after a lost response. */
@@ -47,9 +42,7 @@ export async function displayPreferencesRequest(
     };
     if (!write)
       return NextResponse.json(
-        storageBackend() === "d1"
-          ? await readD1DisplayPreferences(actor)
-          : await readDisplayPreferences(prisma!, actor),
+        await readD1DisplayPreferences(actor),
         {
           headers,
         },
@@ -68,9 +61,7 @@ export async function displayPreferencesRequest(
       if (!parsed.success)
         return fail(400, "VALIDATION_ERROR", "Invalid display preferences.");
       return NextResponse.json(
-        storageBackend() === "d1"
-          ? await updateD1DisplayPreferences(actor, parsed.data)
-          : await updateDisplayPreferences(prisma!, actor, parsed.data),
+        await updateD1DisplayPreferences(actor, parsed.data),
         { headers },
       );
     }
@@ -78,18 +69,11 @@ export async function displayPreferencesRequest(
     if (!parsed.success)
       return fail(400, "VALIDATION_ERROR", "Invalid household defaults.");
     return NextResponse.json(
-      storageBackend() === "d1"
-        ? await updateD1DisplayDefaults(
-            actor,
-            parsed.data.expectedRevision,
-            parsed.data.today,
-          )
-        : await updateDisplayDefaults(
-            prisma!,
-            actor,
-            parsed.data.expectedRevision,
-            parsed.data.today,
-          ),
+      await updateD1DisplayDefaults(
+                    actor,
+                    parsed.data.expectedRevision,
+                    parsed.data.today,
+                  ),
       { headers },
     );
   } catch (error) {

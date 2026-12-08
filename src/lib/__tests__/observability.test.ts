@@ -7,7 +7,6 @@ import { getRequestId, isValidRequestId, newRequestId, resolveRequestId } from '
 import { apiError, apiErrorBody, describeError, logRouteError, logRouteWarning } from '@/lib/api-error'
 import { getBuildInfo } from '@/lib/build-info'
 import { shouldLogTiming, timingLine, withRouteTelemetry } from '@/lib/route-telemetry'
-import { attachQueryTiming, queryShape, queryTimingConfig } from '@/lib/db-query-timing'
 import { assertLocalPerfTarget, percentile, PerfTargetRefusedError } from '@/lib/perf-target'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -209,32 +208,6 @@ describe('route timing', () => {
       const handler = withRouteTelemetry('/api/x', async (_r: { method?: string; headers?: Headers }) => ({ status: 200, headers: { a: 'b' } }))
       await expect(handler(request())).resolves.toEqual({ status: 200, headers: { a: 'b' } })
     })
-  })
-})
-
-describe('slow-query hook', () => {
-  it('is opt-in and refused in production', () => {
-    expect(queryTimingConfig({})).toBeNull()
-    expect(queryTimingConfig({ PRISMA_QUERY_TIMING: '1', NODE_ENV: 'production' })).toBeNull()
-    expect(queryTimingConfig({ PRISMA_QUERY_TIMING: '1', NODE_ENV: 'development' })).toEqual({ thresholdMs: 100 })
-    expect(queryTimingConfig({ PRISMA_QUERY_TIMING: '1', PRISMA_SLOW_QUERY_MS: '0' })).toEqual({ thresholdMs: 0 })
-    expect(queryTimingConfig({ PRISMA_QUERY_TIMING: '1', PRISMA_SLOW_QUERY_MS: 'soon' })).toEqual({ thresholdMs: 100 })
-  })
-
-  it('masks literals and never reads params', () => {
-    expect(queryShape(`SELECT "t"."id" FROM "public"."Chore" AS "t" WHERE "t"."title" = 'Casey''s room' AND "t"."xp" > 42 LIMIT $1`)).toBe(
-      'SELECT "t"."id" FROM "public"."Chore" AS "t" WHERE "t"."title" = ? AND "t"."xp" > ? LIMIT $?'
-    )
-    const lines: string[] = []
-    let listener: ((e: any) => void) | undefined
-    attachQueryTiming({ $on: (_event, cb) => (listener = cb) }, { thresholdMs: 50 }, (l) => lines.push(l))
-    listener!({ duration: 10, query: 'SELECT 1', params: '["fast"]' })
-    listener!({ duration: 75, query: 'SELECT * FROM "Message" WHERE body = $1', params: '["private message body"]' })
-    expect(lines).toHaveLength(1)
-    const json = JSON.parse(lines[0])
-    expect(Object.keys(json).sort()).toEqual(['durationMs', 'event', 'level', 'statement', 'ts'])
-    expect(json).toMatchObject({ event: 'db.slow_query', durationMs: 75 })
-    expect(lines[0]).not.toContain('private message body')
   })
 })
 

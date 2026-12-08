@@ -1,6 +1,5 @@
 const mockGetD1Database = jest.fn()
 jest.mock('@/lib/cloudflare/database', () => ({ getD1Database: (...args: unknown[]) => mockGetD1Database(...args) }))
-jest.mock('@/lib/prisma', () => ({ prisma: undefined }))
 import { checkRateLimit, isRateLimited, resetRateLimit } from '@/lib/rate-limit-db'
 
 const original = process.env.HEREWOVEN_STORAGE
