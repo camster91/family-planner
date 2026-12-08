@@ -1,22 +1,13 @@
-import { storageBackend } from "@/lib/storage-backend";
 import { updateD1CalendarSubscription, deleteD1CalendarSubscription } from "@/lib/cloudflare/calendar-subscriptions";
 import { readBoundedJson, RequestBodyTooLargeError } from "@/lib/bounded-body";
 import {
-  withCalendarSubscriptionAccess,
   protectCalendarSubscriptionResponse,
   calendarSubscriptionAccessHeld,
-  lockCalendarSubscriptionInTx,
   type CalendarSubscriptionActor,
 } from "@/lib/calendar-subscription-access";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
 import { authenticateWithFamily, requireParent } from "@/lib/api-auth";
-import {
-  removeSubscriptionInTx,
-  toSubscriptionDto,
-} from "@/lib/calendar-import/sync";
-
 export const dynamic = "force-dynamic";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -72,22 +63,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       userId: auth.user.id, familyId: auth.user.family_id,
       role: auth.user.role, generation: auth.payload.tv ?? 0,
     };
-    const result = storageBackend() === "d1" ? await updateD1CalendarSubscription(actor, id, parsed.data)
-      : await withCalendarSubscriptionAccess(prisma!, actor, "manage", async tx => {
-      if (!await lockCalendarSubscriptionInTx(tx, id, actor.familyId)) return null;
-      const data: Record<string, unknown> = {};
-      if (parsed.data.name !== undefined) data.name = parsed.data.name;
-      if (parsed.data.color !== undefined) data.color = parsed.data.color;
-      const updated = await tx.calendarSubscription.update({
-        where: { id, family_id: actor.familyId }, data,
-        select: { id: true, name: true, color: true, url_enc: true, last_fetched_at: true,
-          last_status: true, last_error: true, created_at: true },
-      });
-      return toSubscriptionDto(updated, { includeUrlHint: true });
-    });
+    const result = await updateD1CalendarSubscription(actor, id, parsed.data);
     if (result.kind === "held") return calendarSubscriptionAccessHeld();
     if (!result.value) return NOT_FOUND();
-    return protectCalendarSubscriptionResponse(prisma!, actor, "manage", NextResponse.json({ subscription: result.value }));
+    return protectCalendarSubscriptionResponse(actor, "manage", NextResponse.json({ subscription: result.value }));
   } catch {
     console.error("Error updating calendar subscription");
     return NextResponse.json(
@@ -111,14 +90,10 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       userId: auth.user.id, familyId: auth.user.family_id,
       role: auth.user.role, generation: auth.payload.tv ?? 0,
     };
-    const result = storageBackend() === "d1" ? await deleteD1CalendarSubscription(actor, id)
-      : await withCalendarSubscriptionAccess(prisma!, actor, "manage", async tx => {
-      if (!await lockCalendarSubscriptionInTx(tx, id, actor.familyId)) return null;
-      return { removedEvents: await removeSubscriptionInTx(tx, id, actor.familyId) };
-    });
+    const result = await deleteD1CalendarSubscription(actor, id);
     if (result.kind === "held") return calendarSubscriptionAccessHeld();
     if (!result.value) return NOT_FOUND();
-    return protectCalendarSubscriptionResponse(prisma!, actor, "manage", NextResponse.json({ success: true, ...result.value }));
+    return protectCalendarSubscriptionResponse(actor, "manage", NextResponse.json({ success: true, ...result.value }));
   } catch {
     console.error("Error removing calendar subscription");
     return NextResponse.json(

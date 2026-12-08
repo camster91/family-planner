@@ -1,6 +1,4 @@
 import { NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import { readD1CalendarConnectionSecret } from "@/lib/cloudflare/calendar-connections";
 import {
   listD1ConnectionCalendars,
@@ -21,8 +19,6 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const [auth, error] = await authParentForSync(request);
     if (error) return error;
     const { id } = await context.params;
-    const backend = storageBackend();
-
     const actor = {
       userId: auth.user.id,
       familyId: auth.user.family_id,
@@ -30,12 +26,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       generation: auth.payload.tv ?? 0,
     };
     const conn =
-      backend === "d1"
-        ? await readD1CalendarConnectionSecret(actor, id)
-        : await prisma!.calendarConnection.findFirst({
-            where: { id, family_id: auth.user.family_id },
-            select: { id: true, user_id: true },
-          });
+      await readD1CalendarConnectionSecret(actor, id);
     if (!conn) return json({ error: "Connected calendar not found" }, 404);
     if (conn.user_id !== auth.user.id) {
       return json(
@@ -49,16 +40,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     let calendars;
     const NotReadyError =
-      backend === "d1"
-        ? NativeConnectionNotReadyError
-        : (await import("@/lib/calendar-sync/sync")).ConnectionNotReadyError;
+      NativeConnectionNotReadyError;
     try {
       calendars =
-        backend === "d1"
-          ? await listD1ConnectionCalendars(actor, conn.id)
-          : await (
-              await import("@/lib/calendar-sync/sync")
-            ).listConnectionCalendars(conn.id, auth.user.family_id);
+        await listD1ConnectionCalendars(actor, conn.id);
     } catch (err) {
       if (err instanceof NotReadyError) {
         return json(

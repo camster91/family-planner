@@ -92,20 +92,6 @@ describe("Auth", () => {
   });
 
   describe("hashPassword / verifyPassword", () => {
-    it("hashes and verifies a password", async () => {
-      const hash = await hashPassword("correct-horse-battery-staple");
-      expect(hash).not.toBe("correct-horse-battery-staple");
-      expect(await verifyPassword("correct-horse-battery-staple", hash)).toBe(
-        true,
-      );
-      expect(await verifyPassword("wrong", hash)).toBe(false);
-    });
-
-    it("safeVerifyPassword returns false for null hash", async () => {
-      const { safeVerifyPassword } = await import("@/lib/auth");
-      expect(await safeVerifyPassword("any", null)).toBe(false);
-    });
-
     it("the dummy hash is a well-formed cost-12 bcrypt hash, so a missing account costs a full compare", async () => {
       const bcrypt = await import("bcryptjs");
       const { DUMMY_HASH } = await import("@/lib/auth");

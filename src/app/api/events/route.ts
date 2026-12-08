@@ -1,14 +1,8 @@
 import { mutateD1Event, D1EventReceiptError } from "@/lib/cloudflare/event-mutations";
 import { recordBetaMetric } from "@/lib/beta-metrics";
-import { storageBackend } from "@/lib/storage-backend";
 import { readD1CalendarEvents } from "@/lib/cloudflare/calendar-events";
 import { CALENDAR_OWNER_HEADER, CALENDAR_OWNER_PROTOCOL, readCalendarOwner, sameCalendarOwner, type CalendarReadOwner } from "@/lib/calendar-read-owner";
-import { projectEventCreators } from "@/lib/event-people";
 import { assistantDeleteTargetGuard } from "@/lib/assistant-delete-target";
-import {
-  deletePersonRecord,
-  authorizePersonDeleteReplay,
-} from "@/lib/person-record-delete";
 import {
   assistantSourceGuard,
   AssistantSourceRefused,
@@ -16,7 +10,6 @@ import {
 import { guardReviewDocumentSubmission } from "@/lib/review-document-submit-server";
 import { withRouteTelemetry } from "@/lib/route-telemetry";
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import {
   authenticateWithFamily,
   requireParent,
@@ -26,18 +19,12 @@ import {
   updateEventSchema,
   deleteEventSchema,
 } from "@/lib/validations";
-import {
-  attachEventSources,
-} from "@/lib/calendar-import/source";
-import { readIdempotencyKey, withIdempotency, idempotencyError } from "@/lib/idempotency";
+import { readIdempotencyKey, idempotencyError } from "@/lib/idempotency";
 import { updatePersonEvent } from "@/lib/person-event-update";
-import { projectEventParticipants } from "@/lib/event-participants-db";
 import { topUpHouseholdEventSeries } from "@/lib/event-series-top-up";
-import { deletePersonEventFollowing, readEventRepeat } from "@/lib/event-series-db";
 import { readD1EventRepeat } from "@/lib/cloudflare/event-series";
 import { getD1Database } from "@/lib/cloudflare/database";
 import { deleteD1EventFollowing } from "@/lib/cloudflare/event-series-edit";
-import { createPersonEvent, authorizePersonEventCreationReplay } from "@/lib/person-event-create";
 import { logRouteError } from "@/lib/api-error";
 import { ALL_DAY_INVALID, validAllDayRange } from "@/lib/all-day";
 import { getRequestId } from "@/lib/request-id";
@@ -84,24 +71,10 @@ async function handleGET(request: NextRequest) {
     if (searchParams.has("id")) {
       if (!id || searchParams.getAll("id").length !== 1)
         return NextResponse.json({ error: "Invalid event target" }, { status: 400 });
-      if (storageBackend() === "d1") {
-        const [event] = await readD1CalendarEvents(original, { id });
-        if (!event) return NextResponse.json({ error: "Event not found" }, { status: 404 });
-        const repeat = await readD1EventRepeat((await getD1Database()).withSession("first-primary"), original.familyId, event.series_id);
-        return await reply({ event: { ...event, repeat } });
-      }
-      const event = await prisma!.event.findFirst({
-        where: { id, family_id: original.familyId },
-      });
-      if (!event) {
-        return NextResponse.json({ error: "Event not found" }, { status: 404 });
-      }
-      const [withSource] = await projectEventParticipants(prisma!, original.familyId, await attachEventSources(
-        prisma!,
-        original.familyId,
-        await projectEventCreators(prisma!, original.familyId, [event]),
-      ));
-      return await reply({ event: { ...withSource, repeat: await readEventRepeat(prisma!, original.familyId, event.series_id) } });
+      const [event] = await readD1CalendarEvents(original, { id });
+      if (!event) return NextResponse.json({ error: "Event not found" }, { status: 404 });
+      const repeat = await readD1EventRepeat((await getD1Database()).withSession("first-primary"), original.familyId, event.series_id);
+      return await reply({ event: { ...event, repeat } });
     }
 
     let range;
@@ -117,33 +90,11 @@ async function handleGET(request: NextRequest) {
       const { start, end, limit, after } = range;
       // Repeating events are written ahead on read, never by a scheduler.
       await topUpHouseholdEventSeries(original.familyId, new Date(), end.getTime());
-      const events = storageBackend() === "d1" ? await readD1CalendarEvents(original, { range }) : await prisma!.event.findMany({
-        where: {
-          family_id: original.familyId,
-          OR: [
-            { start_time: { gte: start, lt: end } },
-            { start_time: { lt: start }, end_time: { gt: start } },
-          ],
-          ...(after
-            ? {
-                AND: [
-                  {
-                    OR: [
-                      { start_time: { gt: after.start } },
-                      { start_time: after.start, id: { gt: after.id } },
-                    ],
-                  },
-                ],
-              }
-            : {}),
-        },
-        orderBy: [{ start_time: "asc" }, { id: "asc" }],
-        take: limit + 1,
-      });
+      const events = await readD1CalendarEvents(original, { range });
       const page = events.slice(0, limit);
       const hasMore = events.length > limit;
       return await reply({
-        events: storageBackend() === "d1" ? page : await projectEventParticipants(prisma!, original.familyId, await attachEventSources(prisma!, original.familyId, await projectEventCreators(prisma!, original.familyId, page))),
+        events: page,
         nextCursor: hasMore
           ? encodeCalendarCursor(
               original.familyId,
@@ -181,15 +132,11 @@ async function handleGET(request: NextRequest) {
       ];
     }
 
-    const events = storageBackend() === "d1" ? await readD1CalendarEvents(original, { upcoming }) : await prisma!.event.findMany({
-      where,
-      orderBy: [{ start_time: "asc" }, { id: "asc" }],
-      take: 100,
-    });
+    const events = await readD1CalendarEvents(original, { upcoming });
 
     // Imported events carry `source` ({ subscription_id, name, color }) and are read-only (#232).
     return await reply({
-      events: storageBackend() === "d1" ? events : await projectEventParticipants(prisma!, original.familyId, await attachEventSources(prisma!, original.familyId, await projectEventCreators(prisma!, original.familyId, events))),
+      events: events,
     });
   } catch (error) {
     logRouteError("GET /api/events", error, getRequestId(request));
@@ -265,37 +212,10 @@ export async function POST(request: NextRequest) {
       },
       "event_create",
     );
-    if (storageBackend() === "d1") {
-      const result = await mutateD1Event({ userId: actor.userId, familyId: actor.familyId, generation: actor.tokenVersion, name: actor.name, role: auth.user.role },
-        { kind: "create", input: parsed.data }, key, { sourceGuard });
-      if (result.created) await recordBetaMetric(prisma!, actor.familyId, "event_created");
-      return NextResponse.json(result.body, { status: result.status, headers: { "Cache-Control": "private, no-store", ...(result.replayed ? { "Idempotency-Replayed": "true" } : {}) } });
-    }
-    const response = await withIdempotency(
-      prisma!,
-      key,
-      {
-        scope: `user:${auth.user.id}`,
-        familyId: auth.user.family_id,
-        userId: auth.user.id,
-        action: "event.create",
-      },
-      parsed.data,
-      ({ recordId }) =>
-        createPersonEvent(
-          prisma!,
-          parsed.data,
-          actor,
-          recordId,
-          sourceGuard,
-        ),
-      {
-        beforeReplay: () =>
-          authorizePersonEventCreationReplay(prisma!, actor, sourceGuard),
-      },
-    );
-    response.headers.set("Cache-Control", "private, no-store");
-    return response;
+    const result = await mutateD1Event({ userId: actor.userId, familyId: actor.familyId, generation: actor.tokenVersion, name: actor.name, role: auth.user.role },
+      { kind: "create", input: parsed.data }, key, { sourceGuard });
+    if (result.created) await recordBetaMetric(actor.familyId, "event_created");
+    return NextResponse.json(result.body, { status: result.status, headers: { "Cache-Control": "private, no-store", ...(result.replayed ? { "Idempotency-Replayed": "true" } : {}) } });
   } catch (error) {
     if (error instanceof AssistantSourceRefused) return error.response();
     if (error instanceof D1EventReceiptError) return idempotencyError(error.code);
@@ -330,7 +250,7 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const result = await updatePersonEvent(prisma!, {
+    const result = await updatePersonEvent({
       userId: auth.user.id, familyId: auth.user.family_id, tokenVersion: auth.payload.tv ?? 0,
     }, parsed.data);
     return NextResponse.json(result.body, { status: result.status, headers: { "Cache-Control": "private, no-store" } });
@@ -390,37 +310,11 @@ export async function DELETE(request: NextRequest) {
       if (sourceGuard || targetGuard)
         return NextResponse.json({ error: "Only one event can be deleted from a reviewed suggestion" }, { status: 400 });
       const editor = { userId: actor.userId, familyId: actor.familyId, tokenVersion: actor.generation };
-      const result = storageBackend() === "d1"
-        ? await deleteD1EventFollowing(editor, parsed.data.eventId)
-        : await deletePersonEventFollowing(prisma!, editor, parsed.data.eventId);
+      const result = await deleteD1EventFollowing(editor, parsed.data.eventId);
       return NextResponse.json(result.body, { status: result.status, headers: { "Cache-Control": "private, no-store" } });
     }
-    if (storageBackend() === "d1") {
-      const result = await mutateD1Event(actor, { kind: "delete", eventId: parsed.data.eventId }, key, { sourceGuard, targetGuard });
-      return NextResponse.json(result.body, { status: result.status, headers: { "Cache-Control": "private, no-store", ...(result.replayed ? { "Idempotency-Replayed": "true" } : {}) } });
-    }
-    return await withIdempotency(
-      prisma!,
-      key,
-      {
-        scope: `user:${actor.userId}`,
-        userId: actor.userId,
-        familyId: actor.familyId,
-        action: "event.delete",
-      },
-      parsed.data,
-      ({ recordId }) =>
-        deletePersonRecord(
-          prisma!,
-          actor,
-          kind,
-          parsed.data.eventId,
-          recordId,
-          sourceGuard,
-          targetGuard,
-        ),
-      { beforeReplay: () => authorizePersonDeleteReplay(prisma!, actor, kind) },
-    );
+    const result = await mutateD1Event(actor, { kind: "delete", eventId: parsed.data.eventId }, key, { sourceGuard, targetGuard });
+    return NextResponse.json(result.body, { status: result.status, headers: { "Cache-Control": "private, no-store", ...(result.replayed ? { "Idempotency-Replayed": "true" } : {}) } });
   } catch (error) {
     if (error instanceof AssistantSourceRefused) return error.response();
     if (error instanceof D1EventReceiptError) return idempotencyError(error.code);

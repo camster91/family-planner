@@ -1,6 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import {
   buildD1CalendarFeed,
   D1CalendarFeedInvalidRule,
@@ -9,7 +7,7 @@ import {
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
 import { CalendarFeedInvalidRule } from "@/lib/calendar-feed-rule";
-import { buildCalendarFeed, CalendarFeedTooLarge } from "@/lib/calendar-feed";
+import { CalendarFeedTooLarge } from "@/lib/calendar-feed";
 
 export const dynamic = "force-dynamic";
 
@@ -24,15 +22,7 @@ export async function GET(request: NextRequest) {
       );
     const now = new Date();
     const feed =
-      storageBackend() === "d1"
-        ? await buildD1CalendarFeed(token, now)
-        : await prisma!.$transaction(
-            (tx) => buildCalendarFeed(tx, token, now),
-            {
-              isolationLevel: "RepeatableRead",
-              timeout: 30000,
-            },
-          );
+      await buildD1CalendarFeed(token, now);
     if (feed.kind === "unauthorized")
       return NextResponse.json(
         { error: "Invalid feed token" },

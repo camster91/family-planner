@@ -1,4 +1,3 @@
-import { storageBackend } from "@/lib/storage-backend";
 import {
   authorizeD1PreparationActor,
   readD1PreparationSource,
@@ -10,12 +9,9 @@ import { writeD1EventPreparation } from "@/lib/cloudflare/preparation-write";
 import { d1EventPreparationStorageAvailable } from "@/lib/cloudflare/chore-read-policy";
 import { getD1Database } from "@/lib/cloudflare/database";
 import { D1PersonReceiptError } from "@/lib/cloudflare/person-effect";
-import { readPreparationPicker } from "./picker";
 import { preparationPickerQuery } from "./picker-contract";
-import { preparationReceiptMatches } from "./receipt-server";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import {
   boundedRequestText,
@@ -24,8 +20,7 @@ import {
 import {
   hashIdempotentRequest,
   readIdempotencyKey,
-  idempotencyError,
-  withIdempotency,
+  idempotencyError
 } from "@/lib/idempotency";
 import {
   preparationReadScope,
@@ -45,11 +40,10 @@ import {
 } from "./owner";
 import { preparationView } from "./view";
 import {
-  openPreparationActorInTx,
   prepareEventPreparationInTx,
 } from "./runtime";
-import { writeEventPreparation, preparationFailure } from "./server";
-import { PREPARATION_ACTION, preparationReceipt } from "./http";
+import { preparationFailure } from "./server";
+import { PREPARATION_ACTION } from "./http";
 import { preparationReadReply } from "./view-contract";
 import {
   PREPARATION_RECOVERY,
@@ -59,12 +53,6 @@ import {
   preparationRecoveryContext,
   preparationRecoveryInput,
 } from "./recovery";
-import {
-  authorizePreparationReceipt,
-  reviewPreparationRequest,
-} from "./recovery-server";
-import { eventPreparationStorageAvailable } from "./storage";
-import { scheduleStorageAvailable } from "@/lib/calendar-planning/schedule-source";
 const headers = { "Cache-Control": "private, no-store" };
 const previewInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("read"), scope: preparationReadScope }).strict(),
@@ -82,18 +70,14 @@ export async function handlePreparationHttp(
       refusal.headers.set("Cache-Control", "private, no-store");
       return refusal;
     }
-    const native = storageBackend() === "d1";
-    if (!native && !prisma) throw new EventPreparationError("UNAVAILABLE");
     const actor = {
       userId: auth.user.id,
       familyId: auth.user.family_id,
       tokenVersion: auth.payload.tv ?? 0,
     };
-    const current = native
-      ? await validatedD1PreparationRead((db) =>
-          authorizeD1PreparationActor(db, actor),
-        )
-      : await authorizePreparationReceipt(prisma!, actor);
+    const current = await validatedD1PreparationRead((db) =>
+              authorizeD1PreparationActor(db, actor),
+            );
     const owner = eventPreparationOwner(request, auth.payload, {
       ...auth.user,
       role: "parent",
@@ -110,10 +94,7 @@ export async function handlePreparationHttp(
             current.domainsEnabled &&
             eventPreparationWritingEnabled() &&
             owner !== null &&
-            (native
-              ? await d1EventPreparationStorageAvailable(await getD1Database())
-              : (await eventPreparationStorageAvailable(prisma!)) &&
-                (await scheduleStorageAvailable(prisma!))),
+            (await d1EventPreparationStorageAvailable(await getD1Database())),
         }),
         { headers },
       );
@@ -129,14 +110,7 @@ export async function handlePreparationHttp(
         ),
       );
       return NextResponse.json(
-        native
-          ? await reviewD1PreparationRequest(actor, input.entry, owner.scope)
-          : await reviewPreparationRequest(
-              prisma!,
-              actor,
-              input.entry,
-              owner.scope,
-            ),
+        await reviewD1PreparationRequest(actor, input.entry, owner.scope),
         { headers },
       );
     }
@@ -147,16 +121,10 @@ export async function handlePreparationHttp(
       if (new Set(params.keys()).size !== [...params.keys()].length)
         throw new EventPreparationError("INVALID");
       return NextResponse.json(
-        native
-          ? await readD1PreparationPicker(
-              actor,
-              preparationPickerQuery.parse(Object.fromEntries(params)),
-            )
-          : await readPreparationPicker(
-              prisma!,
-              actor,
-              preparationPickerQuery.parse(Object.fromEntries(params)),
-            ),
+        await readD1PreparationPicker(
+                        actor,
+                        preparationPickerQuery.parse(Object.fromEntries(params)),
+                      ),
         { headers },
       );
     }
@@ -206,17 +174,7 @@ export async function handlePreparationHttp(
           ? hashIdempotentRequest(PREPARATION_ACTION, command)
           : null,
       });
-      const reply = native
-        ? project(await readD1PreparationSource(actor, scope))
-        : await prisma!.$transaction(async (tx) => {
-            await openPreparationActorInTx(tx, actor);
-            const prepared = await prepareEventPreparationInTx(
-              tx,
-              actor,
-              scope,
-            );
-            return project(prepared);
-          });
+      const reply = project(await readD1PreparationSource(actor, scope));
       return NextResponse.json(preparationReadReply.parse(reply), { headers });
     }
 
@@ -244,53 +202,8 @@ export async function handlePreparationHttp(
       command.owner.familyId !== actor.familyId
     )
       throw new EventPreparationError("FORBIDDEN");
-    if (native) {
-      const result = await writeD1EventPreparation(actor, command, key);
-      return NextResponse.json(result.body, { status: result.status, headers });
-    }
-    const response = await withIdempotency(
-      prisma!,
-      key,
-      {
-        scope: `user:${actor.userId}`,
-        userId: actor.userId,
-        familyId: actor.familyId,
-        action: PREPARATION_ACTION,
-      },
-      command,
-      async ({ recordId }) => {
-        if (!recordId)
-          return preparationFailure(new EventPreparationError("STALE"));
-        try {
-          return await writeEventPreparation(
-            prisma!,
-            actor,
-            command,
-            key,
-            recordId,
-          );
-        } catch (error) {
-          return preparationFailure(error);
-        }
-      },
-      {
-        beforeReplay: async () => {
-          try {
-            await authorizePreparationReceipt(prisma!, actor);
-            return null;
-          } catch (error) {
-            return preparationFailure(error);
-          }
-        },
-        transformReplay: async (result) =>
-          result.status === 200 &&
-          preparationReceiptMatches(result.body, command, key)
-            ? { status: 200, body: preparationReceipt.parse(result.body) }
-            : preparationFailure(new EventPreparationError("UNSUPPORTED")),
-      },
-    );
-    response.headers.set("Cache-Control", "private, no-store");
-    return response;
+    const result = await writeD1EventPreparation(actor, command, key);
+    return NextResponse.json(result.body, { status: result.status, headers });
   } catch (error) {
     if (error instanceof D1PersonReceiptError) {
       const response = idempotencyError(error.code);

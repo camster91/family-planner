@@ -13,10 +13,8 @@
  */
 import crypto from 'crypto'
 import { z } from 'zod'
-import type { Prisma, PrismaClient } from '@prisma/client'
 import { getJwtSecret } from '@/lib/auth'
 import { createEventSchema } from '@/lib/validations'
-import type { EffectResult } from '@/lib/idempotency'
 import { EVENT_IMPORT_MAX_SUGGESTIONS, EVENT_IMPORT_UNDO_WINDOW_MS } from '@/lib/event-import'
 
 /** Idempotency action name; part of the stored request hash. */
@@ -147,88 +145,4 @@ export interface CommitActor {
   id: string
   family_id: string
   name: string
-}
-
-type CommitDb = Pick<PrismaClient, '$transaction' | 'activity'>
-
-function responseFor(actor: CommitActor, eventIds: string[], createdAt: number): EffectResult {
-  const body: CommitResponse = {
-    eventIds,
-    count: eventIds.length,
-    undoToken: signUndoToken({ userId: actor.id, familyId: actor.family_id, eventIds, createdAt }),
-    undoExpiresAt: new Date(createdAt + EVENT_IMPORT_UNDO_WINDOW_MS).toISOString(),
-  }
-  return { status: 201, body }
-}
-
-/**
- * Create the reviewed events and one activity row, atomically. `requestId` is
- * the idempotency record id: if an earlier run of the same record committed
- * but its response was never stored (a crash between the two), the activity
- * row is found and the same result is returned instead of creating again.
- */
-export async function commitImportedEvents(
-  db: CommitDb,
-  input: CommitInput,
-  actor: CommitActor,
-  requestId: string,
-  now: Date = new Date()
-): Promise<EffectResult> {
-  const marker = `"requestId":${JSON.stringify(requestId)}`
-  const earlier = await db.activity.findFirst({
-    where: {
-      family_id: actor.family_id,
-      user_id: actor.id,
-      type: EVENT_IMPORT_ACTIVITY_TYPE,
-      metadata: { contains: marker },
-    },
-    select: { metadata: true },
-  })
-  if (earlier?.metadata) {
-    try {
-      const meta = JSON.parse(earlier.metadata) as { eventIds?: unknown; createdAt?: unknown }
-      if (Array.isArray(meta.eventIds) && typeof meta.createdAt === 'number') {
-        return responseFor(actor, meta.eventIds as string[], meta.createdAt)
-      }
-    } catch {
-      // Fall through: an unreadable marker is treated as absent.
-    }
-  }
-
-  const createdAt = now.getTime()
-  const eventIds = await db.$transaction(async (tx: Prisma.TransactionClient) => {
-    const ids: string[] = []
-    for (const e of input.events) {
-      const start = new Date(e.start_time)
-      const end = e.end_time ? new Date(e.end_time) : start
-      const created = await tx.event.create({
-        data: {
-          family_id: actor.family_id,
-          title: e.title,
-          description: e.description || null,
-          start_time: start,
-          end_time: end,
-          location: e.location || null,
-          event_type: 'other',
-          created_by: actor.id,
-          all_day: e.all_day === true,
-        },
-        select: { id: true },
-      })
-      ids.push(created.id)
-    }
-    const n = ids.length
-    await tx.activity.create({
-      data: {
-        family_id: actor.family_id,
-        user_id: actor.id,
-        type: EVENT_IMPORT_ACTIVITY_TYPE,
-        title: `${actor.name} imported ${n} event${n === 1 ? '' : 's'} to the calendar`,
-        // requestId first so the `contains` marker above matches exactly this shape.
-        metadata: JSON.stringify({ requestId, eventIds: ids, createdAt }),
-      },
-    })
-    return ids
-  })
-  return responseFor(actor, eventIds, createdAt)
 }

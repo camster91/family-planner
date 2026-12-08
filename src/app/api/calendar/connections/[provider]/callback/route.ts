@@ -1,6 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import { consumeD1OAuthState } from "@/lib/cloudflare/calendar-oauth-state";
 import { commitD1CalendarConnection } from "@/lib/cloudflare/calendar-connections";
 import { revokeD1ProviderGrant } from "@/lib/cloudflare/calendar-two-way-sync";
@@ -11,7 +9,6 @@ import {
   isCalendarSyncEnabled,
   isOAuthProvider,
 } from "@/lib/calendar-sync/config";
-import { consumeOAuthState } from "@/lib/calendar-sync/oauth";
 import { oauthFor } from "@/lib/calendar-sync/providers";
 import { notFound } from "@/lib/calendar-sync/route-helpers";
 import { encryptToken, tokenAad } from "@/lib/calendar-sync/token-crypto";
@@ -64,29 +61,20 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const [auth, error] = await authenticateWithFamily(request);
     if (error) return error;
     if (auth.user.role !== "parent") return back("forbidden");
-    const backend = storageBackend();
-
     const params = new URL(request.url).searchParams;
     const state = params.get("state") ?? "";
     const code = params.get("code") ?? "";
     const providerError = params.get("error");
 
     const consumed =
-      backend === "d1"
-        ? await consumeD1OAuthState(
-            {
-              userId: auth.user.id,
-              familyId: auth.user.family_id,
-              generation: auth.payload.tv ?? 0,
-            },
-            { state, provider },
-          )
-        : await consumeOAuthState(prisma, {
-            state,
-            familyId: auth.user.family_id,
-            userId: auth.user.id,
-            provider,
-          });
+      await consumeD1OAuthState(
+                    {
+                      userId: auth.user.id,
+                      familyId: auth.user.family_id,
+                      generation: auth.payload.tv ?? 0,
+                    },
+                    { state, provider },
+                  );
     if (!consumed.ok) return back("state");
     if (providerError || !code || code.length > 4096) return back("denied");
 
@@ -114,13 +102,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
           ? encryptToken(tokens.refreshToken, tokenAad.refresh(familyId))
           : null,
       };
-      if (backend === "d1") {
-        await revokeD1ProviderGrant(unsavedGrant, familyId);
-      } else {
-        const { revokeProviderGrant } =
-          await import("@/lib/calendar-sync/sync");
-        await revokeProviderGrant(unsavedGrant, familyId);
-      }
+      await revokeD1ProviderGrant(unsavedGrant, familyId);
       return back("scope");
     }
     const data: Record<string, unknown> = {
@@ -148,36 +130,24 @@ export async function GET(request: NextRequest, context: RouteContext) {
     let outcome: CommitOutcome | "failed";
     try {
       outcome =
-        backend === "d1"
-          ? await commitD1CalendarConnection(
-              {
-                userId: auth.user.id,
-                familyId,
-                role: auth.user.role,
-                generation: auth.payload.tv ?? 0,
-              },
-              provider,
-              {
-                access_token_enc: data.access_token_enc as string,
-                refresh_token_enc:
-                  data.refresh_token_enc as string | undefined,
-                token_expires_at: tokens.expiresAt,
-                sync_cursor: null,
-                status: "pending",
-                last_error: null,
-              },
-            )
-          : await (async () => {
-              const { commitConnection } =
-                await import("@/lib/calendar-sync/connections");
-              return commitConnection(prisma, {
-                familyId,
-                userId: auth.user.id,
-                provider,
-                data,
-                hasRefreshToken: Boolean(tokens.refreshToken),
-              });
-            })();
+        await commitD1CalendarConnection(
+                        {
+                          userId: auth.user.id,
+                          familyId,
+                          role: auth.user.role,
+                          generation: auth.payload.tv ?? 0,
+                        },
+                        provider,
+                        {
+                          access_token_enc: data.access_token_enc as string,
+                          refresh_token_enc:
+                            data.refresh_token_enc as string | undefined,
+                          token_expires_at: tokens.expiresAt,
+                          sync_cursor: null,
+                          status: "pending",
+                          last_error: null,
+                        },
+                      );
     } catch {
       outcome = "failed";
     }
@@ -193,12 +163,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       access_token_enc: data.access_token_enc as string,
       refresh_token_enc: (data.refresh_token_enc as string | undefined) ?? null,
     };
-    if (backend === "d1") {
-      await revokeD1ProviderGrant(unsavedGrant, familyId);
-    } else {
-      const { revokeProviderGrant } = await import("@/lib/calendar-sync/sync");
-      await revokeProviderGrant(unsavedGrant, familyId);
-    }
+    await revokeD1ProviderGrant(unsavedGrant, familyId);
     if (outcome === "no_refresh_token") return back("exchange");
     if (outcome === "limit") return back("limit");
     if (outcome === "gone") return back("forbidden");

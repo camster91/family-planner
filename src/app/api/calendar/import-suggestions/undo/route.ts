@@ -1,10 +1,7 @@
 import { NextRequest } from 'next/server'
-import { prisma } from '@/lib/prisma'
-import { storageBackend } from '@/lib/storage-backend'
 import { getD1Database } from '@/lib/cloudflare/database'
 import { undoD1ImportedEvents } from '@/lib/cloudflare/calendar-import'
 import { authenticateWithFamily } from '@/lib/api-auth'
-import { featureGate } from '@/lib/feature-gate-server'
 import { refusePairedDevice } from '@/lib/device-route'
 import { log } from '@/lib/logger'
 import { importError, importJson } from '@/lib/event-import-http'
@@ -36,12 +33,6 @@ export async function POST(request: NextRequest) {
 
     const [auth, error] = await authenticateWithFamily(request)
     if (error) return error
-
-    if (storageBackend() !== 'd1') {
-      const gate = await featureGate(auth.user.family_id, 'calendar')
-      if (gate) return gate
-    }
-
     if (!canImportEvents(auth.user.role)) {
       return importError(403, 'EVENT_IMPORT_FORBIDDEN', EVENT_IMPORT_FORBIDDEN_MESSAGE)
     }
@@ -64,32 +55,18 @@ export async function POST(request: NextRequest) {
         : importError(403, 'UNDO_TOKEN_INVALID', 'This undo is not valid.')
     }
 
-    if (storageBackend() === 'd1') {
-      const result = await undoD1ImportedEvents(
-        {
-          userId,
-          familyId,
-          role: auth.user.role,
-          generation: auth.payload?.tv ?? 0,
-          name: auth.user.name,
-        },
-        parsed.data.token,
-        await getD1Database(),
-      )
-      return importJson(result.body, result.status)
-    }
-
-    const removed = await prisma!.event.deleteMany({
-      where: {
-        id: { in: check.eventIds },
-        family_id: familyId,
-        created_by: userId,
-        source_subscription_id: null,
-        source_connection_id: null,
+    const result = await undoD1ImportedEvents(
+      {
+        userId,
+        familyId,
+        role: auth.user.role,
+        generation: auth.payload?.tv ?? 0,
+        name: auth.user.name,
       },
-    })
-    log.info('event.import.undo', { requested: check.eventIds.length, removed: removed.count })
-    return importJson({ removedCount: removed.count })
+      parsed.data.token,
+      await getD1Database(),
+    )
+    return importJson(result.body, result.status)
   } catch (err) {
     log.warn('event.import.undo.error', { name: err instanceof Error ? err.name : 'unknown' })
     return importError(500, 'INTERNAL_ERROR', 'Internal server error')

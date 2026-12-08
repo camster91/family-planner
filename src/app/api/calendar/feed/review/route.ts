@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateWithFamily, requireParent } from "@/lib/api-auth";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
@@ -48,50 +46,33 @@ async function handle(request: NextRequest) {
       );
     }
     const rows =
-      storageBackend() === "d1"
-        ? (
-            await (
-              await getD1Database()
-            )
-              .withSession("first-primary")
-              .prepare(
-                `SELECT e.id,e.title,e.recurrence,e.source_connection_id,e.source_subscription_id
+      (
+                    await (
+                      await getD1Database()
+                    )
+                      .withSession("first-primary")
+                      .prepare(
+                        `SELECT e.id,e.title,e.recurrence,e.source_connection_id,e.source_subscription_id
         FROM "Event" e WHERE e.family_id=?2 AND e.recurrence IS NOT NULL
         AND EXISTS (SELECT 1 FROM "User" u JOIN "Family" f ON f.id=u.family_id WHERE u.id=?1 AND u.family_id=?2 AND u.role='parent' AND u.token_version=?4)
         ${after ? "AND e.id>?5" : ""} ORDER BY e.id LIMIT ?${after ? 6 : 5}`,
-              )
-              .bind(
-                auth.user.id,
-                auth.user.family_id,
-                "parent",
-                auth.payload.tv ?? 0,
-                ...(after ? [after] : []),
-                CALENDAR_FEED_REVIEW_PAGE_SIZE + 1,
-              )
-              .all<{
-                id: string;
-                title: string;
-                recurrence: string;
-                source_connection_id: string | null;
-                source_subscription_id: string | null;
-              }>()
-          ).results
-        : await prisma!.event.findMany({
-            where: {
-              family_id: auth.user.family_id,
-              recurrence: { not: null },
-              ...(after ? { id: { gt: after } } : {}),
-            },
-            select: {
-              id: true,
-              title: true,
-              recurrence: true,
-              source_connection_id: true,
-              source_subscription_id: true,
-            },
-            orderBy: { id: "asc" },
-            take: CALENDAR_FEED_REVIEW_PAGE_SIZE + 1,
-          });
+                      )
+                      .bind(
+                        auth.user.id,
+                        auth.user.family_id,
+                        "parent",
+                        auth.payload.tv ?? 0,
+                        ...(after ? [after] : []),
+                        CALENDAR_FEED_REVIEW_PAGE_SIZE + 1,
+                      )
+                      .all<{
+                        id: string;
+                        title: string;
+                        recurrence: string;
+                        source_connection_id: string | null;
+                        source_subscription_id: string | null;
+                      }>()
+                  ).results;
     const page = rows.slice(0, CALENDAR_FEED_REVIEW_PAGE_SIZE);
     const result = calendarFeedReviewPage.parse({
       checked: page.length,

@@ -18,7 +18,6 @@ jest.mock("next/server", () => {
     },
   };
 });
-jest.mock("@/lib/storage-backend", () => ({ storageBackend: () => "d1" }));
 const mockAuth = jest.fn();
 jest.mock("@/lib/api-auth", () => ({
   authenticateWithFamily: (...args: unknown[]) => mockAuth(...args),
