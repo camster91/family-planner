@@ -52,6 +52,8 @@ export default function AssistantPanel(props: AssistantPanelProps) {
     chosenSubject,
     profileRecurrencePaused,
     reportRequest,
+    reportPage,
+    setReportPage,
     canChat,
     voiceStartedText,
     voice,
@@ -273,6 +275,8 @@ export default function AssistantPanel(props: AssistantPanelProps) {
             setKind={setKind}
             msg={msg}
             reportRequest={reportRequest}
+            reportPage={reportPage}
+            setReportPage={setReportPage}
             busy={busy}
             title={title}
             setTitle={setTitle}

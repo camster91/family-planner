@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "@/i18n";
+import { useClientValue } from "@/components/ui/use-hydrated";
 import {
   hasLocalVoice,
   LocalVoice,
@@ -78,9 +79,21 @@ export function LocalVoiceDraft({
   const { locale } = useTranslation();
   const text = messages[locale === "es" ? "es" : "en"];
   const [available, setAvailable] = useState(false);
-  const [supported, setSupported] = useState(false);
+  // Native local voice only; never on the server or while hydrating.
+  const supported = useClientValue(hasLocalVoice, false) && enabled;
   const [listening, setListening] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
+  // A new context, language or switch starts unavailable until asked again.
+  const [session, setSession] = useState({ enabled, contextKey, locale });
+  if (
+    session.enabled !== enabled ||
+    session.contextKey !== contextKey ||
+    session.locale !== locale
+  ) {
+    setSession({ enabled, contextKey, locale });
+    setAvailable(false);
+    setNotice(null);
+  }
   const request = useRef<string | null>(null);
   const deadline = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef({ value, onDraft, enabled, contextKey, locale });
@@ -98,11 +111,7 @@ export function LocalVoiceDraft({
   }, []);
   useEffect(() => {
     let active = true;
-    setAvailable(false);
-    setNotice(null);
-    const supported = enabled && hasLocalVoice();
-    setSupported(supported);
-    if (supported) {
+    if (enabled && hasLocalVoice()) {
       void LocalVoice.availability()
         .then((result) => {
           if (active) setAvailable(result.available === true);

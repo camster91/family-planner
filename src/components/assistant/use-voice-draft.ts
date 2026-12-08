@@ -41,12 +41,12 @@ export function useVoiceDraft(
     textRef.current = onText;
     errorRef.current = onError;
   });
-  const stop = React.useCallback(() => {
+  // Ends any recognition session; the caller updates `listening`.
+  const release = React.useCallback(() => {
     if (deadline.current !== null) clearTimeout(deadline.current);
     deadline.current = null;
     const active = recognition.current;
     recognition.current = null;
-    setListening(false);
     if (active) {
       active.onresult = null;
       active.onerror = null;
@@ -60,10 +60,16 @@ export function useVoiceDraft(
       }
     }
   }, []);
+  const stop = React.useCallback(() => {
+    release();
+    setListening(false);
+  }, [release]);
+  // Switched off: not listening (and the session is released below).
+  if (!enabled && listening) setListening(false);
   React.useEffect(() => {
-    if (!enabled) stop();
+    if (!enabled) release();
     return stop;
-  }, [enabled, stop]);
+  }, [enabled, release, stop]);
   React.useEffect(() => {
     const hide = () => {
       if (document.visibilityState !== "visible") stop();
