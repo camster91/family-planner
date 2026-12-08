@@ -74,11 +74,14 @@ export function ProjectDetailActions({
     setMenuPosition({ left, top });
   }, []);
 
+  // A closed menu forgets its position, so it opens measured again.
+  const [shownMenuOpen, setShownMenuOpen] = useState(menuOpen);
+  if (shownMenuOpen !== menuOpen) {
+    setShownMenuOpen(menuOpen);
+    if (!menuOpen) setMenuPosition(null);
+  }
   useEffect(() => {
-    if (!menuOpen) {
-      setMenuPosition(null);
-      return;
-    }
+    if (!menuOpen) return;
     positionMenu();
     window.addEventListener("resize", positionMenu);
     window.addEventListener("scroll", positionMenu, true);
@@ -230,53 +233,51 @@ export function ProjectDetailActions({
     className?: string;
   }
 
-  const actions: Action[] = [];
-
-  if (isParent) {
-    if (projectStatus === "active") {
-      actions.push({
-        label: text("markComplete"),
-        icon: CheckCircle2,
-        onClick: () => updateStatus("completed"),
-        loading: loading === "completed",
-        className: "text-success-text",
-      });
-      actions.push({
-        label: text("archive"),
-        icon: Archive,
-        onClick: () => updateStatus("archived"),
-        loading: loading === "archived",
-      });
-    } else if (projectStatus === "completed") {
-      actions.push({
-        label: text("reactivate"),
-        icon: RotateCcw,
-        onClick: () => updateStatus("active"),
-        loading: loading === "active",
-      });
-      actions.push({
-        label: text("archive"),
-        icon: Archive,
-        onClick: () => updateStatus("archived"),
-        loading: loading === "archived",
-      });
-    } else if (projectStatus === "archived") {
-      actions.push({
-        label: text("reactivate"),
-        icon: RotateCcw,
-        onClick: () => updateStatus("active"),
-        loading: loading === "active",
-      });
-    }
-
-    actions.push({
-      label: projectDeleteText("deleteAction"),
-      icon: Trash2,
-      onClick: openDeleteConfirmation,
-      loading: loading === "delete",
-      className: "text-danger-text hover:bg-[var(--danger-tint)]",
-    });
-  }
+  const statusActions: Action[] =
+    projectStatus === "active"
+      ? [
+          {
+            label: text("markComplete"),
+            icon: CheckCircle2,
+            onClick: () => updateStatus("completed"),
+            loading: loading === "completed",
+            className: "text-success-text",
+          },
+          {
+            label: text("archive"),
+            icon: Archive,
+            onClick: () => updateStatus("archived"),
+            loading: loading === "archived",
+          },
+        ]
+      : projectStatus === "completed"
+        ? [
+            {
+              label: text("reactivate"),
+              icon: RotateCcw,
+              onClick: () => updateStatus("active"),
+              loading: loading === "active",
+            },
+            {
+              label: text("archive"),
+              icon: Archive,
+              onClick: () => updateStatus("archived"),
+              loading: loading === "archived",
+            },
+          ]
+        : projectStatus === "archived"
+          ? [
+              {
+                label: text("reactivate"),
+                icon: RotateCcw,
+                onClick: () => updateStatus("active"),
+                loading: loading === "active",
+              },
+            ]
+          : [];
+  // Delete is rendered on its own below: its handler reads deletingRef, and
+  // render must not hand ref-reading handlers to calls such as map().
+  const actions: Action[] = isParent ? statusActions : [];
 
   return (
     <div className="relative">
@@ -312,7 +313,7 @@ export function ProjectDetailActions({
               visibility: menuPosition ? "visible" : "hidden",
             }}
           >
-            {actions.length === 0 && (
+            {!isParent && (
               <p className="px-4 py-3 text-sm text-label-secondary">
                 {text("noActions")}
               </p>
@@ -330,6 +331,18 @@ export function ProjectDetailActions({
                 {action.loading ? "…" : action.label}
               </button>
             ))}
+            {isParent && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={openDeleteConfirmation}
+                disabled={loading === "delete"}
+                className="flex min-h-[44px] items-center gap-2 w-full px-4 py-2.5 text-sm text-left hover:bg-muted transition-colors disabled:opacity-50 text-danger-text hover:bg-[var(--danger-tint)]"
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                {loading === "delete" ? "…" : projectDeleteText("deleteAction")}
+              </button>
+            )}
           </div>
         </>
       )}
