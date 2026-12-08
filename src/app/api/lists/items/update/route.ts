@@ -29,7 +29,7 @@ const TICK_FIELDS = new Set(["itemId", "checked", "expectedUpdatedAt"]);
  *
  * Convergence (OFFLINE_SYNC.md "Conflict policy"): `checked` is an explicit
  * desired state, never a toggle, and the last write the server receives wins.
- * The compare-and-write is atomic (row lock, `src/lib/list-item-update.ts`):
+ * The compare-and-write is atomic (`updateD1ListItem`, src/lib/cloudflare/list-write.ts):
  * setting an item to the state it already has is a no-op, so a duplicate or a
  * second device making the same change keeps the original `checked_by` /
  * `checked_at` attribution.
