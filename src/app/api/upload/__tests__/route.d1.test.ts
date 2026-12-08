@@ -30,7 +30,7 @@ function request(init: { body?: BodyInit; headers?: Record<string, string> } = {
   headers.set("cookie", `session_token=${sessionToken(PARENT)}`);
   return new NextRequest(new URL("/api/upload", "http://localhost"), {
     method: "POST", headers, body: init.body, ...(init.body instanceof ReadableStream ? { duplex: "half" } : {}),
-  } as RequestInit & { duplex?: "half" });
+  } as ConstructorParameters<typeof NextRequest>[1]);
 }
 function uploadReq(bytes: Uint8Array = JPEG) {
   const form = new FormData();
