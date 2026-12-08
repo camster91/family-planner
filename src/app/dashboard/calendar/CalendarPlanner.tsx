@@ -16,6 +16,7 @@ import {
 } from "@/i18n/calendar-planner";
 import { useDraftAwareRouter as useRouter } from "@/components/layout/owned-draft-navigation";
 import { useDisplayLocale } from "@/components/ui/use-display-locale";
+import { useHydrated } from "@/components/ui/use-hydrated";
 import {
   addDays,
   adjacentPlanningDate,
@@ -99,9 +100,36 @@ export function CalendarPlanner({
     online = useOnline();
   const [sourcesExpanded, setSourcesExpanded] = React.useState(false);
   const [loadedAt, setLoadedAt] = React.useState<number | null>(null);
-  const [local, setLocal] = React.useState(false),
-    [date, setDate] = React.useState(initialDate),
+  // The viewer's zone is known only once hydrated; until then the planner
+  // renders the deterministic UTC shell.
+  const local = useHydrated();
+  const [date, setDate] = React.useState(initialDate),
     [view, setView] = React.useState<PlanningView>(initialView || "week");
+  // Once hydrated, and whenever the requested page changes, pick the
+  // viewer's local date and a view that suits the screen (previous-value
+  // pattern: adjusted while rendering, before anything is shown).
+  const placement = JSON.stringify([
+    initialDate,
+    initialView ?? null,
+    chooseLocalToday,
+    focusStart ?? null,
+  ]);
+  const [placedFor, setPlacedFor] = React.useState<string | null>(null);
+  if (local && placedFor !== placement) {
+    setPlacedFor(placement);
+    const focusedLocalDate =
+      chooseLocalToday && focusStart && Number.isFinite(Date.parse(focusStart))
+        ? dayKey(new Date(focusStart), true)
+        : null;
+    setDate(
+      focusedLocalDate ||
+        (chooseLocalToday ? dayKey(new Date(), true) : initialDate),
+    );
+    setView(
+      initialView ||
+        (window.matchMedia?.("(max-width: 639px)").matches ? "agenda" : "week"),
+    );
+  }
   const peopleKeys = React.useMemo(
     () => people.map((person) => person.key),
     [people],
@@ -152,21 +180,6 @@ export function CalendarPlanner({
     document.addEventListener("pointerdown", dismiss);
     return () => document.removeEventListener("pointerdown", dismiss);
   }, []);
-  React.useEffect(() => {
-    setLocal(true);
-    const focusedLocalDate =
-      chooseLocalToday && focusStart && Number.isFinite(Date.parse(focusStart))
-        ? dayKey(new Date(focusStart), true)
-        : null;
-    setDate(
-      focusedLocalDate ||
-        (chooseLocalToday ? dayKey(new Date(), true) : initialDate),
-    );
-    setView(
-      initialView ||
-        (window.matchMedia?.("(max-width: 639px)").matches ? "agenda" : "week"),
-    );
-  }, [initialDate, initialView, chooseLocalToday, focusStart]);
   const days = visibleDays(date, view, local),
     range = planningRange(date, view, local),
     start = range?.start || "",
@@ -180,16 +193,32 @@ export function CalendarPlanner({
     if (state === "ready" && gridViewport.current)
       gridViewport.current.scrollTop = 8 * 64;
   }, [state, start, view]);
-  React.useEffect(() => {
-    if (!local || readScope.held) return;
-    if (!start || !end) {
+  // A new range read (or a retry/refresh) shows loading and closes the open
+  // event while rendering (previous-value pattern); the effect only reads.
+  const rangeRead = [
+    start,
+    end,
+    local,
+    retry,
+    refreshKey,
+    eventRevision,
+    readScope,
+    readScope.held,
+  ];
+  const [lastRangeRead, setLastRangeRead] = React.useState(rangeRead);
+  if (
+    rangeRead.some((value, index) => !Object.is(value, lastRangeRead[index]))
+  ) {
+    setLastRangeRead(rangeRead);
+    if (local && !readScope.held) {
+      if (start && end) setState("loading");
       setSelected(null);
-      return;
     }
+  }
+  React.useEffect(() => {
+    if (!local || readScope.held || !start || !end) return;
     const controller = new AbortController(),
       id = ++requestId.current;
-    setState("loading");
-    setSelected(null);
     fetchPlanningRange(start, end, controller.signal, fetch, 10, {
       owner: readScope.owner,
       admit: readScope.admit,
@@ -223,10 +252,19 @@ export function CalendarPlanner({
     readScope,
     readScope.held,
   ]);
+  const sourcesRead = [retry, readScope, readScope.held];
+  const [lastSourcesRead, setLastSourcesRead] = React.useState(sourcesRead);
+  if (
+    sourcesRead.some(
+      (value, index) => !Object.is(value, lastSourcesRead[index]),
+    )
+  ) {
+    setLastSourcesRead(sourcesRead);
+    if (!readScope.held) setSourceState("loading");
+  }
   React.useEffect(() => {
     if (readScope.held) return;
     const controller = new AbortController();
-    setSourceState("loading");
     fetchPlanningSources(controller.signal, {
       owner: readScope.owner,
       admit: readScope.admit,

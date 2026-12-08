@@ -21,7 +21,16 @@ import { eventFormRange, isoToLocalDateTimeInput } from '@/lib/dates'
 import { Dialog } from '@/components/ui/dialog'
 import { usePendingFormNavigation, usePendingFormNavigationController } from '@/components/layout/pending-form-navigation'
 
-function EditEventForm({ inSheet = false, onBusyChange, peopleSupported = false, repeatSupported = false }: { inSheet?: boolean; onBusyChange?: (busy: boolean) => void; peopleSupported?: boolean; repeatSupported?: boolean } = {}) {
+type EditEventFormProps = { inSheet?: boolean; onBusyChange?: (busy: boolean) => void; peopleSupported?: boolean; repeatSupported?: boolean }
+
+// A different ?id= is a different event: the keyed form starts from empty
+// fields, no load error and no stored times instead of resetting them.
+function EditEventForm(props: EditEventFormProps) {
+  const eventId = useSearchParams().get('id')
+  return <EditEventFormFields key={eventId ?? ''} eventId={eventId} {...props} />
+}
+
+function EditEventFormFields({ eventId, inSheet = false, onBusyChange, peopleSupported = false, repeatSupported = false }: EditEventFormProps & { eventId: string | null }) {
   const { t } = useTranslation()
   const message = (key: CalendarFormMessage, params?: Record<string, string | number>) => t(key, params, calendarFormMessages)
   const [title, setTitle] = useState('')
@@ -51,8 +60,8 @@ function EditEventForm({ inSheet = false, onBusyChange, peopleSupported = false,
   const [canRemoveRecurrence, setCanRemoveRecurrence] = useState(false)
   const originalRecurrence = useRef<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [fetching, setFetching] = useState(true)
-  const [error, setError] = useState<CalendarFormError | null>(null)
+  const [fetching, setFetching] = useState(Boolean(eventId))
+  const [error, setError] = useState<CalendarFormError | null>(eventId ? null : { key: 'noId' })
   // Imported events (#232) are read-only; the API refuses edits with 409.
   const [source, setSource] = useState<{ name: string } | null>(null)
   // An event synced from a connected calendar keeps that calendar's own repeat handling.
@@ -64,15 +73,13 @@ function EditEventForm({ inSheet = false, onBusyChange, peopleSupported = false,
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<CalendarFormError | null>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
-  const originalTimes = useRef<{ eventId: string; start: string; end: string | null } | null>(null)
+  const [originalTimes, setOriginalTimes] = useState<{ eventId: string; start: string; end: string | null } | null>(null)
   const router = useRouter()
   const busy = loading || deleting
   const directNavigation = usePendingFormNavigationController(busy && !inSheet)
   const sheetNavigation = usePendingFormNavigation()
   const navigation = inSheet ? sheetNavigation : directNavigation
   useEffect(() => { onBusyChange?.(loading || deleting) }, [loading, deleting, onBusyChange])
-  const searchParams = useSearchParams()
-  const eventId = searchParams.get('id')
 
   useEffect(() => {
     fetch('/api/auth/me')
@@ -82,32 +89,8 @@ function EditEventForm({ inSheet = false, onBusyChange, peopleSupported = false,
   }, [])
 
   useEffect(() => {
+    if (!eventId) return
     let active = true
-    originalTimes.current = null
-    setFetching(true)
-    setError(null)
-    setTitle('')
-    setDescription('')
-    setStartDate('')
-    setStartTime('')
-    setEndDate('')
-    setEndTime('')
-    setDuration('')
-    setAllDay(false)
-    originalAllDay.current = false
-    setLocation('')
-    originalRecurrence.current = null
-    setCanRemoveRecurrence(false)
-    setHasRecurrence(false)
-    setRemoveRecurrence(false)
-    setSource(null)
-    setConfirmOpen(false)
-    if (!eventId) {
-      setError({ key: 'noId' })
-      setFetching(false)
-      return
-    }
-
     const fetchEvent = async () => {
       try {
         const res = await fetch(`/api/events?id=${encodeURIComponent(eventId)}`)
@@ -117,7 +100,7 @@ function EditEventForm({ inSheet = false, onBusyChange, peopleSupported = false,
           if (!active) return
           const event = data.event
           if (event?.id !== eventId) throw new Error('EVENT_ID_MISMATCH')
-          originalTimes.current = { eventId: event.id, start: event.start_time, end: event.end_time ?? null }
+          setOriginalTimes({ eventId: event.id, start: event.start_time, end: event.end_time ?? null })
           setTitle(event.title)
           setDescription(event.description || '')
           // Populate the form in the user's local time
@@ -185,7 +168,7 @@ function EditEventForm({ inSheet = false, onBusyChange, peopleSupported = false,
   const canStartRepeating = repeatSupported && !inSeries && isParent && !source && !connected && !hasRecurrence
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    const original = originalTimes.current
+    const original = originalTimes
     if (!eventId || !original || original.eventId !== eventId || fetching) return
 
     setLoading(true)
@@ -267,7 +250,7 @@ function EditEventForm({ inSheet = false, onBusyChange, peopleSupported = false,
   }
 
   const handleDelete = async (following = false) => {
-    if (!eventId || originalTimes.current?.eventId !== eventId || !isParent || source || deleting) return
+    if (!eventId || originalTimes?.eventId !== eventId || !isParent || source || deleting) return
     setDeleting(true)
     setDeleteError(null)
     try {
@@ -424,7 +407,7 @@ function EditEventForm({ inSheet = false, onBusyChange, peopleSupported = false,
         {!allDay && <EventDuration value={duration} onChange={next => {
           if (next === '' && optionalDetailsRef.current) optionalDetailsRef.current.open = true
           if (next === '' && duration !== '') {
-            const range = eventFormRange({ startDate, startTime, endDate, endTime }, originalTimes.current ?? undefined, Number(duration))
+            const range = eventFormRange({ startDate, startTime, endDate, endTime }, originalTimes ?? undefined, Number(duration))
             if (range) {
               const end = new Date(range.end)
               setEndDate(`${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`)
@@ -432,7 +415,7 @@ function EditEventForm({ inSheet = false, onBusyChange, peopleSupported = false,
             }
           }
           setDuration(next)
-        }} end={duration === '' ? undefined : eventFormRange({ startDate, startTime, endDate, endTime }, originalTimes.current ?? undefined, Number(duration))?.end} />}
+        }} end={duration === '' ? undefined : eventFormRange({ startDate, startTime, endDate, endTime }, originalTimes ?? undefined, Number(duration))?.end} />}
 
         {repeatSupported && inSeries && isParent && !source && (
           <fieldset data-testid="event-series-scope" className="min-w-0 space-y-3">
@@ -475,7 +458,7 @@ function EditEventForm({ inSheet = false, onBusyChange, peopleSupported = false,
           sectionRef={optionalDetailsRef}
           description={description}
           location={location}
-          end={!allDay && duration === '' ? eventFormRange({ startDate, startTime, endDate, endTime }, originalTimes.current ?? undefined)?.end : undefined}
+          end={!allDay && duration === '' ? eventFormRange({ startDate, startTime, endDate, endTime }, originalTimes ?? undefined)?.end : undefined}
         >
           <div hidden={allDay || duration !== ''}>
             <label className="label-apple" htmlFor="endDate">{message('end')}</label>
@@ -533,7 +516,7 @@ function EditEventForm({ inSheet = false, onBusyChange, peopleSupported = false,
         <div className={inSheet ? "sticky bottom-0 bg-[var(--surface-elevated)] pt-3 pb-1" : "pt-2"}>
           <button
             type="submit"
-            disabled={loading || !title || !startDate || originalTimes.current?.eventId !== eventId}
+            disabled={loading || !title || !startDate || originalTimes?.eventId !== eventId}
             className="btn-filled w-full"
           >
             {loading ? message('saving') : message('save')}
@@ -545,7 +528,7 @@ function EditEventForm({ inSheet = false, onBusyChange, peopleSupported = false,
         <div className="px-4 pt-4">
           <button
             type="button"
-            disabled={deleting || originalTimes.current?.eventId !== eventId}
+            disabled={deleting || originalTimes?.eventId !== eventId}
             onClick={() => {
               setDeleteError(null)
               setConfirmOpen(true)
@@ -586,7 +569,7 @@ function EditEventForm({ inSheet = false, onBusyChange, peopleSupported = false,
             <button
               type="button"
               onClick={() => handleDelete(true)}
-              disabled={deleting || originalTimes.current?.eventId !== eventId}
+              disabled={deleting || originalTimes?.eventId !== eventId}
               className="btn-destructive min-h-[44px]"
             >
               {message('deleteFollowing')}
@@ -595,7 +578,7 @@ function EditEventForm({ inSheet = false, onBusyChange, peopleSupported = false,
           <button
             type="button"
             onClick={() => handleDelete(false)}
-            disabled={deleting || originalTimes.current?.eventId !== eventId}
+            disabled={deleting || originalTimes?.eventId !== eventId}
             className="btn-destructive min-h-[44px]"
           >
             {deleting ? message('deleting') : message(repeatSupported && inSeries ? 'deleteThis' : 'delete')}
