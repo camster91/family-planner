@@ -27,7 +27,7 @@ export function AssistantReportTab({
   kind,
   setKind,
   msg,
-  reportRequest,
+  reportRequest: reportRequestRef,
   busy,
   title,
   setTitle,
@@ -54,7 +54,7 @@ export function AssistantReportTab({
           value={kind}
           onChange={(e) => {
             setKind(e.target.value);
-            reportRequest.current = null;
+            reportRequestRef.current = null;
           }}
           className="input-apple min-h-[44px] w-full"
         >
@@ -72,7 +72,7 @@ export function AssistantReportTab({
           value={title}
           onChange={(e) => {
             setTitle(e.target.value);
-            reportRequest.current = null;
+            reportRequestRef.current = null;
           }}
           className="input-apple w-full"
         />
@@ -90,14 +90,14 @@ export function AssistantReportTab({
           value={details}
           onChange={(e) => {
             setDetails(e.target.value);
-            reportRequest.current = null;
+            reportRequestRef.current = null;
           }}
           className="input-apple min-h-28 w-full"
         />
       </div>
       <p className="text-xs text-label-secondary">
         {msg("reportPage", {
-          pathname: reportRequest.current?.page ?? pathname,
+          pathname: reportRequestRef.current?.page ?? pathname,
         })}
       </p>
       <button
