@@ -128,8 +128,6 @@ export default function PairTabletDialog({
   replace?: { id: string; label: string } | null;
 }) {
   const text = useDeviceText();
-  const textRef = React.useRef(text);
-  textRef.current = text;
   const [step, setStep] = React.useState<Step>({ kind: "label" });
   const [label, setLabel] = React.useState(() => text("kitchen"));
   const [removeOld, setRemoveOld] = React.useState(true);
@@ -152,20 +150,27 @@ export default function PairTabletDialog({
   >(null);
   const openRef = React.useRef(open);
   const stepRef = React.useRef(step);
-  openRef.current = open;
-  stepRef.current = step;
+  // Latest values for the pairing requests that finish later.
+  React.useLayoutEffect(() => {
+    openRef.current = open;
+    stepRef.current = step;
+  });
   const currentAttempt = React.useCallback(
     (token: number) => openRef.current && attempt.current === token,
     [],
   );
 
-  React.useEffect(() => {
-    attempt.current += 1;
-    operation.current = null;
+  // Opening (or another tablet to replace) starts a fresh pairing.
+  const [shown, setShown] = React.useState<{
+    open: boolean;
+    replace: typeof replace;
+  } | null>(null);
+  if (shown === null || shown.open !== open || shown.replace !== replace) {
+    setShown({ open, replace });
     if (open) {
       setStep({ kind: "label" });
       setRetryState("idle");
-      setLabel(replace ? replace.label : textRef.current("kitchen"));
+      setLabel(replace ? replace.label : text("kitchen"));
       setRemoveOld(true);
       setDigits("");
       setAllowWrites(true);
@@ -173,8 +178,13 @@ export default function PairTabletDialog({
       setError(null);
       setBusy(false);
     }
+  }
+  React.useEffect(() => {
+    const attempts = attempt;
+    attempts.current += 1;
+    operation.current = null;
     return () => {
-      attempt.current += 1;
+      attempts.current += 1;
     };
   }, [open, replace]);
 
@@ -199,7 +209,6 @@ export default function PairTabletDialog({
   // Countdown.
   React.useEffect(() => {
     if (!open || expiresAt === null) return;
-    setNow(Date.now());
     const id = window.setInterval(() => {
       const t = Date.now();
       setNow(t);
@@ -367,6 +376,7 @@ export default function PairTabletDialog({
           return;
         }
         labelForDone.current = trimmed;
+        setNow(Date.now());
         setStep((current) =>
           currentAttempt(token)
             ? {

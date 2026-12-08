@@ -134,7 +134,6 @@ export function useDeviceBoardActions({
   // Presentation changes must not recreate the queue ownership set or the
   // active picker resolver. Existing actions read the latest copy at invocation.
   const copyRef = React.useRef({ t, todayText, deviceText });
-  copyRef.current = { t, todayText, deviceText };
   const [subject, setSubject] = React.useState<DeviceSubjectChoice | null>(
     null,
   );
@@ -149,7 +148,10 @@ export function useDeviceBoardActions({
   >(null);
   const resolver = React.useRef<((ok: boolean) => void) | null>(null);
   const afterRef = React.useRef(afterChange);
-  afterRef.current = afterChange;
+  React.useLayoutEffect(() => {
+    copyRef.current = { t, todayText, deviceText };
+    afterRef.current = afterChange;
+  });
 
   const chooseSubject = React.useCallback(
     (next: DeviceSubjectChoice | null) => {
@@ -187,12 +189,13 @@ export function useDeviceBoardActions({
   const mineRef = React.useRef(new Set<string>());
   // A different device credential is a different board: start clean.
   const clientRef = React.useRef(client);
-  if (clientRef.current !== client) {
+  React.useLayoutEffect(() => {
+    if (clientRef.current === client) return;
     clientRef.current = client;
     overridesRef.current = new Map();
     completedAsRef.current = new Map();
     mineRef.current = new Set();
-  }
+  }, [client]);
 
   const choresOn = Boolean(enabled && features?.chores);
   const listsOn = Boolean(enabled && features?.lists);

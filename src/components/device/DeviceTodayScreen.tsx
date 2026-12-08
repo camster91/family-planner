@@ -49,7 +49,15 @@ export default function DeviceTodayScreen({ hasAccessCookie, memberProtocol = 1 
   const client = useDeviceClient()
   const boardText = useTodayBoardText()
   const [me, setMe] = React.useState<DeviceMe | null>(null)
-  const [elevation, setElevation] = React.useState<ElevationSession | null>(null)
+  // Mirrors the client's memory-only elevation (none on the server).
+  const elevation = React.useSyncExternalStore(
+    React.useCallback(
+      (onChange: () => void) => (client ? client.subscribe(onChange) : () => {}),
+      [client],
+    ),
+    () => client?.getElevation() ?? null,
+    () => null,
+  )
   const [sheetOpen, setSheetOpen] = React.useState(false)
   const [renameOpen, setRenameOpen] = React.useState(false)
   const [removeOpen, setRemoveOpen] = React.useState(false)
@@ -93,12 +101,10 @@ export default function DeviceTodayScreen({ hasAccessCookie, memberProtocol = 1 
     }
   }, [client])
 
-  // Mirror the client's memory-only elevation.
+  // A purge also forgets who this tablet is and closes the sheet.
   React.useEffect(() => {
     if (!client) return
-    setElevation(client.getElevation())
     return client.subscribe((event) => {
-      setElevation(client.getElevation())
       if (event === 'purge') {
         clearRewardCreateIntents()
         setMe(null)
@@ -131,13 +137,15 @@ export default function DeviceTodayScreen({ hasAccessCookie, memberProtocol = 1 
   }, [client])
 
   // Close the elevated dialogs when parent mode ends for any reason.
-  React.useEffect(() => {
+  const [wasElevated, setWasElevated] = React.useState(elevated)
+  if (wasElevated !== elevated) {
+    setWasElevated(elevated)
     if (!elevated) {
       setRenameOpen(false)
       setRemoveOpen(false)
       setSettingsOpen(false)
     }
-  }, [elevated])
+  }
 
   const exitParentMode = React.useCallback(
     (message: DeviceFeedback) => {
@@ -381,12 +389,15 @@ function RenameDialog({
   const [busy, setBusy] = React.useState(false)
   const inputRef = React.useRef<HTMLInputElement>(null)
 
-  React.useEffect(() => {
+  // Opening (or a new current name while open) starts from that name.
+  const [shown, setShown] = React.useState({ open, currentLabel })
+  if (shown.open !== open || shown.currentLabel !== currentLabel) {
+    setShown({ open, currentLabel })
     if (open) {
       setLabel(currentLabel)
       setError(null)
     }
-  }, [open, currentLabel])
+  }
 
   return (
     <Dialog open={open} onClose={onClose} title={text('renameThisTablet')} initialFocusRef={inputRef} testId="device-rename">
@@ -451,9 +462,11 @@ function RemoveDialog({
   const [error, setError] = React.useState<ElevatedFeedback | null>(null)
   const [busy, setBusy] = React.useState(false)
 
-  React.useEffect(() => {
+  const [wasOpen, setWasOpen] = React.useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
     if (open) setError(null)
-  }, [open])
+  }
 
   return (
     <Dialog
