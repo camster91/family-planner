@@ -91,12 +91,34 @@ export default function IndependentRoutineManager({
     [dismiss, setDismiss] = React.useState<string | null>(null),
     [discard, setDiscard] = React.useState(false),
     [adopt, setAdopt] = React.useState(false);
-  const dirty = draft !== null && !(drafts.current?.isSaved(draft) ?? false),
-    available = authorized && context.current?.enabled === true,
+  // Render reads this mirror of the owned journals; the refs stay
+  // authoritative for async work.
+  const [storage, setStorage] = React.useState({
+    enabled: false,
+    uncertain: false,
+    conflict: false,
+    saved: false,
+  });
+  function publish() {
+    setStorage({
+      enabled: context.current?.enabled === true,
+      uncertain: Boolean(
+        store.current?.hasUncertainStorage() ||
+        drafts.current?.hasUncertainStorage(),
+      ),
+      conflict: Boolean(drafts.current?.hasConflict()),
+      saved:
+        draftRef.current !== null &&
+        (drafts.current?.isSaved(draftRef.current) ?? false),
+    });
+  }
+  const dirty = draft !== null && !storage.saved,
+    available = authorized && storage.enabled,
     blocked = busy || entries.length > 0;
   function setDraft(value: IndependentEditorDraft | null) {
     draftRef.current = value;
     setDraftState(value);
+    publish();
   }
   function live(token: number) {
     return (
@@ -177,6 +199,7 @@ export default function IndependentRoutineManager({
       }
     } finally {
       flight.current = false;
+      if (mounted.current) publish();
       if (live(token)) {
         setBusy(false);
         setSaving(false);
@@ -285,6 +308,7 @@ export default function IndependentRoutineManager({
         })
         .catch((caught) => {
           if (!live(token) || revision !== draftEpoch.current) return;
+          publish();
           setAuthorized(false);
           setWriting(false);
           setNotice(
@@ -333,6 +357,7 @@ export default function IndependentRoutineManager({
     draftRef.current = null;
     if (live(token)) {
       setDraftState(null);
+      publish();
       setWriting(false);
     }
   }
@@ -539,8 +564,7 @@ export default function IndependentRoutineManager({
           >
             {t("retry")}
           </button>
-          {(store.current?.hasUncertainStorage() ||
-            drafts.current?.hasUncertainStorage()) && (
+          {storage.uncertain && (
             <button
               className="btn-ghost min-h-[44px]"
               disabled={busy}
@@ -555,6 +579,7 @@ export default function IndependentRoutineManager({
                     draftRef.current = restored;
                     if (!live(token)) return;
                     setDraftState(restored);
+                    publish();
                   }
                   if (!live(token)) return;
                   await load();
@@ -564,7 +589,7 @@ export default function IndependentRoutineManager({
               {t("recoverStorage")}
             </button>
           )}
-          {drafts.current?.hasConflict() && (
+          {storage.conflict && (
             <button
               className="btn-ghost min-h-[44px]"
               disabled={busy}
@@ -890,6 +915,7 @@ export default function IndependentRoutineManager({
                 draftRef.current = restored;
                 if (!live(token)) return;
                 setDraftState(restored);
+                publish();
                 setAdopt(false);
                 await load();
               })
