@@ -38,7 +38,6 @@ import {
 import { deleteD1Household, deleteD1MemberAccount } from "@/lib/cloudflare/account-deletion";
 import { withD1ReadClient, type NativeD1 } from "@/lib/cloudflare/read-client";
 import {
-  fingerprintRoutineStackSelectedStep,
   fingerprintRoutineStackSnapshot,
   projectRoutineStackResponse,
   routineStackResponseByteLength,
@@ -211,10 +210,11 @@ describe("routine stacks on D1", () => {
   const candidates = (actor: Actor = actorA, page: { limit?: number; cursor?: ReturnType<typeof decodeChoreCursor> } = {}) =>
     readD1RoutineStackCandidates(actor, OCCURRENCE_DATE, page) as Promise<Body | null>;
   const fingerprintOf = async (stackId: string, actor: Actor = actorA) => ((await read(stackId, actor))!.body as Body).fingerprint as string;
-  /** The selected-step token as the D1 save computes it (the row WITH family_id). */
-  const writerToken = async (id: string) => {
-    const row = await withD1ReadClient((db) => db.chore.findUnique({ where: { id } }), d1.db as unknown as NativeD1);
-    return fingerprintRoutineStackSelectedStep(row as never);
+  /** The editor's token for an unstacked step, from the D1 candidate reader. */
+  const candidateToken = async (id: string) => {
+    const token = ((await candidates())!.candidates as Body[]).find((row) => row.id === id)?.expected_fingerprint as string | undefined;
+    expect(token).toEqual(expect.any(String));
+    return token!;
   };
   const chore = (id: string) => d1.get<ChoreRow>('SELECT * FROM "Chore" WHERE id = ?', id);
   const stackRows = (stackId: string) => d1.all<ChoreRow>('SELECT * FROM "Chore" WHERE routine_stack_id = ? ORDER BY routine_order', stackId);
@@ -314,9 +314,7 @@ describe("routine stacks on D1", () => {
     expect(await save(await stackDraft([step(CHORE_A), recurringStep]))).toMatchObject({ status: 409, ...failure("ROUTINE_STACK_CONFLICT") });
     expect(chore(CHORE_RECURRING)).toMatchObject({ routine_stack_id: null });
 
-    // The editor's token for an unstacked step; see the D1 differs note in
-    // "creates a first stack from a candidate" for why it is the writer's.
-    const token = await writerToken(CHORE_RECURRING);
+    const token = await candidateToken(CHORE_RECURRING);
     const first = await save(await stackDraft([step(CHORE_A), { ...recurringStep, expected_fingerprint: token }]));
     expect(first.status).toBe(200);
     expect(stackRows(STACK_A).map((row) => row.id)).toEqual([CHORE_A, CHORE_RECURRING]);
@@ -363,7 +361,7 @@ describe("routine stacks on D1", () => {
     ]);
     const saved = await save({
       ...newDraft("Recurring API routine"),
-      steps: [step(CHORE_RECURRING, { assigned_member_id: MEMBER_CHILD_A, recurrence_id: RECURRING_TEMPLATE, expected_fingerprint: await writerToken(CHORE_RECURRING) })],
+      steps: [step(CHORE_RECURRING, { assigned_member_id: MEMBER_CHILD_A, recurrence_id: RECURRING_TEMPLATE, expected_fingerprint: await candidateToken(CHORE_RECURRING) })],
     });
     expect(saved.status).toBe(200);
     const stackId = (saved.body as Body).stack_id as string;
@@ -460,7 +458,7 @@ describe("routine stacks on D1", () => {
 
   it("rejects a candidate save when its unstacked assignment changed after the read", async () => {
     d1.insert("Chore", onceChore(CANDIDATE_CANONICAL, { title: "Concurrent candidate", assigned_to: CHILD_A, assigned_member_id: MEMBER_CHILD_A }));
-    const token = await writerToken(CANDIDATE_CANONICAL);
+    const token = await candidateToken(CANDIDATE_CANONICAL);
     expect(token).toEqual(expect.any(String));
     d1.run('UPDATE "Chore" SET assigned_to = ?, assigned_member_id = ? WHERE id = ?', OTHER_PARENT_A, MEMBER_OTHER_PARENT_A, CANDIDATE_CANONICAL);
 
@@ -498,18 +496,7 @@ describe("routine stacks on D1", () => {
       ],
     });
 
-    // D1 differs: readD1RoutineStackCandidates computes expected_fingerprint
-    // from a row selected WITHOUT family_id, while saveD1RoutineStack checks it
-    // against the full row, so an unchanged candidate is always refused as
-    // "changed" (Postgres saves it). Every first-stack-from-candidate save on
-    // D1 therefore fails today. Asserted as it is; the writer-side token
-    // (same projection with family_id) is accepted.
-    expect(candidate.expected_fingerprint).not.toBe(await writerToken(CHORE_RECURRING));
-    expect(await save(draftWith(candidate.expected_fingerprint), key("candidate-token"))).toMatchObject({ status: 409, ...failure("ROUTINE_STACK_CONFLICT") });
-    expect(chore(CHORE_RECURRING)).toMatchObject({ routine_stack_id: null });
-    expect(counts().stacks).toBe(2);
-
-    const saved = await save(draftWith(await writerToken(CHORE_RECURRING)));
+    const saved = await save(draftWith(candidate.expected_fingerprint));
     expect(saved.status).toBe(200);
     const stackId = (saved.body as Body).stack_id as string;
 
@@ -540,7 +527,8 @@ describe("routine stacks on D1", () => {
       onceChore(EMPTY_OCCURRENCE, { ...member, title: "Empty series row", recurrence_id: "" }),
     ]);
     const ids = [STOPPED_ANCHOR, LEGACY_OCCURRENCE, ORPHAN_OCCURRENCE, FOREIGN_OCCURRENCE, MALFORMED_OCCURRENCE, EMPTY_OCCURRENCE];
-    const tokens = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await writerToken(id)])));
+    const listed = Object.fromEntries(((await candidates())!.candidates as Body[]).map((c) => [c.id, c.expected_fingerprint as string]));
+    const tokens = Object.fromEntries(ids.map((id) => [id, listed[id]]));
 
     const stoppedAndLegacy = await save({
       ...newDraft("Compatibility routine"),
