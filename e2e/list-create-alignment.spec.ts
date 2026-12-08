@@ -12,7 +12,6 @@ import {
   FIXTURE_IDS,
   FIXTURE_PASSWORD,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { listCreateMessages } from "../src/i18n/list-create";
 import {
@@ -21,6 +20,7 @@ import {
 } from "../src/i18n/list-overview";
 import { authFile } from "./support/env";
 import { browserFetch, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const PROJECT_NAMES = new Set([
@@ -265,7 +265,7 @@ for (const locale of ["en", "es"] as const) {
         !PROJECT_NAMES.has(info.project.name),
         "all configured device sizes are covered",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       expect([...LOOPBACK_HOSTS]).toContain(new URL(baseURL!).hostname);
       const blockedWrites: string[] = [];
       const uploadRequests: string[] = [];
@@ -424,7 +424,7 @@ for (const locale of ["en", "es"] as const) {
         !PROJECT_NAMES.has(info.project.name),
         "all configured device sizes are covered",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       expect([...LOOPBACK_HOSTS]).toContain(new URL(baseURL!).hostname);
       await context.clearCookies();
       const login = await context.request.post("/api/auth/login", {
@@ -527,7 +527,7 @@ for (const locale of ["en", "es"] as const) {
         !PROJECT_NAMES.has(info.project.name),
         "all configured device sizes are covered",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       expect([...LOOPBACK_HOSTS]).toContain(new URL(baseURL!).hostname);
       const blockedWrites: string[] = [];
       await installLoopbackGuard(context, blockedWrites);
@@ -550,7 +550,11 @@ for (const locale of ["en", "es"] as const) {
         await expect(page.locator("html")).toHaveAttribute("lang", locale);
         await assertRuntimeIdentity(page, info, locale, "childA");
         await assertFixtureIdentity(page, "childA");
-        const refused = page.getByTestId("list-create-refused");
+        // A hidden copy of the dashboard <main> can sit in the DOM while its
+        // Suspense boundary streams in; assert on the rendered refusal.
+        const refused = page
+          .getByTestId("list-create-refused")
+          .filter({ visible: true });
         await expect(refused).toBeVisible();
         await expect(refused).toContainText(copy.refusalTitle);
         await expect(refused).toContainText(copy.refusalDescription);

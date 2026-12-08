@@ -46,19 +46,12 @@ All projects use device scale factor 1, locale `en-US`, zone `America/Toronto`, 
 
 ## Run it locally
 
-Prerequisites: Node 22 (`.nvmrc`), a local PostgreSQL, and Chromium for Playwright 1.64.1 (`npx playwright install chromium`, or set `PLAYWRIGHT_BROWSERS_PATH` to a directory that already holds `chromium-1248`).
+Prerequisites: Node 22 (`.nvmrc`) and Chromium for Playwright (`npx playwright install chromium`, or set `PLAYWRIGHT_BROWSERS_PATH` to a directory that already holds it). No database server: the suite runs on local D1 + R2 (Miniflare), like production.
 
 ```bash
-# 1. A disposable database the fixture guard accepts (loopback host, or a name with e2e/test/dev/ci)
-createdb fp_e2e
-export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/fp_e2e
-export FIXTURES_ALLOW=1
-
-# 2. Schema (not done by the test run)
 npx prisma generate
-node scripts/migrate.js
 
-# 3. Build + start the server, seed fixtures, run everything
+# Build, reset + migrate + seed local D1, start the server, run everything
 npm run test:e2e
 
 # Faster re-runs once .next/ is built from the current code
@@ -70,19 +63,24 @@ npx playwright show-report                                   # HTML report (play
 
 `npm run test:e2e` does, in order:
 
-1. `webServer` runs `node e2e/support/serve.mjs`: `npm run build` (skipped with `E2E_SKIP_BUILD=1`), then `next start` on port 3100 with the E2E server clock shim.
-2. `e2e/global-setup.ts` checks `DATABASE_URL` with the fixture guard (`assertFixtureTargetAllowed`, so it refuses production-like targets and requires `FIXTURES_ALLOW=1`), runs `npm run fixtures:seed` at the anchor, and deletes `login:*`, `login-fail:*` and `login-fail-ip:*` rate-limit rows so repeated runs do not hit 429.
-3. The `setup` project signs in; the viewport projects run with one worker (they share one database).
+1. `webServer` runs `node e2e/support/serve.mjs`: `npm run build` (skipped with `E2E_SKIP_BUILD=1`); then `scripts/cloudflare/local-dev.mjs reset --no-vars --anchor <anchor>` wipes the E2E D1/R2 state (`.wrangler/e2e`, or `E2E_D1_STATE`), applies every `database/cloudflare/` migration and seeds the #154 fixture households at the anchor; then `local-dev.mjs compute` starts the local password-compute Worker; then `next start` on port 3100 with two preloads: the server clock shim and `e2e/support/d1-bridge.cjs`.
+2. `d1-bridge.cjs` binds the local D1 (`DB`), R2 (`UPLOADS`) and password service through Wrangler's `getPlatformProxy` (local state only, never `--remote`) before the server starts listening, and serves `POST /__e2e/d1` to loopback callers only. It also registers `e2e/support/wasm-module-hook.mjs`, so the D1 read client's `.wasm?module` import yields a `WebAssembly.Module` under Node as it does in workerd. Neither file is imported by app code; both do nothing unless `serve.mjs` sets `E2E_ALLOW_D1_BRIDGE=1`. The bridge also sends full-page HTML documents in one piece instead of streaming them: through the local bindings a D1 page streams its Suspense content well after the shell, and React reveals it on a throttle, so for a moment after `load` the hidden streamed copy and the rendered copy were both in the DOM and strict locators matched two elements. RSC, API and asset responses still stream. The password-compute Worker and the server share a Wrangler dev registry inside the state folder (`WRANGLER_REGISTRY_PATH`), so a Worker killed with an earlier server never leaves a stale entry.
+3. `e2e/global-setup.ts` does nothing on a fresh server (its state was just reset). With `E2E_REUSE_SERVER=1` it deletes `login:*`, `login-fail:*` and `login-fail-ip:*` rate-limit rows so repeated runs do not hit 429.
+4. The `setup` project signs in; the viewport projects run with one worker (they share one database).
+
+Specs that arrange or assert rows directly use `e2e/support/db.ts` (`withDb`/`db.query`, pg-style `$1` placeholders). It sends SQL to the bridge, so it runs on the server's own D1 binding (one SQLite writer), and translates the few Postgres forms the specs use (`= ANY($1)`, casts, `now()`, jsonb merge, and `LIKE`, which becomes plain string comparison because D1 refuses LIKE patterns over 50 bytes). D1 stores timestamps as Unix milliseconds, booleans as 0/1 and JSON as text; `ms()` and `bool()` convert results. `assertLocalE2ETarget()` replaces the Postgres fixture guard: SQL only ever goes to a loopback E2E server.
+
+On Windows, workerd cannot open files past the 260-character path limit: map a long checkout to a drive letter (`subst`) and set `E2E_D1_STATE` to a short folder such as `%TEMP%\hw-e2e`.
 
 ### Environment variables
 
 | Variable                            | Default                                                     | Purpose                                                                                                                                                                                                                               |
 | ----------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                      | required                                                    | Disposable database, same one the server uses.                                                                                                                                                                                        |
-| `FIXTURES_ALLOW`                    | required `1`                                                | Explicit opt-in for the fixture seed guard.                                                                                                                                                                                           |
+| `E2E_D1_STATE`                      | `.wrangler/e2e`                                             | Local D1/R2 state folder for the E2E server; wiped on every server start.                                                                                                                                                             |
+| `HEREWOVEN_STORAGE`                 | `d1`                                                        | Storage for the E2E server. Only `d1` is supported by the suite's direct SQL.                                                                                                                                                         |
 | `FIXTURES_ANCHOR_DATE`              | `2026-01-05T12:00:00Z`                                      | Seed anchor, server clock and browser clock. Changing it invalidates the visual baselines.                                                                                                                                            |
 | `E2E_SKIP_BUILD`                    | unset                                                       | `1` = reuse the existing `.next/` build.                                                                                                                                                                                              |
-| `E2E_SKIP_SEED`                     | unset                                                       | `1` = skip seeding and rate-limit cleanup.                                                                                                                                                                                            |
+| `E2E_SKIP_SEED`                     | unset                                                       | `1` = skip the global-setup rate-limit cleanup (seeding happens in `serve.mjs`).                                                                                                                                                      |
 | `E2E_PORT` / `E2E_BASE_URL`         | `3100` / `http://localhost:3100`                            | Server address.                                                                                                                                                                                                                       |
 | `E2E_REUSE_SERVER`                  | unset                                                       | `1` = use a server already on the port. It must have been started by `serve.mjs`, or the dashboard data is wrong.                                                                                                                     |
 | `E2E_TIMEZONE`                      | `America/Toronto`                                           | Zone for the server `TZ` and the browser. Changing it invalidates the baselines.                                                                                                                                                      |
@@ -99,7 +97,7 @@ Fixtures are anchored to a fixed instant (Monday 2026-01-05 12:00 UTC). Two cloc
 - **Browser:** an auto fixture in `e2e/support/test.ts` calls `page.clock.install({ time: anchor })` before any page script runs. Specs import `test`/`expect` from `./support/test`, not from `@playwright/test`.
 - **Server:** server components compute "today/upcoming" from `new Date()`. `e2e/support/server-clock.cjs` is preloaded into `next start` only by `serve.mjs` (`NODE_OPTIONS=--require`). It shifts `Date.now()`/`new Date()` so the process starts at `E2E_SERVER_NOW` (the anchor) and then ticks in real time. It is a shift, not a freeze, so JWT expiry and rate-limit windows still work. It is never imported by app code, and it refuses to load under `NODE_ENV=production` unless `E2E_ALLOW_SERVER_CLOCK=1` is set, which only `serve.mjs` does.
 
-Other sources of noise are also removed: reduced motion, `animations: 'disabled'`, hidden caret, 1× DPR, a fixed zone and locale, and fonts awaited before capture. The dashboard's chore and leaderboard queries now have a total `orderBy`. Before that, rows came back in Postgres physical order, which changed whenever the seed updated a row.
+Other sources of noise are also removed: reduced motion, `animations: 'disabled'`, hidden caret, 1× DPR, a fixed zone and locale, and fonts awaited before capture. The dashboard's chore and leaderboard queries now have a total `orderBy`. Before that, rows came back in database physical order, which changed whenever the seed updated a row.
 
 ## Visual baselines
 
@@ -129,7 +127,7 @@ Fixed while adding the gate: on phone widths the top-bar home link had no access
 
 ## CI
 
-`.github/workflows/e2e.yml` runs on push/PR to `main`/`master` and on manual dispatch, on `ubuntu-24.04` with a `postgres:17-alpine` service and `permissions: contents: read`. Steps: `npm ci`, `prisma generate`, `npx playwright install --with-deps chromium`, `node scripts/migrate.js`, `npm run build`, then journeys + a11y + reflow (`--grep-invert @visual`) and visual (`--grep @visual`) as separate steps. On failure it uploads `playwright-report/` and `test-results/` (traces and screenshots of synthetic fixture data only). Six viewport shards each own an isolated PostgreSQL service, checkout and auth files: phone390, phone430, portrait, fridge-landscape, large-tablet, and desktop. Each retains one worker and the original40-minute job limit; `fail-fast: false` and `max-parallel: 4` preserve bounded independent evidence with at most four active viewport jobs. All six original viewport projects and every non-setup journey/visual case are covered once; the performance-only cold JavaScript budget runs its six routes in `phone-390x844` and `desktop-1366x768` while retaining the same six project configuration. Setup is repeated only for isolation. Report/baseline artifact names include the shard. The stable `E2E (Playwright)` aggregate runs after the ordinary matrix and expanded recovery job and requires every dependency result to be success; failure/cancelled/skipped never passes. It remains informational in branch protection; this task still requires the full terminal gate before normal merge. See [timeout and exact coverage evidence](E2E_VIEWPORT_SHARDING.md).
+`.github/workflows/e2e.yml` runs on push/PR to `main`/`master` and on manual dispatch, on `ubuntu-24.04` with `permissions: contents: read` and no database service (the server's local D1 is created by `serve.mjs`). Steps: `npm ci`, `prisma generate`, `npx playwright install --with-deps chromium`, `npm run build`, then journeys + a11y + reflow (`--grep-invert @visual`) and visual (`--grep @visual`) as separate steps. On failure it uploads `playwright-report/` and `test-results/` (traces and screenshots of synthetic fixture data only). Six viewport shards each own isolated local D1 state, checkout and auth files: phone390, phone430, portrait, fridge-landscape, large-tablet, and desktop. Each retains one worker and the original40-minute job limit; `fail-fast: false` and `max-parallel: 4` preserve bounded independent evidence with at most four active viewport jobs. All six original viewport projects and every non-setup journey/visual case are covered once; the performance-only cold JavaScript budget runs its six routes in `phone-390x844` and `desktop-1366x768` while retaining the same six project configuration. Setup is repeated only for isolation. Report/baseline artifact names include the shard. The stable `E2E (Playwright)` aggregate runs after the ordinary matrix and expanded recovery job and requires every dependency result to be success; failure/cancelled/skipped never passes. It remains informational in branch protection; this task still requires the full terminal gate before normal merge. See [timeout and exact coverage evidence](E2E_VIEWPORT_SHARDING.md).
 
 The password-recovery localization candidate adds a separate isolated job with sequential ordinary and expanded-copy builds for statically generated anonymous recovery pages. It uses explicit existing QA flags0/0 for the ordinary build/runtime and1/1 for expanded at compile time/runtime, the unchanged setup/service/action controls and40-minute limit, and retains its synthetic report/captures. The stable aggregate requires both the unchanged ordinary viewport matrix and the dual-variant recovery QA job to succeed; failure/cancelled/skipped/empty never passes. This is a separate QA build and does not change production rendering policy. See [source, ordinary evidence and pending hosted expanded gate](PASSWORD_RECOVERY_LOCALIZATION.md).
 
@@ -167,11 +165,11 @@ is weakened; fresh exact-source hosted execution is required.
 
 `playwright.review-documents.config.ts` selects the provider-free
 `e2e/adopted/capture-owned.journey.ts` scenario separately from ordinary legacy
-specs. The `review_documents` hosted job owns a fresh guarded PostgreSQL database
+specs. The `review_documents` hosted job owns a fresh local D1
 and server, runs EN/ES at all six sizes, and is required by the E2E aggregate.
 It sets only its isolated server's queue-owner enabled/rollback and review-document
 ready/rollback gates. The separate config requires those four explicit opt-ins,
-refuses server reuse, applies the fixture guard, and blanks extraction keys.
+refuses server reuse, and blanks extraction keys.
 Do not enable production flags to run this scenario.
 
 The journey restores actual reviewed fields across inbox navigation and reload,

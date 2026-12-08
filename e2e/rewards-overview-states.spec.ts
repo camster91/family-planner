@@ -17,13 +17,12 @@ import type {
   TestInfo,
 } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import pg from "pg";
+import { type E2EDb, assertLocalE2ETarget, withDb } from "./support/db";
 import {
   FIXTURE_EMAILS,
   FIXTURE_IDS,
   FIXTURE_PASSWORD,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { rewardCreateMessages } from "../src/i18n/reward-create";
 import { E2E_ANCHOR, authFile } from "./support/env";
@@ -62,19 +61,8 @@ type FeatureSetup = {
   cleanAudit: (restore: boolean) => Promise<void>;
 };
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
 async function removeOwnedRewards(
-  db: pg.Client,
+  db: E2EDb,
   ids: readonly string[],
   names: readonly string[],
   keys: readonly string[],
@@ -110,7 +98,9 @@ async function removeOwnedRewards(
     await db.query(
       `DELETE FROM "Notification"
        WHERE user_id IN (SELECT id FROM "User" WHERE family_id=$1)
-         AND message LIKE ANY($2::text[])`,
+         AND EXISTS (
+           SELECT 1 FROM json_each($2) AS pattern WHERE message LIKE pattern.value
+         )`,
       [A.family, rewardNames.map((name) => `%${name}%`)],
     );
   }
@@ -441,7 +431,7 @@ for (const locale of ["en", "es"] as const) {
       browser,
       baseURL,
     }, info) => {
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       const runId = randomUUID();
       const names = [
         `E2E Rewards ${runId} screen time`,

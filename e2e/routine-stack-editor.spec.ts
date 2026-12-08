@@ -13,11 +13,10 @@ import AxeBuilder from "@axe-core/playwright";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import pg from "pg";
+import { assertLocalE2ETarget, withDb } from "./support/db";
 import type { BrowserContext, Page, TestInfo } from "@playwright/test";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { E2E_ANCHOR } from "./support/env";
 import { browserFetch, expect, loginViaUi, test } from "./support/test";
@@ -68,7 +67,8 @@ async function loginRoutine(page: Page, info: TestInfo, email: string) {
 }
 
 const DATE = E2E_ANCHOR.toISOString().slice(0, 10);
-const TIMESTAMP = `${DATE}T00:00:00.000Z`;
+// Midnight UTC of the anchor day; D1 stores it as Unix milliseconds.
+const TIMESTAMP = new Date(`${DATE}T00:00:00.000Z`);
 
 const copy = {
   en: {
@@ -171,22 +171,11 @@ function fixtureFor(info: TestInfo, locale: Locale): Fixture {
   };
 }
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
 async function seedFixture(fixture: Fixture) {
   await withDb(async (db) => {
     // Copy only the seeded hash so these dedicated users can use the real UI
-    // login. Never print or persist the source hash outside this disposable
-    // transaction, and never mutate Family A's users or member mappings.
+    // login. Never print or persist the source hash outside these disposable
+    // rows, and never mutate Family A's users or member mappings.
     const password = await db.query(
       `SELECT password FROM "User" WHERE id = $1`,
       [A.parent],
@@ -606,7 +595,7 @@ for (const locale of LOCALES) {
         !PROJECTS.includes(info.project.name as (typeof PROJECTS)[number]),
         "routine editor matrix runs at all six responsive projects",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       const fixture = fixtureFor(info, locale);
       await loopbackGuard(context, baseURL!);
       let stackId: string | null = null;
@@ -806,7 +795,7 @@ for (const locale of LOCALES) {
         !PROJECTS.includes(info.project.name as (typeof PROJECTS)[number]),
         "routine editor matrix runs at all six responsive projects",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       const fixture = fixtureFor(info, locale);
       await loopbackGuard(context, baseURL!);
       let writes = 0;
@@ -927,7 +916,7 @@ for (const locale of LOCALES) {
         !PROJECTS.includes(info.project.name as (typeof PROJECTS)[number]),
         "routine editor matrix runs at all six responsive projects",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       const fixture = fixtureFor(info, locale);
       await loopbackGuard(context, baseURL!);
       let candidateAttempts = 0;
@@ -1039,7 +1028,7 @@ for (const locale of LOCALES) {
         !PROJECTS.includes(info.project.name as (typeof PROJECTS)[number]),
         "routine editor matrix runs at all six responsive projects",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       const fixture = fixtureFor(info, locale);
       await loopbackGuard(context, baseURL!);
       try {

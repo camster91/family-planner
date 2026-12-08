@@ -26,7 +26,6 @@ import {
   FIXTURE_LONG_TEXT,
   FIXTURE_PASSWORD,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { ownFeatureAudit } from "./support/feature-audit";
 import {
@@ -36,6 +35,7 @@ import {
   type OwnedMessageReceipt,
 } from "./support/messages-cleanup";
 import { browserFetch, browserSend, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const PRIMARY_PROJECTS = new Set(["phone-390x844", "desktop-1366x768"]);
@@ -262,7 +262,7 @@ test.describe("Messages private send and recovery", () => {
         !PRIMARY_PROJECTS.has(info.project.name),
         "Transport and upload recovery runs once on phone and desktop; the other four sizes keep the state matrix below.",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       expect(LOOPBACK_HOSTS.has(new URL(baseURL!).hostname)).toBe(true);
       await installLocale(context, locale);
       await installLoopbackGuard(context);
@@ -622,7 +622,7 @@ test.describe("Messages responsive states", () => {
         !STATE_PROJECTS.has(info.project.name),
         "The populated/empty state matrix covers the four non-transport sizes.",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       await installLocale(context, locale);
       await installLoopbackGuard(context);
       const runId = randomUUID();
@@ -779,7 +779,7 @@ test.describe("Messages role and API boundary", () => {
         info.project.name !== ROLE_PROJECT,
         "Role boundary runs once at the desktop surface; API isolation remains covered by route tests.",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       await installLocale(context, locale);
       await installLoopbackGuard(context);
       let originalFeatures: Record<string, boolean> | undefined;

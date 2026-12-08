@@ -1,11 +1,10 @@
 /** #421: real fixture data, ordinary or explicitly flagged expanded-copy QA. */
 import AxeBuilder from "@axe-core/playwright";
-import pg from "pg";
+import { type E2EDb, assertLocalE2ETarget, db } from "./support/db";
 import type { Page, TestInfo, Locator } from "@playwright/test";
 import { test, expect, browserFetch, browserSend } from "./support/test";
 import { authFile } from "./support/env";
 import { FIXTURE_EMAILS, FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import {
   calendarFormMessages,
   type CalendarFormMessage,
@@ -28,15 +27,9 @@ function ids(info: { project: { name: string } }) {
     "fx_e2e_calendar_locale_" + info.project.name.replaceAll("-", "_");
   return { event: prefix + "_event", subscription: prefix + "_subscription" };
 }
-async function dbUse<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
+async function dbUse<T>(fn: (db: E2EDb) => Promise<T>): Promise<T> {
+  assertLocalE2ETarget();
+  return fn(db);
 }
 test.use({ storageState: authFile("parentA"), timezoneId: "America/Toronto" });
 test.beforeAll(async ({}, info) => {
@@ -58,23 +51,22 @@ test.beforeAll(async ({}, info) => {
         sourceName,
         "v1:CALENDAR-LOCALE-FIXTURE-NOT-A-REAL-URL",
         A.parent,
-        new Date("2026-01-05T12:00:00Z").toISOString(),
+        new Date("2026-01-05T12:00:00Z"),
       ],
     );
     await db.query(
       'INSERT INTO "Event" (id,family_id,title,start_time,end_time,created_by,source_subscription_id,source_uid,source_occurrence_start,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$4,$9)',
-      // Prisma DateTime columns store UTC without a zone: pass ISO strings,
-      // not node-postgres Date objects serialized in the runner timezone.
+      // D1 timestamps are UTC Unix milliseconds: db.ts sends each Date as ms.
       [
         own.event,
         A.family,
         privateTitle,
-        new Date("2026-11-01T06:30:45.123Z").toISOString(),
-        new Date("2026-11-01T06:45:55.456Z").toISOString(),
+        new Date("2026-11-01T06:30:45.123Z"),
+        new Date("2026-11-01T06:45:55.456Z"),
         A.parent,
         own.subscription,
         "synthetic-locale-import",
-        new Date("2026-01-05T12:00:00Z").toISOString(),
+        new Date("2026-01-05T12:00:00Z"),
       ],
     );
   });

@@ -6,10 +6,10 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { FEATURES } from "../src/lib/features";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { authFile } from "./support/env";
 import { browserFetch, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const COPY = {
   en: {
@@ -159,7 +159,7 @@ for (const locale of ["en", "es"] as const) {
     browser,
     baseURL,
   }, info) => {
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
       new URL(baseURL!).hostname,
     );

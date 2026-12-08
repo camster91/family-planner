@@ -7,14 +7,14 @@
  */
 import type { BrowserContext } from "@playwright/test";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { browserFetch, browserSend, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const PROJECT = "desktop-1366x768";
 
 async function guardContext(context: BrowserContext, baseURL: string) {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
     new URL(baseURL).hostname,
   );

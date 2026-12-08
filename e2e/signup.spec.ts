@@ -42,9 +42,8 @@
  */
 import crypto from "crypto";
 import type { Browser, BrowserContext, Page, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { type E2EDb, withDb } from "./support/db";
 import { FAMILY_CODE_LENGTH, formatFamilyCode } from "../src/lib/family-code";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { onboardingEnglish } from "../src/i18n/onboarding";
 import { E2E_ANCHOR } from "./support/env";
 import { expect, loginViaUi, test } from "./support/test";
@@ -79,17 +78,6 @@ function makeTestSecret(): string {
 }
 const PASSWORD = makeTestSecret();
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
 function names(testInfo: TestInfo) {
   const slug = testInfo.project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   const emailPrefix = `fx-e2e-signup-${slug}-`;
@@ -110,7 +98,7 @@ function names(testInfo: TestInfo) {
 }
 
 /** Removes everything a run of this spec (in this project) can have created. */
-async function removeSpecRows(db: pg.Client, x: ReturnType<typeof names>) {
+async function removeSpecRows(db: E2EDb, x: ReturnType<typeof names>) {
   const users = await db.query<{ id: string; family_id: string | null }>(
     `SELECT id, family_id FROM "User" WHERE email LIKE $1`,
     [`${x.emailPrefix}%`],
@@ -134,7 +122,12 @@ async function removeSpecRows(db: pg.Client, x: ReturnType<typeof names>) {
   await db.query(`DELETE FROM "User" WHERE id = ANY($1)`, [userIds]);
   // Registration is limited per client address; join and code lookup per user.
   await db.query(
-    `DELETE FROM "RateLimitEntry" WHERE key LIKE 'register:%' OR key LIKE ANY($1)`,
+    `DELETE FROM "RateLimitEntry"
+      WHERE key LIKE 'register:%'
+         OR EXISTS (
+              SELECT 1 FROM json_each($1) AS pattern
+               WHERE "RateLimitEntry".key LIKE pattern.value
+            )`,
     [userIds.map((id) => `%${id}%`)],
   );
 }
@@ -217,10 +210,11 @@ async function verifyEmailViaLink(page: Page, email: string, clientIp: string) {
          FROM "User" WHERE email = $1`,
       [email, E2E_ANCHOR],
     );
+    // D1 booleans (columns and comparisons alike) come back as 0/1.
     expect(before.rows[0]).toEqual({
-      email_verified: false,
-      has_token: true,
-      unexpired: true,
+      email_verified: 0,
+      has_token: 1,
+      unexpired: 1,
     });
     return db.query(
       `UPDATE "User" SET verify_token = $2 WHERE email = $1 AND verify_token IS NOT NULL`,
@@ -241,7 +235,7 @@ async function verifyEmailViaLink(page: Page, email: string, clientIp: string) {
   const stillPending = await withDb((db) =>
     db.query(`SELECT email_verified FROM "User" WHERE email = $1`, [email]),
   );
-  expect(stillPending.rows[0]).toEqual({ email_verified: false });
+  expect(stillPending.rows[0]).toEqual({ email_verified: 0 });
 
   // The confirm page does nothing until the person presses the button.
   await page.goto(`/verify-email?token=${token}`);
@@ -256,7 +250,7 @@ async function verifyEmailViaLink(page: Page, email: string, clientIp: string) {
     ),
   );
   expect(after.rows[0]).toEqual({
-    email_verified: true,
+    email_verified: 1,
     verify_token_expires: null,
   });
 
@@ -480,7 +474,7 @@ test.describe("new household sign-up journey", () => {
           family_id: string;
           role: string;
           invite_code: string;
-          features: Record<string, boolean>;
+          features: string;
         }>(
           `SELECT u.family_id, u.role, f.invite_code, f.features
              FROM "User" u JOIN "Family" f ON f.id = u.family_id
@@ -491,7 +485,12 @@ test.describe("new household sign-up journey", () => {
       expect(row.rows).toHaveLength(1);
       expect(row.rows[0].role).toBe("parent");
       // New households start simple (O-38): an explicit blob with only these on.
-      const on = Object.entries(row.rows[0].features)
+      // D1 stores the blob as JSON text.
+      const features = JSON.parse(row.rows[0].features) as Record<
+        string,
+        boolean
+      >;
+      const on = Object.entries(features)
         .filter(([, enabled]) => enabled === true)
         .map(([key]) => key)
         .sort();
@@ -503,7 +502,7 @@ test.describe("new household sign-up journey", () => {
         "lists",
         "meals",
       ]);
-      expect(row.rows[0].features).toMatchObject({
+      expect(features).toMatchObject({
         budget: false,
         messages: false,
         notes: false,
@@ -604,7 +603,7 @@ test.describe("new household sign-up journey", () => {
         expect(member.rows[0]).toEqual({
           family_id: familyId,
           role: "child",
-          email_verified: true,
+          email_verified: 1,
         });
       });
 

@@ -407,7 +407,9 @@ test.describe("Family A child", () => {
     page,
   }) => {
     await page.goto("/dashboard");
-    const main = page.locator("#main-content");
+    // A second, hidden copy of the dashboard <main> can sit in the DOM while
+    // its Suspense boundary streams in; only the rendered one is the page.
+    const main = page.locator("#main-content").filter({ visible: true });
     await expect(main.getByText("Hi, Casey!")).toBeVisible();
     await expect(main.getByText("Tidy bedroom")).toBeVisible();
     await expect(main.getByText("Pack school bag")).toBeVisible();
@@ -424,7 +426,10 @@ test.describe("Family A child", () => {
       await page.goto(route);
       await expect(page).toHaveURL(/\/dashboard$/);
       await expect(
-        page.locator("#main-content").getByText("Hi, Casey!"),
+        page
+          .locator("#main-content")
+          .filter({ visible: true })
+          .getByText("Hi, Casey!"),
       ).toBeVisible();
     });
   }
@@ -434,7 +439,10 @@ test.describe("Family A child", () => {
   }) => {
     await page.goto("/dashboard");
     await expect(
-      page.locator("#main-content").getByText("Hi, Casey!"),
+      page
+        .locator("#main-content")
+        .filter({ visible: true })
+        .getByText("Hi, Casey!"),
     ).toBeVisible();
     for (const path of ["/dashboard/calendar", "/dashboard/family"]) {
       await expect(page.locator(`nav a[href="${path}"]`)).toHaveCount(0);

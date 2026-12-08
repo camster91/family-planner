@@ -11,11 +11,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { assertLocalE2ETarget, withDb } from "./support/db";
 import { bulkCookingMessages } from "../src/i18n/bulk-cooking";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { authFile } from "./support/env";
 import { browserFetch, expect, test } from "./support/test";
@@ -32,17 +31,6 @@ type Locale = "en" | "es";
 const copyFor = (locale: Locale) => bulkCookingMessages[locale];
 const message = (template: string, count: number) =>
   template.replace("{count}", String(count));
-
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
 
 /** Remove only this run's batches, canonical meals, and mutation receipts. */
 async function removeOwnedRows(keys: readonly string[] = []) {
@@ -219,7 +207,7 @@ test.use({ storageState: authFile("parentA") });
 let requestKeys = new Set<string>();
 
 test.beforeEach(async ({ page }) => {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   requestKeys = new Set<string>();
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;

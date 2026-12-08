@@ -14,16 +14,15 @@
  * each test. The grocery list and its items are spec-owned
  * (`fx_e2e_meals_*`) rather than seeded, so the dashboard Shopping card and
  * the fridge baselines, which count every open grocery item, are unchanged
- * outside this file. The fixture guard refuses production-like databases.
+ * outside this file. Direct SQL only reaches the loopback E2E server's D1.
  */
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page, Request, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { type E2EDb, withDb } from "./support/db";
 import {
   FIXTURE_IDS,
   FIXTURE_LEGACY_MEAL_IDS,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { authFile } from "./support/env";
 import { browserFetch, browserSend, expect, test } from "./support/test";
 
@@ -45,19 +44,8 @@ const IDS = {
   manual: "fx_e2e_meals_item_manual",
 };
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
 /** Everything the UI created in these tests (names start with PREFIX). */
-async function removeUiRows(db: pg.Client) {
+async function removeUiRows(db: E2EDb) {
   await db.query(
     `DELETE FROM "FamilyMeal" WHERE family_id = $1 AND recipe_name LIKE $2`,
     [A.family, `${PREFIX}%`],
@@ -72,7 +60,7 @@ async function removeUiRows(db: pg.Client) {
   );
 }
 
-async function removeSpecRows(db: pg.Client) {
+async function removeSpecRows(db: E2EDb) {
   await db.query(`DELETE FROM "ListItem" WHERE list_id = $1`, [IDS.list]);
   await db.query(`DELETE FROM "List" WHERE id = $1`, [IDS.list]);
   await removeUiRows(db);
@@ -103,7 +91,7 @@ test.beforeAll(async () => {
         `INSERT INTO "ListItem"
            (id, list_id, content, checked, quantity, position, added_by, created_at, updated_at,
             amount, unit, ingredient_id, recipe_id, source, source_key)
-         VALUES ($1, $2, $3, false, $4, $5, $6, $7, $7, $8, $9, $10, $11, $12, $13)`,
+         VALUES ($1, $2, $3, 0, $4, $5, $6, $7, $7, $8, $9, $10, $11, $12, $13)`,
         [
           id,
           IDS.list,

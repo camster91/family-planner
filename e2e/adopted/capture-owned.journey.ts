@@ -2,10 +2,9 @@
  * only playwright.review-documents.config.ts selects this opt-in scenario. */
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import pg from "pg";
+import { assertLocalE2ETarget, db } from "../support/db";
 import { LOCALE_STORAGE_KEY } from "../../src/i18n";
 import { FIXTURE_IDS } from "../../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../../src/lib/fixtures/guard";
 import { authFile } from "../support/env";
 import { expect, test } from "../support/test";
 
@@ -63,7 +62,7 @@ for (const locale of ["en", "es"] as const) {
     context,
     baseURL,
   }, info) => {
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
       new URL(baseURL!).hostname,
     );
@@ -76,8 +75,6 @@ for (const locale of ["en", "es"] as const) {
       sha256: string;
       status: number;
     }> = [];
-    const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-    await db.connect();
     page.on("pageerror", (error) => errors.push(error.message));
     await context.addInitScript(
       ({ key, locale }) => localStorage.setItem(key, locale),
@@ -259,7 +256,6 @@ for (const locale of ["en", "es"] as const) {
         'DELETE FROM "ListItem" WHERE content=$1 AND list_id IN (SELECT id FROM "List" WHERE family_id=$2)',
         [title, FIXTURE_IDS.familyA.family],
       );
-      await db.end();
     }
   });
 }

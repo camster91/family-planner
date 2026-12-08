@@ -1,35 +1,29 @@
 /** Local transport states; no note records are written by this spec. */
 import AxeBuilder from "@axe-core/playwright";
 import { execFileSync } from "node:child_process";
-import pg from "pg";
+import { type E2EDb, assertLocalE2ETarget, db } from "./support/db";
 import { test, expect, browserFetch } from "./support/test";
 import { authFile } from "./support/env";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 
-let originalFeatures: unknown;
+// D1 stores Family.features as JSON text; restore the exact original text.
+let originalFeatures: string | null = null;
 let captured = false;
-async function db<T>(fn: (client: pg.Client) => Promise<T>) {
-  assertFixtureTargetAllowed(process.env);
-  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await client.connect();
-  try {
-    return await fn(client);
-  } finally {
-    await client.end();
-  }
+async function withFamilyDb<T>(fn: (client: E2EDb) => Promise<T>) {
+  assertLocalE2ETarget();
+  return fn(db);
 }
 test.use({ storageState: authFile("parentA") });
 test.beforeAll(async () => {
-  await db(async (client) => {
+  await withFamilyDb(async (client) => {
     const result = await client.query(
       'SELECT features FROM "Family" WHERE id=$1',
       [FIXTURE_IDS.familyA.family],
     );
     expect(result.rowCount).toBe(1);
-    originalFeatures = result.rows[0].features;
+    originalFeatures = result.rows[0].features as string | null;
     captured = true;
     await client.query(
       "UPDATE \"Family\" SET features=COALESCE(features, '{}'::jsonb) || '{\"notes\":true}'::jsonb WHERE id=$1",
@@ -39,9 +33,9 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => {
   if (!captured) return;
-  await db(async (client) => {
+  await withFamilyDb(async (client) => {
     await client.query('UPDATE "Family" SET features=$1::jsonb WHERE id=$2', [
-      originalFeatures === null ? null : JSON.stringify(originalFeatures),
+      originalFeatures,
       FIXTURE_IDS.familyA.family,
     ]);
     const result = await client.query(

@@ -14,14 +14,13 @@
  * Runs in one project only: it is a data/privacy check, not a layout check.
  */
 import type { Browser, Page } from "@playwright/test";
-import pg from "pg";
+import { withDb } from "./support/db";
 import {
   FIXTURE_EMAILS,
   FIXTURE_FEATURES,
   FIXTURE_IDS,
   FIXTURE_PASSWORD,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { E2E_ANCHOR, E2E_BASE_URL, authFile } from "./support/env";
 import { browserFetch, expect, test } from "./support/test";
 
@@ -40,30 +39,21 @@ const GAMIFICATION_KEY =
 const GAMIFICATION_TEXT =
   /\bXP\b|Level \d|\d+ points?\b|points to go|more points|Your points|Family points|Leaderboard|day streak/;
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
 async function storedFlag(): Promise<unknown> {
   return withDb(async (db) => {
-    const res = await db.query(
+    // SQLite `->` returns the JSON text of the value ("true" / "false").
+    const res = await db.query<{ g: string | null }>(
       `SELECT features->'gamification' AS g FROM "Family" WHERE id = $1`,
       [A.family],
     );
-    return res.rows[0]?.g;
+    const g = res.rows[0]?.g;
+    return g == null ? g : JSON.parse(g);
   });
 }
 
 async function restoreFixtureFlags() {
   await withDb((db) =>
-    db.query(`UPDATE "Family" SET features = $1::jsonb WHERE id = $2`, [
+    db.query(`UPDATE "Family" SET features = $1 WHERE id = $2`, [
       JSON.stringify(FIXTURE_FEATURES),
       A.family,
     ]),

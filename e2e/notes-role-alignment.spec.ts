@@ -14,13 +14,12 @@ import type {
   TestInfo,
 } from "@playwright/test";
 import { hashDeviceToken } from "../src/lib/device-session";
-import pg from "pg";
+import { type E2EDb, assertLocalE2ETarget, withDb } from "./support/db";
 import {
   FIXTURE_EMAILS,
   FIXTURE_IDS,
   FIXTURE_PASSWORD,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { browserFetch, browserSend, expect, test } from "./support/test";
@@ -99,38 +98,25 @@ const COPY: Record<Locale, NoteCopy> = {
 
 let teenState: Awaited<ReturnType<APIRequestContext["storageState"]>>;
 
-let originalFeatures: unknown;
+/** Family A's feature blob exactly as D1 stores it (JSON text or null). */
+let originalFeatures: string | null = null;
 let originalFeaturesCaptured = false;
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
-async function restoreFeatures(db?: pg.Client) {
+async function restoreFeatures(db?: E2EDb) {
   if (!originalFeaturesCaptured) {
     throw new Error("Notes fixture original feature state was not captured");
   }
-  const run = async (client: pg.Client) => {
-    await client.query(
-      `UPDATE "Family" SET features = $1::jsonb WHERE id = $2`,
-      [
-        originalFeatures === null ? null : JSON.stringify(originalFeatures),
-        A.family,
-      ],
-    );
+  const run = async (client: E2EDb) => {
+    await client.query(`UPDATE "Family" SET features = $1 WHERE id = $2`, [
+      originalFeatures,
+      A.family,
+    ]);
   };
   if (db) return run(db);
   return withDb(run);
 }
 
-async function seedSharedDevice(db: pg.Client) {
+async function seedSharedDevice(db: E2EDb) {
   await cleanupSharedDevice(db);
   const liveFrom = Math.max(Date.now(), E2E_ANCHOR.getTime());
   await db.query(
@@ -156,7 +142,7 @@ async function seedSharedDevice(db: pg.Client) {
   );
 }
 
-async function cleanupSharedDevice(db: pg.Client) {
+async function cleanupSharedDevice(db: E2EDb) {
   await db.query(`DELETE FROM "HouseholdDevice" WHERE id = $1`, [
     NOTES_DEVICE_ID,
   ]);
@@ -166,14 +152,18 @@ async function setNotesFeature(enabled: boolean) {
   await withDb((db) =>
     db.query(
       `UPDATE "Family"
-       SET features = COALESCE(features, '{}'::jsonb) || jsonb_build_object('notes', $1::boolean)
+       SET features = json_set(
+         COALESCE(features, '{}'),
+         '$.notes',
+         json(CASE WHEN $1 THEN 'true' ELSE 'false' END)
+       )
        WHERE id = $2`,
       [enabled, A.family],
     ),
   );
 }
 
-async function cleanupNotes(db: pg.Client) {
+async function cleanupNotes(db: E2EDb) {
   await db.query(
     `DELETE FROM "PinnedNote"
      WHERE id = ANY($1::text[])
@@ -187,9 +177,9 @@ async function cleanupNotes(db: pg.Client) {
   );
 }
 
-async function seedNotes(db: pg.Client) {
+async function seedNotes(db: E2EDb) {
   await cleanupNotes(db);
-  const createdAt = E2E_ANCHOR.toISOString();
+  const createdAt = E2E_ANCHOR;
   const rows = [
     [NOTE_IDS.parent, A.family, NOTE_TITLES.parent, A.parent],
     [NOTE_IDS.teen, A.family, NOTE_TITLES.teen, A.teen],
@@ -218,7 +208,7 @@ async function seedNotes(db: pg.Client) {
 }
 
 async function guardContext(context: BrowserContext, baseURL: string) {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
     new URL(baseURL).hostname,
   );
@@ -346,7 +336,7 @@ function editableNoteCard(page: Page, title: string) {
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async ({ playwright, baseURL }, info) => {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(baseURL).toBeTruthy();
   const projectIndex = Math.max(
     0,
@@ -376,7 +366,7 @@ test.beforeAll(async ({ playwright, baseURL }, info) => {
 
 test.beforeAll(async () => {
   await withDb(async (db) => {
-    const current = await db.query(
+    const current = await db.query<{ features: string | null }>(
       `SELECT features FROM "Family" WHERE id = $1`,
       [A.family],
     );

@@ -1,5 +1,4 @@
 /** Loaded only by the explicitly opted-in, prebuilt, isolated E2E server. */
-import { assertFixtureTargetAllowed } from "../../src/lib/fixtures/guard.ts";
 import stub from "./inventory-scan-stub.cjs";
 if (
   process.env.E2E_INVENTORY_SCAN_STUB !== "1" ||
@@ -9,11 +8,14 @@ if (
   throw new Error(
     "Synthetic inventory scan requires an explicitly opted-in prebuilt E2E server",
   );
-assertFixtureTargetAllowed(process.env);
-const hostname = new URL(process.env.DATABASE_URL).hostname;
-if (!["localhost", "127.0.0.1", "[::1]"].includes(hostname))
+// Only the E2E server's disposable local D1 (e2e/support/serve.mjs).
+if (
+  process.env.HEREWOVEN_STORAGE !== "d1" ||
+  process.env.E2E_ALLOW_D1_BRIDGE !== "1" ||
+  !process.env.HEREWOVEN_LOCAL_D1_CONFIG
+)
   throw new Error(
-    "Synthetic inventory scan requires a loopback fixture database",
+    "Synthetic inventory scan requires the E2E server's local D1",
   );
 // The Playwright server env already blanks any inherited real provider key.
 if (process.env.INVENTORY_SCAN_ANTHROPIC_API_KEY)

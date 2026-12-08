@@ -1,8 +1,4 @@
 /** Server-child-only QA availability; never imported by production source or builds. */
-import {
-  assertFixtureTargetAllowed,
-  DISPOSABLE_DB_TOKENS,
-} from "../../src/lib/fixtures/guard.ts";
 import transport from "./settings-qa-fetch.cjs";
 
 const mode = process.env.E2E_SETTINGS_QA;
@@ -14,18 +10,13 @@ if (
   throw new Error(
     "Settings QA requires an explicitly opted-in prebuilt server",
   );
-const target = assertFixtureTargetAllowed(process.env);
-const host = new URL(process.env.DATABASE_URL).hostname;
+// Only the E2E server's disposable local D1 (e2e/support/serve.mjs).
 if (
-  !["localhost", "127.0.0.1", "[::1]"].includes(host) ||
-  !target.database
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .some((token) => DISPOSABLE_DB_TOKENS.includes(token))
+  process.env.HEREWOVEN_STORAGE !== "d1" ||
+  process.env.E2E_ALLOW_D1_BRIDGE !== "1" ||
+  !process.env.HEREWOVEN_LOCAL_D1_CONFIG
 )
-  throw new Error(
-    "Settings QA requires a loopback disposable fixture database",
-  );
+  throw new Error("Settings QA requires the E2E server's local D1");
 const port = process.env.E2E_PORT || "3100";
 if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535)
   throw new Error("Settings QA requires a valid fixture server port");

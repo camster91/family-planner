@@ -1,9 +1,7 @@
 /** Isolated adopted review journals; ordinary/legacy journeys keep their defaults. */
 import { defineConfig } from "@playwright/test";
 import ordinary from "./playwright.config";
-import { assertFixtureTargetAllowed } from "./src/lib/fixtures/guard";
 
-assertFixtureTargetAllowed(process.env);
 const server = ordinary.webServer;
 if (!server || Array.isArray(server))
   throw new Error("Adopted review QA requires exactly one owned server");

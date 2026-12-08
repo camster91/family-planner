@@ -4,11 +4,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import type { Page, TestInfo } from "@playwright/test";
 import { LOCALE_STORAGE_KEY, messages } from "../src/i18n";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { authFile } from "./support/env";
 import { ownFeatureAudit } from "./support/feature-audit";
 import { browserFetch, browserSend, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const PROJECTS = [
   "phone-390x844",
@@ -134,7 +134,7 @@ for (const locale of ["en", "es"] as const) {
         !PROJECTS.includes(info.project.name as (typeof PROJECTS)[number]),
         "Handoff deletion runs at the six representative responsive sizes",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
         new URL(baseURL!).hostname,
       );

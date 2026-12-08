@@ -11,10 +11,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
-import pg from "pg";
+import { type E2EDb, assertLocalE2ETarget, withDb } from "./support/db";
 import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
 import { FIXTURE_IDS, FIXTURE_LONG_TEXT } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { budgetMessages } from "../src/i18n/budget";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
@@ -76,18 +75,7 @@ type TransactionResponse = {
   user: { id: string; name: string; avatar_url: string | null };
 };
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
-async function removeOwnedRows(db: pg.Client) {
+async function removeOwnedRows(db: E2EDb) {
   await db.query(
     `DELETE FROM "Transaction"
      WHERE family_id = $1
@@ -334,7 +322,7 @@ for (const locale of ["en", "es"] as const) {
         !PROJECTS.has(info.project.name),
         "Budget overview runs at all six representative responsive sizes",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       expect(LOOPBACK_HOSTS.has(new URL(baseURL!).hostname)).toBe(true);
 
       const blockedWrites: string[] = [];
@@ -423,6 +411,9 @@ for (const locale of ["en", "es"] as const) {
         await expect(
           page.getByText(copy.noTransactions, { exact: true }),
         ).toBeVisible();
+        // A streamed page briefly keeps a second copy of its content until
+        // React reveals it; wait for the single category card.
+        await expect(page.getByTestId("budget-category-empty")).toHaveCount(1);
         await expect(page.getByTestId("budget-category-empty")).toContainText(
           copy.noCategorySpending,
         );
@@ -760,7 +751,8 @@ for (const locale of ["en", "es"] as const) {
           const seedDate = new Date(E2E_ANCHOR);
           seedDate.setUTCDate(seedDate.getUTCDate() - 1);
           await withDb(async (db) => {
-            const now = new Date(E2E_ANCHOR).toISOString();
+            // D1 timestamps are Unix ms; Date parameters are sent as such.
+            const now = new Date(E2E_ANCHOR);
             for (const [index, id] of seedIds.entries()) {
               await db.query(
                 `INSERT INTO "Transaction"
@@ -772,7 +764,7 @@ for (const locale of ["en", "es"] as const) {
                   A.parent,
                   CATEGORY_ID,
                   `${WINDOW_SEED_PREFIX} ${index}`,
-                  seedDate.toISOString(),
+                  seedDate,
                   now,
                 ],
               );

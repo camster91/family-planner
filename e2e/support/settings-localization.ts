@@ -11,7 +11,6 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { expect, browserFetch } from "./test";
 import { E2E_BASE_URL } from "./env";
-import { assertFixtureTargetAllowed } from "../../src/lib/fixtures/guard";
 import {
   settingsMessages,
   type SettingsMessage,
@@ -20,6 +19,7 @@ import {
   isPseudolocaleEnabled,
   pseudolocalizeTemplate,
 } from "../../src/i18n/pseudo";
+import { assertLocalE2ETarget } from "./db";
 
 export type Locale = "en" | "es";
 export const expanded = isPseudolocaleEnabled(process.env);
@@ -188,7 +188,7 @@ export async function guard(
   baseURL: string,
   locale: Locale,
 ) {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   const origin = new URL(baseURL).origin;
   expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
     new URL(origin).hostname,

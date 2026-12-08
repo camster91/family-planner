@@ -1,5 +1,5 @@
 /** #443 real server role/household boundaries, isolated fabricated rows only. */
-import pg from "pg";
+import { withDb } from "./support/db";
 import { test, expect, browserFetch } from "./support/test";
 import { authFile } from "./support/env";
 import {
@@ -7,7 +7,6 @@ import {
   FIXTURE_EMAILS,
   FIXTURE_PASSWORD,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import {
   SettingsRequests,
   guard,
@@ -26,40 +25,26 @@ test.skip(
   "Requires isolated opted-in Settings server; normal gates unchanged",
 );
 const ids = ["fx_settings_qa_isolation_a", "fx_settings_qa_isolation_b"];
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>) {
-  assertFixtureTargetAllowed(process.env);
-  expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
-    new URL(process.env.DATABASE_URL!).hostname,
-  );
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
+// Direct SQL goes through the loopback-only E2E D1 bridge (./support/db),
+// which refuses any non-local server.
 async function canaries() {
   await withDb(async (db) => {
-    await db.query("BEGIN");
-    try {
-      const found = await db.query(
-        'SELECT id FROM "CalendarSubscription" WHERE id = ANY($1::text[])',
-        [ids],
-      );
-      expect(found.rows).toEqual([]);
-      const connections = await db.query(
-        'SELECT id FROM "CalendarConnection" WHERE id = ANY($1::text[])',
-        [ids],
-      );
-      expect(connections.rows).toEqual([]);
-      for (const [i, family] of [
-        FIXTURE_IDS.familyA,
-        FIXTURE_IDS.familyB,
-      ].entries()) {
-        await db.query(
-          'INSERT INTO "CalendarSubscription" (id,family_id,created_by,name,url_enc,last_status) VALUES ($1,$2,$3,$4,$5,$6)',
-          [
+    const found = await db.query(
+      'SELECT id FROM "CalendarSubscription" WHERE id = ANY($1::text[])',
+      [ids],
+    );
+    expect(found.rows).toEqual([]);
+    const connections = await db.query(
+      'SELECT id FROM "CalendarConnection" WHERE id = ANY($1::text[])',
+      [ids],
+    );
+    expect(connections.rows).toEqual([]);
+    // All four canary rows land together or not at all (one D1 batch).
+    await db.batch(
+      [FIXTURE_IDS.familyA, FIXTURE_IDS.familyB].flatMap((family, i) => [
+        {
+          sql: 'INSERT INTO "CalendarSubscription" (id,family_id,created_by,name,url_enc,last_status) VALUES ($1,$2,$3,$4,$5,$6)',
+          params: [
             ids[i],
             family.family,
             family.parent,
@@ -67,22 +52,18 @@ async function canaries() {
             "synthetic-unused-not-a-calendar-url",
             "pending",
           ],
-        );
-        await db.query(
-          'INSERT INTO "CalendarConnection" (id,family_id,user_id,provider,updated_at) VALUES ($1,$2,$3,$4,NOW())',
-          [
+        },
+        {
+          sql: 'INSERT INTO "CalendarConnection" (id,family_id,user_id,provider,updated_at) VALUES ($1,$2,$3,$4,NOW())',
+          params: [
             ids[i],
             family.family,
             family.parent,
             "synthetic-settings-isolation",
           ],
-        );
-      }
-      await db.query("COMMIT");
-    } catch (error) {
-      await db.query("ROLLBACK");
-      throw error;
-    }
+        },
+      ]),
+    );
   });
 }
 async function clean() {
@@ -109,7 +90,7 @@ async function clean() {
     expect(
       (
         await db.query(
-          'SELECT id FROM "CalendarConnection" WHERE id=ANY($1::text[])',
+          'SELECT id FROM "CalendarConnection" WHERE id = ANY($1::text[])',
           [ids],
         )
       ).rows,
@@ -117,7 +98,7 @@ async function clean() {
     expect(
       (
         await db.query(
-          'SELECT id FROM "CalendarSubscription" WHERE id=ANY($1::text[])',
+          'SELECT id FROM "CalendarSubscription" WHERE id = ANY($1::text[])',
           [ids],
         )
       ).rows,

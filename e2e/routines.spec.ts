@@ -16,9 +16,8 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { type E2EDb, withDb } from "./support/db";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { expect, test } from "./support/test";
 
@@ -49,17 +48,6 @@ const utcDay = (offset: number) =>
     ),
   );
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
 async function statuses(): Promise<Record<string, string>> {
   return withDb(async (db) => {
     const r = await db.query(
@@ -70,7 +58,7 @@ async function statuses(): Promise<Record<string, string>> {
   });
 }
 
-async function cleanup(db: pg.Client) {
+async function cleanup(db: E2EDb) {
   await db.query(`DELETE FROM "Chore" WHERE id = ANY($1)`, [IDS]);
   for (const s of [...STEPS, TOMORROW]) {
     await db.query(

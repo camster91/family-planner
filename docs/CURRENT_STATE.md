@@ -22,10 +22,12 @@ One page. Update it when something here stops being true; put history in
   with seeded fixture households (#678; see `SETUP.md`). Nothing touches
   remote Cloudflare. The old Postgres dev server is `npm run dev:pg` until
   step 5 of the retirement plan.
-- PostgreSQL (`docker compose up`) still backs the Jest integration tests and
-  about a third of the E2E specs. The retirement plan is
-  [plans/retire-postgres-dev-ci.md](plans/retire-postgres-dev-ci.md); step 1
-  (D1 is the local default) is done, nothing has been removed yet.
+- The Playwright E2E suite runs on local D1 + R2, like production
+  (`docs/testing/E2E.md`). PostgreSQL (`docker compose up`) still backs the
+  Jest integration tests that have not moved yet. The retirement plan is
+  [plans/retire-postgres-dev-ci.md](plans/retire-postgres-dev-ci.md); steps 1
+  (D1 is the local default) and 2 (E2E on D1) are done, no app code has been
+  removed yet.
 - CI on every PR: Build & Test, D1 read smoke, Cloudflare build and bundle
   measurement, E2E viewport shards with screenshot baselines, Android tests,
   GitGuardian. None of these are required checks yet (launch checklist row 8).

@@ -1,9 +1,8 @@
 /** #415: existing store-section controls with isolated fabricated household rows. */
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { type E2EDb, bool, withDb } from "./support/db";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { sectionNameKey } from "../src/lib/grocery-sections";
 import {
   storeSectionsEnglish,
@@ -27,24 +26,14 @@ const itemId = "fx_e2e_section_copy_milk";
 const content = "E2E section-copy milk {item} 🥛";
 const nameKey = sectionNameKey(content);
 const A = FIXTURE_IDS.familyA;
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>) {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-async function cleanup(db: pg.Client) {
+async function cleanup(db: E2EDb) {
   await db.query('DELETE FROM "List" WHERE id = $1', [listId]);
   await db.query(
     'DELETE FROM "GrocerySectionPreference" WHERE family_id = $1 AND name_key = $2',
     [A.family, nameKey],
   );
 }
-async function fixture(db: pg.Client) {
+async function fixture(db: E2EDb) {
   await cleanup(db);
   await db.query(
     "INSERT INTO \"List\" (id, family_id, name, type, created_by, updated_at) VALUES ($1, $2, $3, 'grocery', $4, NOW())",
@@ -166,6 +155,8 @@ for (const locale of ["en", "es"] as const) {
         const response = await page.goto(`/dashboard/lists/${listId}`);
         expect(response?.status()).toBe(200);
         const sort = page.getByTestId("section-sort");
+        // A streamed server copy can linger hidden briefly after load.
+        await expect(sort).toHaveCount(1);
         await expect(sort).toContainText(text("grouped"));
         if (role === "parentA")
           await expect(
@@ -310,7 +301,12 @@ for (const locale of ["en", "es"] as const) {
               listId,
             ]),
           );
-          expect(state.rows).toEqual([{ sort_by_section: false }]);
+          // D1 stores the flag as 0/1.
+          expect(
+            state.rows.map((row) => ({
+              sort_by_section: bool(row.sort_by_section),
+            })),
+          ).toEqual([{ sort_by_section: false }]);
           await capture(page, sort, info, `${locale}-${role}-sort-off`);
         }
       });

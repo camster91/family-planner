@@ -1,6 +1,5 @@
 /** Real local writes with deliberately lost responses; never a provider or live household. */
-import pg from "pg";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
+import { type E2EDb, withDb } from "./support/db";
 import { authFile } from "./support/env";
 import { expect, test } from "./support/test";
 
@@ -14,17 +13,7 @@ const itemName = "Review recovery milk";
 const mealName = "Review recovery dinner";
 const profileName = "Review preschool profile";
 
-async function withDb<T>(work: (db: pg.Client) => Promise<T>) {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await work(db);
-  } finally {
-    await db.end();
-  }
-}
-async function cleanup(db: pg.Client) {
+async function cleanup(db: E2EDb) {
   await db.query('DELETE FROM "List" WHERE id=$1', [list]);
   await db.query(
     'DELETE FROM "FamilyMeal" WHERE family_id=$1 AND recipe_name=$2',
@@ -51,7 +40,8 @@ test.beforeEach(async ({}, info) => {
     );
     await db.query(
       'INSERT INTO "FamilyMeal" (id,family_id,date,meal_type,recipe_name,created_by) VALUES ($1,$2,$3,$4,$5,$6)',
-      [meal, family, "2026-01-05", "dinner", mealName, parent],
+      // D1 stores the meal day as UTC midnight in Unix milliseconds.
+      [meal, family, Date.UTC(2026, 0, 5), "dinner", mealName, parent],
     );
     await db.query(
       'INSERT INTO "HouseholdMember" (id,family_id,name,role,age) VALUES ($1,$2,$3,$4,$5)',
@@ -105,8 +95,8 @@ test("list deletion committed before response loss still offers a working Undo",
   expect(
     await withDb(
       async (db) =>
-        (await db.query('SELECT id FROM "ListItem" WHERE id=$1', [item]))
-          .rowCount,
+        (await db.query('SELECT id FROM "ListItem" WHERE id=$1', [item])).rows
+          .length,
     ),
   ).toBe(0);
   await expect(page.locator(`[data-item-id="${item}"]`)).toHaveCount(0);
@@ -124,7 +114,7 @@ test("list deletion committed before response loss still offers a working Undo",
             'SELECT id FROM "ListItem" WHERE list_id=$1 AND content=$2',
             [list, itemName],
           )
-        ).rowCount,
+        ).rows.length,
     ),
   ).toBe(1);
 });
@@ -153,8 +143,8 @@ test("meal deletion committed before response loss still offers a working Undo",
   expect(
     await withDb(
       async (db) =>
-        (await db.query('SELECT id FROM "FamilyMeal" WHERE id=$1', [meal]))
-          .rowCount,
+        (await db.query('SELECT id FROM "FamilyMeal" WHERE id=$1', [meal])).rows
+          .length,
     ),
   ).toBe(0);
   await info.attach("confirmed-meal-delete-after-lost-response", {
@@ -173,7 +163,7 @@ test("meal deletion committed before response loss still offers a working Undo",
             'SELECT id FROM "FamilyMeal" WHERE family_id=$1 AND recipe_name=$2',
             [family, mealName],
           )
-        ).rowCount,
+        ).rows.length,
     ),
   ).toBe(1);
 });

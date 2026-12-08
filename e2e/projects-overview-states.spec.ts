@@ -8,7 +8,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { randomUUID } from "node:crypto";
-import pg from "pg";
+import { assertLocalE2ETarget, withDb } from "./support/db";
 import type {
   Browser,
   BrowserContext,
@@ -17,7 +17,6 @@ import type {
   TestInfo,
 } from "@playwright/test";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { projectCreateMessages } from "../src/i18n/project-create";
@@ -53,17 +52,6 @@ type FeatureSetup = {
   cleanAudit: (restore: boolean) => Promise<void>;
 };
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
 async function removeOwnedRows(
   projectIds: readonly string[],
   idempotencyKeys: readonly string[],
@@ -73,31 +61,31 @@ async function removeOwnedRows(
     if (projectIds.length) {
       await db.query(
         `DELETE FROM "Project"
-         WHERE family_id=$1 AND created_by=$2 AND id=ANY($3::text[])`,
+         WHERE family_id=$1 AND created_by=$2 AND id = ANY($3::text[])`,
         [A.family, A.parent, projectIds],
       );
     }
     if (idempotencyKeys.length) {
       await db.query(
         `DELETE FROM "IdempotencyRecord"
-         WHERE family_id=$1 AND user_id=ANY($2::text[])
+         WHERE family_id=$1 AND user_id = ANY($2::text[])
            AND action IN ('projects.create')
-           AND key=ANY($3::text[])`,
+           AND key = ANY($3::text[])`,
         [A.family, [A.parent, A.child], idempotencyKeys],
       );
       // Task receipts include the disposable project id in their action.
       await db.query(
         `DELETE FROM "IdempotencyRecord"
-         WHERE family_id=$1 AND user_id=ANY($2::text[])
+         WHERE family_id=$1 AND user_id = ANY($2::text[])
            AND action LIKE 'projects.task.create:%'
-           AND key=ANY($3::text[])`,
+           AND key = ANY($3::text[])`,
         [A.family, [A.parent, A.child], idempotencyKeys],
       );
     }
     if (projectIds.length) {
       const remaining = await db.query<{ id: string }>(
         `SELECT id FROM "Project"
-         WHERE family_id=$1 AND created_by=$2 AND id=ANY($3::text[])`,
+         WHERE family_id=$1 AND created_by=$2 AND id = ANY($3::text[])`,
         [A.family, A.parent, projectIds],
       );
       expect(remaining.rows).toEqual([]);
@@ -377,7 +365,7 @@ for (const locale of ["en", "es"] as const) {
       browser,
       baseURL,
     }, info) => {
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       expect(VIEWPORT_PROJECTS.has(info.project.name)).toBe(true);
       test.skip(
         !FULL_WORKFLOW_PROJECTS.has(info.project.name),
@@ -997,7 +985,7 @@ for (const locale of ["en", "es"] as const) {
       page,
       context,
     }, info) => {
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       expect(VIEWPORT_PROJECTS.has(info.project.name)).toBe(true);
       test.skip(
         !RENDER_ONLY_PROJECTS.has(info.project.name),

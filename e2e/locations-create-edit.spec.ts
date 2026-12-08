@@ -12,7 +12,6 @@ import { randomUUID } from "node:crypto";
 import { locationsEnglish, locationsSpanish } from "../src/i18n/locations";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { authFile } from "./support/env";
 import { ownFeatureAudit } from "./support/feature-audit";
@@ -21,6 +20,7 @@ import {
   type OwnedLocation,
 } from "./support/locations-cleanup";
 import { browserFetch, browserSend, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const PROJECT_NAMES = new Set([
@@ -162,7 +162,7 @@ for (const locale of ["en", "es"] as const) {
       !PROJECT_NAMES.has(info.project.name),
       "covered by the intended three responsive projects",
     );
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     expect(LOOPBACK_HOSTS.has(new URL(baseURL!).hostname)).toBe(true);
     const copy = copyFor(locale);
     const blockedWrites: string[] = [];
@@ -350,7 +350,7 @@ for (const locale of ["en", "es"] as const) {
       !PROJECT_NAMES.has(info.project.name),
       "covered by the intended three responsive projects",
     );
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     expect(LOOPBACK_HOSTS.has(new URL(baseURL!).hostname)).toBe(true);
     const copy = copyFor(locale);
     const blockedWrites: string[] = [];

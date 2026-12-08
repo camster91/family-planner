@@ -21,9 +21,8 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import type { Page, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { bool, withDb } from "./support/db";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { authFile } from "./support/env";
 import { goOffline, goOnline } from "./support/network";
 import { browserFetch, browserSend, expect, test } from "./support/test";
@@ -39,21 +38,10 @@ function onlyOnSomeProjects(testInfo: TestInfo) {
   );
 }
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
 async function resetSpecState() {
   await withDb(async (db) => {
     await db.query(
-      `UPDATE "User" SET notify_chores = true, notify_events = true, notify_messages = true WHERE id = ANY($1)`,
+      `UPDATE "User" SET notify_chores = 1, notify_events = 1, notify_messages = 1 WHERE id = ANY($1)`,
       [[A.parent, A.child]],
     );
     await db.query(`DELETE FROM "Notification" WHERE title = $1`, [NOTICE]);
@@ -66,7 +54,13 @@ async function stored(userId: string) {
       `SELECT notify_chores AS chores, notify_events AS events, notify_messages AS messages FROM "User" WHERE id = $1`,
       [userId],
     );
-    return rows[0] as { chores: boolean; events: boolean; messages: boolean };
+    const row = rows[0];
+    // D1 stores the flags as 0/1.
+    return (row && {
+      chores: bool(row.chores),
+      events: bool(row.events),
+      messages: bool(row.messages),
+    }) as { chores: boolean; events: boolean; messages: boolean };
   });
 }
 
@@ -273,9 +267,7 @@ test.describe("notification preferences are enforced", () => {
     onlyOnSomeProjects(testInfo);
     await resetSpecState();
     await withDb((db) =>
-      db.query(`UPDATE "User" SET notify_chores = false WHERE id = $1`, [
-        A.child,
-      ]),
+      db.query(`UPDATE "User" SET notify_chores = 0 WHERE id = $1`, [A.child]),
     );
     await page.goto("/dashboard/settings");
 

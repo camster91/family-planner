@@ -6,10 +6,10 @@ import path from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { todayBoardMessages } from "../src/i18n/today-board";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { authFile, E2E_ANCHOR } from "./support/env";
 import { browserFetch, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const PROJECTS = [
   "tablet-portrait-800x1280",
@@ -158,7 +158,7 @@ for (const locale of ["en", "es"] as const) {
       !PROJECTS.includes(info.project.name as (typeof PROJECTS)[number]),
       "ambient lazy recovery runs on the portrait tablet and fridge landscape",
     );
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
       new URL(baseURL!).hostname,
     );
