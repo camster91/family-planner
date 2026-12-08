@@ -1,27 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { featureGate } from "@/lib/feature-gate-server";
 import { addUTCDays, parseDateOnly, startOfTodayUTC } from "@/lib/dates";
-import { MEAL_INCLUDE, resolveMealLink } from "@/lib/meal-recipe-link";
-import { recordBetaMetric } from "@/lib/beta-metrics";
 import { logRouteError } from "@/lib/api-error";
+import { recordBetaMetric } from "@/lib/beta-metrics";
 import { getRequestId } from "@/lib/request-id";
-import { storageBackend } from "@/lib/storage-backend";
 import { readD1Meals, createD1Meal, D1MealReadRefusal } from "@/lib/cloudflare/meals";
 import { readIdempotencyKey } from "@/lib/idempotency";
 import { createMealSchema } from "@/lib/validations";
 import {
   parseMealPaging,
-  encodeMealCursor,
-  afterMealCursor,
+  encodeMealCursor
 } from "@/lib/meal-paging";
 
 export const dynamic = "force-dynamic";
 
 const MEAL_TYPES = ["breakfast", "lunch", "dinner", "snack"] as const;
-type MealType = (typeof MEAL_TYPES)[number];
-
 // GET - List meals for the current family.
 // Optional `start`/`end` (YYYY-MM-DD, end exclusive) select a date-only range;
 // otherwise returns the next 7 days starting from today (UTC).
@@ -83,52 +77,22 @@ export async function GET(request: NextRequest) {
     const paging = parseMealPaging(searchParams, scope);
     if (!paging.ok)
       return NextResponse.json({ error: paging.error }, { status: 400 });
-    if (storageBackend() === "d1") {
-      try {
-        const rows = await readD1Meals(
-          { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload.tv ?? 0 },
-          { start: rangeStart, end: rangeEnd, ...(paging.paged ? { limit: paging.limit, cursor: paging.cursor } : {}) },
-        );
-        const meals = paging.paged ? rows.slice(0, paging.limit) : rows;
-        return NextResponse.json(
-          paging.paged
-            ? { meals, nextCursor: rows.length > paging.limit ? encodeMealCursor(scope, meals[meals.length - 1]) : null }
-            : { meals },
-          { headers: { "Cache-Control": "private, no-store" } },
-        );
-      } catch (cause) {
-        if (cause instanceof D1MealReadRefusal) return NextResponse.json(cause.result.body, { status: cause.result.status });
-        throw cause;
-      }
+    try {
+      const rows = await readD1Meals(
+        { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload.tv ?? 0 },
+        { start: rangeStart, end: rangeEnd, ...(paging.paged ? { limit: paging.limit, cursor: paging.cursor } : {}) },
+      );
+      const meals = paging.paged ? rows.slice(0, paging.limit) : rows;
+      return NextResponse.json(
+        paging.paged
+          ? { meals, nextCursor: rows.length > paging.limit ? encodeMealCursor(scope, meals[meals.length - 1]) : null }
+          : { meals },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    } catch (cause) {
+      if (cause instanceof D1MealReadRefusal) return NextResponse.json(cause.result.body, { status: cause.result.status });
+      throw cause;
     }
-    const rows = await prisma!.familyMeal.findMany({
-      where: {
-        family_id: auth.user.family_id,
-        ...(paging.paged && paging.cursor
-          ? afterMealCursor(paging.cursor)
-          : {}),
-        date: {
-          gte: rangeStart,
-          lt: rangeEnd,
-        },
-      },
-      include: MEAL_INCLUDE,
-      orderBy: [{ date: "asc" }, { created_at: "asc" }, { id: "asc" }],
-      ...(paging.paged ? { take: paging.limit + 1 } : {}),
-    });
-    const hasMore = paging.paged && rows.length > paging.limit;
-    const meals = paging.paged ? rows.slice(0, paging.limit) : rows;
-    return NextResponse.json(
-      paging.paged
-        ? {
-            meals,
-            nextCursor: hasMore
-              ? encodeMealCursor(scope, meals[meals.length - 1])
-              : null,
-          }
-        : { meals },
-      { headers: { "Cache-Control": "private, no-store" } },
-    );
   } catch (err) {
     logRouteError("GET /api/meals", err, getRequestId(request));
     return NextResponse.json(
@@ -171,62 +135,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `meal_type must be one of: ${MEAL_TYPES.join(', ')}` }, { status: 400 })
     }
 
-    if (storageBackend() === "d1") {
-      const { key, error: keyError } = readIdempotencyKey(request);
-      if (keyError) return keyError;
-      const result = await createD1Meal(
-        { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload.tv ?? 0 },
-        { date, meal_type, recipe_name, notes, cook_id, recipe_id, servings },
-        key,
-      );
-      return NextResponse.json(result.body, {
-        status: result.status,
-        headers: { "Cache-Control": "private, no-store", ...(result.replayed ? { "Idempotency-Replayed": "true" } : {}) },
-      });
-    }
-
-    // Meal dates are date-only: stored as UTC midnight of the given day.
-    const mealDate = parseDateOnly(date)
-    if (!mealDate) {
-      return NextResponse.json({ error: 'date must be YYYY-MM-DD' }, { status: 400 })
-    }
-
-    // The cook must be a member of the caller's family (#102). Without this a
-    // foreign user id was stored and its name echoed back through `include`.
-    if (cook_id) {
-      const cook = await prisma!.user.findFirst({
-        where: { id: cook_id, family_id: auth.user.family_id },
-        select: { id: true },
-      })
-      if (!cook) {
-        return NextResponse.json({ error: 'Cook must be a member of your family' }, { status: 400 })
-      }
-    }
-
-    const link = await resolveMealLink(prisma!, auth.user.family_id, { recipe_id, servings })
-    if (!link.ok) {
-      return NextResponse.json({ error: link.error }, { status: 400 })
-    }
-
-    const meal = await prisma!.familyMeal.create({
-      data: {
-        family_id: auth.user.family_id,
-        date: mealDate,
-        meal_type,
-        recipe_name: recipe_name ?? link.recipeTitle ?? '',
-        notes: notes ?? null,
-        cook_id: cook_id ?? null,
-        recipe_id: link.recipeId ?? null,
-        servings: link.servings ?? null,
-        created_by: auth.user.id,
-      },
-      include: MEAL_INCLUDE,
-    })
-
-    // Beta usage counts (#287): after the write; never fails the request.
-    await recordBetaMetric(prisma!, auth.user.family_id, 'meal_planned')
-
-    return NextResponse.json({ meal }, { status: 201 })
+    const { key, error: keyError } = readIdempotencyKey(request);
+    if (keyError) return keyError;
+    const result = await createD1Meal(
+      { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload.tv ?? 0 },
+      { date, meal_type, recipe_name, notes, cook_id, recipe_id, servings },
+      key,
+    );
+    // Beta usage counts (#287): only a fresh create; never fails the request.
+    if (!result.replayed && result.status < 300)
+      await recordBetaMetric(auth.user.family_id, "meal_planned");
+    return NextResponse.json(result.body, {
+      status: result.status,
+      headers: { "Cache-Control": "private, no-store", ...(result.replayed ? { "Idempotency-Replayed": "true" } : {}) },
+    });
   } catch (err) {
     logRouteError('POST /api/meals', err, getRequestId(request))
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
