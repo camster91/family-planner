@@ -412,14 +412,16 @@ export type IssueResult =
  * than 5 active tablets and never loses the old one without gaining the new.
  */
 export async function issuePairedDevice(db: Db, row: TabletPairingRow, now: Date, claimToken?:unknown): Promise<IssueResult> {
-  if (storageBackend() === 'd1') {
-    const { issueD1PairedDevice } = await import('@/lib/cloudflare/device-pairing')
-    return issueD1PairedDevice(claimToken,now)
-  }
+  // Decide on the row the caller read (and audits with), on both backends: a
+  // confirmation that lands after that read is picked up by the next poll.
   if (row.device_id) return { kind: 'expired' }
   if (row.cancelled_at) return { kind: 'cancelled' }
   if (row.expires_at.getTime() <= now.getTime()) return { kind: 'expired' }
   if (!row.confirmed_at) return { kind: 'pending' }
+  if (storageBackend() === 'd1') {
+    const { issueD1PairedDevice } = await import('@/lib/cloudflare/device-pairing')
+    return issueD1PairedDevice(claimToken,now)
+  }
 
   try {
     return await db.$transaction(async (tx): Promise<IssueResult> => {
