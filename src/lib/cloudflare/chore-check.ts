@@ -327,7 +327,7 @@ export async function checkD1Chore(
             })
           : null;
         // Account send-back hands departed work to the checking parent, using
-        // the same canonical mapping rule as reopenCompletedChoreInTx.
+        // the same canonical mapping rule as the account chore Undo.
         let replacementMember: string | null = chore.assigned_member_id;
         if (
           !isProfile &&

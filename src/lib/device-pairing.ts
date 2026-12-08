@@ -190,8 +190,9 @@ export type IssueResult =
 
 /**
  * The first status call after confirmation creates the device and its first
- * session. The 5-device limit is re-checked under `SELECT … FOR UPDATE` on the
- * Family row so concurrent issues in one household serialise; `device_id` is
+ * session. The 5-device limit is re-checked inside the issuing D1 batch (its
+ * reads are re-run as checks, src/lib/cloudflare/device-pairing.ts `commit`),
+ * so concurrent issues in one household cannot both pass; `device_id` is
  * set once, so a second call cannot mint a second device. A replacing
  * pairing revokes the old tablet (reason 'replaced') inside the same
  * transaction, before the capacity check, so the household never holds more

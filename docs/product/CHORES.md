@@ -114,7 +114,7 @@ key only; routine names are not on the board or the shared device).
 ## Taking turns (O-39)
 
 Status: implemented (2026-10-03), owner decision O-39 (`docs/decisions/PROVISIONAL_OWNER_DECISIONS.md`).
-Code: `src/lib/chore-rotation.ts`, generation in `expandSeriesInTx` (`src/lib/recurringChores.ts`). API:
+Code: `src/lib/chore-rotation.ts`, generation in `expandD1RecurringSeries` (`src/lib/cloudflare/recurring-chores.ts`). API:
 `docs/architecture/API_CONTRACTS.md` "Chores" (`rotation`). Roles: `docs/ROLE_AND_ISOLATION_MATRIX.md` "Take turns".
 
 A repeating chore can rotate between chosen people: dishes go Sam → Alex → Jo → Sam. On **New chore** and

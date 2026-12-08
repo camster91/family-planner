@@ -1,7 +1,7 @@
 /**
  * Offline replay preconditions for completing a chore (#162,
  * docs/architecture/OFFLINE_SYNC.md "chore.complete"). Pure and runtime-free:
- * shared by the PostgreSQL helper (chore-complete.ts) and the D1 adapter.
+ * used by the D1 adapter (src/lib/cloudflare/chore-state.ts).
  */
 /**
  * What the person saw when they tapped (#162 offline replay). Checked under
