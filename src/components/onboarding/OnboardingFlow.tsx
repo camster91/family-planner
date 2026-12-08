@@ -129,6 +129,31 @@ function readError(payload: unknown, fallback: string): string {
   return fallback;
 }
 
+/**
+ * How many active no-email profiles the household has, or null when profile
+ * setup is unavailable. The public capability manifest describes the
+ * queue/read protocol and intentionally stays at v1 while profile setup is
+ * dormant. A successful authenticated parent-scoped profile read is the
+ * actual compatibility proof for this opt-in surface; a 409/refusal keeps
+ * the no-email option hidden without advertising a production flag.
+ * Unknown capability is never treated as permission to write a profile.
+ */
+async function readProfileAvailability(): Promise<number | null> {
+  try {
+    const result = await fetchJsonWithinTimeout(
+      "/api/family/profiles",
+      { cache: "no-store" },
+      ROSTER_REFRESH_TIMEOUT_MS,
+    );
+    if (!result?.response.ok) return null;
+    const profiles = readHouseholdProfiles(result.payload);
+    if (!profiles) return null;
+    return profiles.filter((profile) => !profile.archived_at).length;
+  } catch {
+    return null;
+  }
+}
+
 export default function OnboardingFlow({
   userId: _userId,
   initialStep = 1,
@@ -154,7 +179,9 @@ export default function OnboardingFlow({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [profileAvailability, setProfileAvailability] =
-    useState<ProfileAvailability>("unavailable");
+    useState<ProfileAvailability>(() =>
+      initialStep === 2 ? "checking" : "unavailable",
+    );
   const [profileCount, setProfileCount] = useState(0);
   const [memberCount, setMemberCount] = useState(1);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -168,38 +195,21 @@ export default function OnboardingFlow({
     useState<RosterRefreshState>("fresh");
   usePendingFormNavigationController(loading || sendingInvite);
 
-  const loadProfileAvailability = useCallback(async () => {
-    setProfileAvailability("checking");
-    try {
-      // The public capability manifest describes the queue/read protocol and
-      // intentionally stays at v1 while profile setup is dormant. A
-      // successful authenticated parent-scoped profile read is the actual
-      // compatibility proof for this opt-in surface; a 409/refusal keeps the
-      // no-email option hidden without advertising a production flag.
-      const result = await fetchJsonWithinTimeout(
-        "/api/family/profiles",
-        { cache: "no-store" },
-        ROSTER_REFRESH_TIMEOUT_MS,
-      );
-      if (!result?.response.ok) {
+  const showProfileAvailability = useCallback(
+    (count: number | null) => {
+      if (count === null) {
         setProfileAvailability("unavailable");
         return;
       }
-      const profiles = readHouseholdProfiles(result.payload);
-      if (!profiles) {
-        setProfileAvailability("unavailable");
-        return;
-      }
-      setProfileCount(
-        profiles.filter((profile) => !profile.archived_at).length,
-      );
+      setProfileCount(count);
       setProfileAvailability("available");
-    } catch {
-      // Unknown capability is never treated as permission to write a profile.
-      setProfileAvailability("unavailable");
-    }
-  }, []);
-
+    },
+    [],
+  );
+  const loadProfileAvailability = () => {
+    setProfileAvailability("checking");
+    void readProfileAvailability().then(showProfileAvailability);
+  };
   const refreshRoster = useCallback(async () => {
     setRosterRefresh("refreshing");
     try {
@@ -258,10 +268,16 @@ export default function OnboardingFlow({
     }
   }, [profileAvailability]);
 
+  // Reaching the people step checks profiles again.
+  const [checkedStep, setCheckedStep] = useState(step);
+  if (checkedStep !== step) {
+    setCheckedStep(step);
+    if (step === 2) setProfileAvailability("checking");
+  }
   useEffect(() => {
     if (step !== 2) return;
-    void loadProfileAvailability();
-  }, [loadProfileAvailability, step]);
+    void readProfileAvailability().then(showProfileAvailability);
+  }, [showProfileAvailability, step]);
 
   async function reconcileFamily(): Promise<ReconcileResult> {
     try {

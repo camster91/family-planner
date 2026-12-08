@@ -79,6 +79,18 @@ function canonicalOptionalText(value: string): string | null {
   return trimmed || null
 }
 
+/** The categories of one type, or why they could not be read. */
+async function requestCategories(type: string): Promise<Category[] | 'server' | 'network'> {
+  try {
+    const res = await fetch(`/api/budget/categories?type=${type}`)
+    if (!res.ok) return 'server'
+    const json = await res.json().catch(() => undefined)
+    return parseCategoriesResponse(json) ?? 'server'
+  } catch {
+    return 'network'
+  }
+}
+
 function parseCategoriesResponse(value: unknown): Category[] | null {
   if (!isRecord(value) || !Array.isArray(value.categories) || !value.categories.every(isCategory)) return null
   return value.categories
@@ -244,43 +256,41 @@ export default function TransactionForm({ onClose, onSuccess, onDeleted, initial
   const [mutationRecovery, setMutationRecovery] = useState<'save' | 'delete' | null>(null)
   const busy = isSubmitting || isDeleting
 
-  const fetchCategories = useCallback(async () => {
+  // Starts a categories read for the current type unless one is already
+  // running for it; only the latest read may update the form.
+  const readCategories = useCallback(() => {
     const previous = categoryRequest.current
     if (previous.inFlight && previous.type === type) return
     const token = previous.token + 1
     categoryRequest.current = { token, type, inFlight: true }
-    setIsLoadingCategories(true)
-    setCategoryError(null)
-    try {
-      const res = await fetch(`/api/budget/categories?type=${type}`)
+    void requestCategories(type).then((result) => {
       if (categoryRequest.current.token !== token) return
-      if (!res.ok) {
-        setCategoryError('server')
-        return
-      }
-      const json = await res.json().catch(() => undefined)
-      if (categoryRequest.current.token !== token) return
-      const nextCategories = parseCategoriesResponse(json)
-      if (!nextCategories) {
-        setCategoryError('server')
-        return
-      }
-      setCategories(nextCategories)
-    } catch {
-      if (categoryRequest.current.token !== token) return
-      setCategoryError('network')
-    } finally {
-      if (categoryRequest.current.token === token) {
-        categoryRequest.current.inFlight = false
-        setIsLoadingCategories(false)
-      }
-    }
+      categoryRequest.current.inFlight = false
+      if (Array.isArray(result)) setCategories(result)
+      else setCategoryError(result)
+      setIsLoadingCategories(false)
+    })
   }, [type])
 
-  // Re-fetch when type changes
+  // "Try again" shows the loading state first.
+  const fetchCategories = () => {
+    const previous = categoryRequest.current
+    if (previous.inFlight && previous.type === type) return
+    setIsLoadingCategories(true)
+    setCategoryError(null)
+    readCategories()
+  }
+
+  // A new type reads its categories again (loading from the start).
+  const [categoriesType, setCategoriesType] = useState(type)
+  if (categoriesType !== type) {
+    setCategoriesType(type)
+    setIsLoadingCategories(true)
+    setCategoryError(null)
+  }
   useEffect(() => {
-    fetchCategories()
-  }, [fetchCategories])
+    readCategories()
+  }, [readCategories])
 
   const filteredCategories = categories.filter((c) => c.type === type)
 

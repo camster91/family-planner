@@ -1,6 +1,7 @@
 'use client'
 
 import * as React from 'react'
+import { useClientValue } from '@/components/ui/use-hydrated'
 import { useFeatures } from '@/components/providers/features-provider'
 import { useTodayBoardText } from '@/i18n/today-board'
 import { allStepsDone, type GetStartedSteps } from '@/app/dashboard/today/get-started-data'
@@ -99,7 +100,11 @@ function LoadedSetupCard({ onLoaded, children }: { onLoaded: () => void; childre
 }
 
 export function LazySetupCard<Props>({ createCard, cardProps, whenVisible = false }: LazySetupCardProps<Props>) {
-  const [activated, setActivated] = React.useState(!whenVisible)
+  const [visible, setActivated] = React.useState(!whenVisible)
+  // Without IntersectionObserver there is nothing to wait for (decided on
+  // the client only, so the server and hydration render the same).
+  const noObserver = useClientValue(() => typeof IntersectionObserver === 'undefined', false)
+  const activated = visible || noObserver
   const [attempt, setAttempt] = React.useState(0)
   const [Card, setCard] = React.useState(createCard)
   const retryRef = React.useRef<HTMLButtonElement>(null)
@@ -108,10 +113,6 @@ export function LazySetupCard<Props>({ createCard, cardProps, whenVisible = fals
 
   React.useEffect(() => {
     if (activated) return
-    if (typeof IntersectionObserver === 'undefined') {
-      setActivated(true)
-      return
-    }
     const observer = new IntersectionObserver((entries) => {
       if (entries.some(entry => entry.isIntersecting)) {
         setActivated(true)

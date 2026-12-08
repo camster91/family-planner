@@ -6,6 +6,20 @@ import { useWeeklyResetShellText } from "@/i18n/weekly-reset-shell";
 import { toDateOnlyLocal } from "@/lib/dates";
 import { addDaysToKey } from "@/lib/local-day-key";
 import type { WeeklyResetScope } from "@/lib/weekly-reset";
+import { useHydrated } from "@/components/ui/use-hydrated";
+
+/** This week (from Monday) in the viewer's own time zone. */
+function currentWeekScope(): WeeklyResetScope {
+  const now = new Date();
+  const monday = addDaysToKey(
+    toDateOnlyLocal(now),
+    -((now.getDay() + 6) % 7),
+  );
+  return {
+    weekStart: monday,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
+}
 const Review = React.lazy(() => import("./WeeklyResetReview"));
 export default function WeeklyResetLauncher({
   userId,
@@ -18,28 +32,20 @@ export default function WeeklyResetLauncher({
     router = useRouter(),
     pathname = usePathname(),
     params = useSearchParams();
-  const [scope, setScope] = React.useState<WeeklyResetScope | null>(null);
   const opening = React.useRef(false);
   const pushed = React.useRef<string | null>(null),
     closing = React.useRef(false);
   const open =
     params.get("weeklyReview") === "1" && params.get("mode") !== "fridge";
+  // The viewer's week, worked out on the client when the review opens.
+  const hydrated = useHydrated();
+  const scope = React.useMemo(
+    () => (open && hydrated ? currentWeekScope() : null),
+    [open, hydrated],
+  );
   React.useEffect(() => {
     closing.current = false;
     opening.current = false;
-    if (!open) {
-      setScope(null);
-      return;
-    }
-    const now = new Date();
-    const monday = addDaysToKey(
-      toDateOnlyLocal(now),
-      -((now.getDay() + 6) % 7),
-    );
-    setScope({
-      weekStart: monday,
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    });
   }, [open]);
   function observeNavigation(
     request: Promise<boolean>,

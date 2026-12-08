@@ -97,7 +97,10 @@ export default function WeeklyResetReview({
     storageAction.current === null &&
     !storageError;
   const domainLink = (href: string, label: string) => {
-    const blocked = !canNavigateToDomain();
+    // What the screen shows: an operation (busy), a staged command (pending)
+    // or a storage problem. A storage step left over from a failure always
+    // comes with storageError. The click re-checks the live refs.
+    const blocked = busy || pending !== null || storageError;
     return (
       <Link
         href={href}
@@ -198,15 +201,33 @@ export default function WeeklyResetReview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, userId, familyId]);
 
-  React.useEffect(() => {
-    let current = true;
+  // Another step, week, owner or retry drops the shown summary and reads
+  // the new one (when the review has started on current data).
+  const summaryKey = [
+    userId,
+    familyId,
+    scope.weekStart,
+    scope.timeZone,
+    step?.id,
+    view?.started,
+    fresh,
+    summaryAttempt,
+  ] as const;
+  const [summaryFor, setSummaryFor] = React.useState<typeof summaryKey | null>(
+    null,
+  );
+  if (
+    summaryFor === null ||
+    summaryKey.some((value, i) => value !== summaryFor[i])
+  ) {
+    setSummaryFor(summaryKey);
     setSummary(null);
     setSummaryError(false);
-    if (!fresh || !view?.started || !step) {
-      setSummaryLoading(false);
-      return;
-    }
-    setSummaryLoading(true);
+    setSummaryLoading(Boolean(fresh && view?.started && step));
+  }
+  React.useEffect(() => {
+    let current = true;
+    if (!fresh || !view?.started || !step) return;
     void readWeeklyResetStep({ userId, familyId }, scope, step.id)
       .then(
         (result) => {

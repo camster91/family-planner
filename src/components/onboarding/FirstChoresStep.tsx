@@ -71,6 +71,32 @@ async function readJson(input: string): Promise<{ ok: boolean; payload: unknown 
   return { ok: response.ok, payload };
 }
 
+/** Who can be given a chore, or an error state. Never throws. */
+async function readPeople(): Promise<PeopleState> {
+  try {
+    const [members, profiles] = await Promise.all([
+      readJson("/api/family/members"),
+      // 409 here means shared-screen profiles are off: no profiles, not an error.
+      readJson("/api/family/profiles").catch(() => ({ ok: false, payload: null })),
+    ]);
+    if (!members.ok) return { status: "error" };
+    const profileResponse = profiles.ok ? readHouseholdProfilesResponse(profiles.payload) : null;
+    const support: ProfileChoreSupport = {
+      chores: profileResponse?.profileChoreSupported === true,
+      recurrence: profileResponse?.profileChoreRecurrenceSupported === true,
+    };
+    const list = chorePeople(
+      (members.payload as { members?: unknown } | null)?.members,
+      profileResponse?.profiles ?? [],
+      support,
+    );
+    if (list.length === 0) return { status: "error" };
+    return { status: "ready", people: list, support };
+  } catch {
+    return { status: "error" };
+  }
+}
+
 /**
  * First run, step 3: three daily chores, each given to someone in the
  * household. Starts from three ideas, taking turns across the children.
@@ -102,33 +128,11 @@ export function FirstChoresStep({ onDone, onSkip, storageScope }: Props) {
     [],
   );
 
-  const loadPeople = useCallback(async () => {
-    setPeople({ status: "loading" });
-    try {
-      const [members, profiles] = await Promise.all([
-        readJson("/api/family/members"),
-        // 409 here means shared-screen profiles are off: no profiles, not an error.
-        readJson("/api/family/profiles").catch(() => ({ ok: false, payload: null })),
-      ]);
-      if (!members.ok) {
-        setPeople({ status: "error" });
-        return;
-      }
-      const profileResponse = profiles.ok ? readHouseholdProfilesResponse(profiles.payload) : null;
-      const support: ProfileChoreSupport = {
-        chores: profileResponse?.profileChoreSupported === true,
-        recurrence: profileResponse?.profileChoreRecurrenceSupported === true,
-      };
-      const list = chorePeople(
-        (members.payload as { members?: unknown } | null)?.members,
-        profileResponse?.profiles ?? [],
-        support,
-      );
-      if (list.length === 0) {
-        setPeople({ status: "error" });
-        return;
-      }
-      setPeople({ status: "ready", people: list, support });
+  const showPeople = useCallback(
+    (next: PeopleState) => {
+      setPeople(next);
+      if (next.status !== "ready") return;
+      const list = next.people;
       setRows((current) => {
         if (current.length > 0) return current;
         // A reload of this step: what was added stays added, and an
@@ -145,14 +149,17 @@ export function FirstChoresStep({ onDone, onSkip, storageScope }: Props) {
           newRow(suggestionTitle(key), defaultAssignee(list, index)),
         );
       });
-    } catch {
-      setPeople({ status: "error" });
-    }
-  }, [newRow, storageKey, suggestionTitle]);
+    },
+    [newRow, storageKey, suggestionTitle],
+  );
+  const loadPeople = () => {
+    setPeople({ status: "loading" });
+    void readPeople().then(showPeople);
+  };
 
   useEffect(() => {
-    void loadPeople();
-  }, [loadPeople]);
+    void readPeople().then(showPeople);
+  }, [showPeople]);
 
   useEffect(() => {
     if (rows.length === 0) return;
