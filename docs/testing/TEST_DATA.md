@@ -38,27 +38,43 @@ Provide deterministic scenarios such as:
 - Avoid using `prisma db push` as a hidden production migration strategy.
 
 ## Implemented commands (#154)
+
+PostgreSQL is retired, so `fixtures:seed`, `fixtures:reset`, `scripts/fixtures.mjs`
+and `src/lib/fixtures/seed.ts` are gone. The fixture households are seeded into
+local D1 only:
+
 ```bash
-# Create or reconcile fixtures (idempotent; safe to re-run)
-FIXTURES_ALLOW=1 DATABASE_URL=postgresql://postgres@localhost:5432/family_planner_dev npm run fixtures:seed
-
-# Delete fixture-owned rows only
-FIXTURES_ALLOW=1 DATABASE_URL=postgresql://postgres@localhost:5432/family_planner_dev npm run fixtures:reset
+npm run dev            # seeds local D1 on first run (anchored to today), then starts the app
+npm run dev -- --reseed --anchor 2026-01-05T12:00:00Z   # refresh the rows at a fixed anchor
+npm run dev:d1:reset   # wipe local D1/R2 state, migrate and reseed (no server)
 ```
-Run `node scripts/migrate.js` against the same `DATABASE_URL` first so the tables exist. The commands need Node >= 22.18 (they load the TypeScript fixture modules through Node's built-in type stripping; `.nvmrc` pins Node 22).
 
-Optional: `FIXTURES_ANCHOR_DATE=<ISO date>` moves the whole dataset. Default anchor: `2026-01-05T12:00:00Z` (a Monday). Every timestamp is derived from the anchor, never from the wall clock, so the same anchor always produces the same rows (screenshots/snapshots stay deterministic).
+`scripts/cloudflare/local-dev.mjs` turns `buildFixtureDataset` into SQL upserts
+by id and runs them with `wrangler d1 execute --local`. It needs no
+`DATABASE_URL` or `FIXTURES_ALLOW` because it only writes the local Wrangler
+state under `.wrangler/local-dev/`; it never runs with `--remote`. It fails
+loudly if a fixture column is missing in the D1 schema. See `SETUP.md`.
+
+The E2E server (`e2e/support/serve.mjs`) wipes its own local D1/R2 state under
+`.wrangler/e2e`, applies the migrations and seeds the same households on every
+start (at `E2E_SERVER_NOW` when set). See `E2E.md`.
+
+The anchor moves the whole dataset. `buildFixtureDataset` derives every
+timestamp from the anchor, never from the wall clock, so the same anchor
+always produces the same rows (screenshots/snapshots stay deterministic).
 
 Code:
 - `src/lib/fixtures/dataset.ts`: ids, emails, fake password, `buildFixtureDataset(anchor)`.
-- `src/lib/fixtures/guard.ts`: `evaluateFixtureTarget(env)` / `assertFixtureTargetAllowed(env)` (pure, unit tested).
-- `src/lib/fixtures/seed.ts`: `seedFixtures` / `resetFixtures`.
+- `src/lib/fixtures/guard.ts`: `evaluateFixtureTarget(env)` / `assertFixtureTargetAllowed(env)` (pure, unit tested; still used by the capacity runner in `src/lib/capacity/`).
 - `src/lib/fixtures/index.ts`: import from `@/lib/fixtures` in tests.
-- `scripts/fixtures.mjs`: the CLI behind the npm scripts.
 
-Local D1: `npm run dev:d1` / `dev:d1:reset` (`scripts/cloudflare/local-dev.mjs`) seed the same `buildFixtureDataset` rows into a local D1 as SQL upserts, anchored to today unless `--anchor` is given. They need no `DATABASE_URL` or `FIXTURES_ALLOW` because they only ever write the local Wrangler state under `.wrangler/local-dev/`. See `SETUP.md`, "Local D1".
+The Postgres target guard, seed/reset ownership rules and CI seed-twice check
+below are history. They applied to the removed `fixtures:seed` command.
 
-### Target guard (fails closed)
+### Target guard (Postgres seed, retired)
+
+`guard.ts` still holds these rules for the capacity runner; the CLI that applied them is gone.
+
 The CLI refuses, before it opens a connection, unless **all** of these hold:
 1. `FIXTURES_ALLOW` is exactly `1`.
 2. `NODE_ENV` is not `production`. The production image and `docker-compose.yml` set `NODE_ENV=production`, so a command run inside the production container is refused.
@@ -68,7 +84,10 @@ The CLI refuses, before it opens a connection, unless **all** of these hold:
 
 Rule 5 is stricter than "a docker service name is fine" because production uses host `postgres` with database `family_planner`. A compose-based dev database must therefore be named something like `family_planner_dev`.
 
-### Ownership, idempotency and reset
+### Ownership, idempotency and reset (Postgres seed, retired)
+
+The `fx_` id prefix still marks every fixture row. The rest of this section described the removed Postgres seed.
+
 - Every fixture row id starts with `fx_` (for example `fx_family_a`, `fx_user_a_parent`). Invite codes are `fxinvite*` (lowercase, no dashes: the canonical stored form, so they can be typed to join).
 - **Seed** upserts every dataset row by id, restores anything a test changed (titles, statuses, the password), and prunes stale `fx_` rows from an older dataset version inside fixture families. It never updates or deletes a non-`fx_` row, except that a non-`fx_` chore occurrence on the same `(recurrence_id, due_date)` as a fixture series occurrence is replaced. Passwords are only rehashed when the stored hash no longer verifies, so a second run leaves the rows byte-identical.
 - Before writing anything, seed refuses when a non-fixture user already has a fixture email or a non-fixture family has a fixture invite code.
@@ -119,7 +138,7 @@ Ids are exported as `FIXTURE_LEGACY_MEAL_IDS`. Every row is dated eight weeks be
 | Family A | `Recipe` x3 (`fx_recipe_a_lasagna` "Veggie lasagna", `fx_recipe_a_tomato_soup`, `fx_recipe_a_stir_fry`), `Ingredient` x3 (Tomatoes, Lasagna sheets, Tofu), `RecipeIngredient` x4; `FamilyMeal` `fx_meal_a_legacy_lasagna` (dinner, day 0, name "  veggie Lasagna ") and `fx_meal_a_legacy_pizza` (dinner, day 1, "Takeout pizza") | `MealPlan` `fx_mealplan_a_legacy` with 4 entries: day 0 dinner lasagna (same-name collision), day 1 "Dinner" soup (different-name collision), day 2 lunch stir-fry (no collision), day 3 "Brunch"; `ShoppingList` `fx_shoplist_a_legacy` with "Lasagna sheets" (checked) and " tomatoes " (`recipe_id` = soup). Creator injection: `MealPlan` `fx_mealplan_a_foreign_creator` (one day-4 dinner entry) and `ShoppingList` `fx_shoplist_a_foreign_creator` (one item, "Rice"), both `created_by` = `fx_user_b_parent` | `FamilyMeal` 3 created + 1 linked (recipe set on `fx_meal_a_legacy_lasagna`) + 1 skipped (Brunch, archived); `MealPlan` 2 archived; `List` 2 + `ListItem` 3 created, ingredient ids matched; 3 creators remapped to `fx_user_a_parent` (never the Family B id) |
 | Family B | none | `MealPlan` `fx_mealplan_b_legacy` with one entry pointing at a Family A recipe; `ShoppingList` `fx_shoplist_b_legacy` with "Paper towels (Family B)" (`recipe_id` = a Family A recipe) and an item whose name is only spaces | entry skipped (`foreign_recipe`, archived); `List` 1 + `ListItem` 1 created with `recipe_id` nulled and reported; empty-name item skipped (archived) |
 
-The two Family B foreign recipe references and the two Family A rows created by a Family B user are the only deliberate cross-household rows in the dataset (asserted in `dataset.test.ts`). A re-seed resets `FamilyMeal.recipe_id` to null, undoing a backfill link. Reset removes rows the backfill created in fixture families through the family cascade. The rehearsal itself is `src/lib/backfill/__tests__/meals-groceries.integration.test.ts`; the production procedure is `docs/runbooks/MEALS_GROCERIES_BACKFILL.md`.
+The two Family B foreign recipe references and the two Family A rows created by a Family B user are the only deliberate cross-household rows in the dataset (asserted in `dataset.test.ts`). A re-seed resets `FamilyMeal.recipe_id` to null, undoing a backfill link. Reset removes rows the backfill created in fixture families through the family cascade. The backfill, its rehearsal test and its runbook (`docs/runbooks/MEALS_GROCERIES_BACKFILL.md`) are retired with PostgreSQL; the legacy rows stay in the dataset.
 
 ### Cross-family ids for negative tests
 `FIXTURE_CROSS_FAMILY.aToB` / `.bToA` give `{ actor, foreign }` id sets (`family`, `parent`, `teen`, `child`, `event`, `chore`, `list`, `listItem`, `reward`). Example:

@@ -28,7 +28,7 @@ accompanies this update; the historical baseline remains bound to its old source
 
 ## Beta SLOs
 
-Measured over a rolling 30 days. Beta size: about 5 households, one VPS, one container, one Postgres.
+Measured over a rolling 30 days. Beta size: about 5 households, one Cloudflare Worker, one D1 database.
 
 ### Availability
 
@@ -83,7 +83,7 @@ Some failures are never "budget". A data leak between households, a lost write, 
 | Server errors          | Unexpected route failures write one JSON line `{ event: 'route.error', route, requestId, errorName, ... }` (`logRouteError`, `src/lib/api-error.ts`). No private content.                               | `docker logs` on the VPS                      | Logs rotate at 3 x 10 MB, so they cover days, not 30 days. No counts are kept.                                                                                           |
 | Route timing           | `withRouteTelemetry` writes `{ event: 'http.request', route, status, durationMs, ... }` when `ROUTE_TIMING_LOG=1`.                                                                                      | `docker logs`                                 | Off by default. Only on 4 routes today: `/api/audit`, `/api/search`, `/api/users/preferences`, `/api/version`. **Not** on chores, events, lists, board-version or login. |
 | Local latency baseline | `npm run perf:baseline` times 10 endpoints against a local server on fixture data and prints p50/p95/max.                                                                                               | Terminal; record in `PERFORMANCE_BASELINE.md` | Local only (it refuses non-loopback targets). No production-build API latency numbers yet.                                                                                           |
-| Slow queries           | `PRISMA_QUERY_TIMING=1` logs slow SQL shapes.                                                                                                                                                           | Local terminal                                | Ignored in production by design.                                                                                                                                         |
+| Slow queries           | Removed with PostgreSQL (`PRISMA_QUERY_TIMING` no longer exists). Use `EXPLAIN QUERY PLAN` on the local D1. | Local terminal | No query timing log on D1. |
 | Beta product metrics   | `npm run beta:scorecard` reads daily counts per household.                                                                                                                                              | Terminal                                      | Product use, not reliability.                                                                                                                                            |
 
 ### Not measured yet

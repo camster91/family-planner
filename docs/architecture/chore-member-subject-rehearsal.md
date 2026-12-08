@@ -1,5 +1,10 @@
 # Dormant chore member subjects (#480)
 
+> **Postgres parts retired (2026-12-08).** PostgreSQL is gone. The "Fixture rehearsal"
+> section and its `scripts/rehearse-chore-members.mjs` CLI, the startup `database/migration-*.sql`
+> files and the PostgreSQL tests named here are removed history. The D1
+> schema is the reviewed SQL in `database/cloudflare/`.
+
 This expansion adds nullable, household-scoped `assigned_member_id` to Chore and ChoreAssignment while retaining required legacy `assigned_to` and all recorded actors. Startup applies `migration-z-household-member-chore-subjects.sql` after the member foundation; it does not run reconciliation. Existing application writers remain legacy-only. No profile-only assignment, new client protocol, capability version or production backfill is enabled.
 
 ## Fixture rehearsal

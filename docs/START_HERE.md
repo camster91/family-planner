@@ -53,7 +53,7 @@ If an active issue conflicts with a higher authority, reconcile the issue before
 - Retained localization baseline: `docs/testing/REMAINING_COPY_DISPOSITION.md` (#142 source disposition; literal/legal records retained, no new scanner or rendered acceptance).
 
 
-- Legacy import rehearsal: `docs/MIGRATION_REHEARSAL.md` — restored current-source procedure for #104; fixture acceptance, approved real-export rehearsal and production cutover remain separate and unperformed.
+- Legacy import rehearsal: `docs/MIGRATION_REHEARSAL.md` — procedure for #104. Imports now run on D1 (`src/lib/cloudflare/family-import.ts`); the Postgres-only parts (integration suites, `persist-*.ts`, backup/restore/recovery scripts) are retired history. Fixture acceptance, approved real-export rehearsal and production cutover remain separate and unperformed.
 
 - Current deferral boundary and preserved earlier implementation handoff: `docs/engineering/WEB_IMPLEMENTATION_HANDOFF.md` (historical candidate coverage is not current source completion or permission to start QA/release).
 
@@ -65,8 +65,8 @@ If an active issue conflicts with a higher authority, reconcile the issue before
 
 - Grounded food planning (#123/#122/#144): `docs/plans/grounded-food-planning-v1.md` (canonical reads/planner, internal atomic write composition and signed read-review/source renewal authored; positive-row version source also authored; strict save/inspection and exact owned browser journal also authored; compact UI/inbox/grocery outcomes and optional metered AI ranking/draft adoption also authored; fixed chat handoff and opt-in choice counts also authored; wider semantic evaluation, migration acceptance and QA remain).
 
-- Local setup: `SETUP.md` (`npm run dev` runs on local D1 + R2; the Postgres path is `npm run dev:pg`, in an appendix)
-- Retiring Postgres from dev and CI (inventory, order, risks; steps 1–2 done: D1 is the dev default and E2E runs on D1): `docs/plans/retire-postgres-dev-ci.md`
+- Local setup: `SETUP.md` (`npm run dev` runs on local D1 + R2; there is no Postgres path)
+- Retiring Postgres from dev and CI (inventory, order, risks; all steps done 2026-12-08, one follow-up left): `docs/plans/retire-postgres-dev-ci.md`
 - Execution order: `docs/engineering/EXECUTION_ORDER.md`
 - Agent backlog: `docs/engineering/AGENT_BACKLOG.md`
 - Definition of done: `docs/engineering/DEFINITION_OF_DONE.md`

@@ -1,5 +1,13 @@
 # Meal/grocery backfill (ADR-0007) runbook
 
+> **Retired (2026-12-08).** This runbook is history. The backfill ran only on
+> PostgreSQL, which is retired. `scripts/backfill-meals-groceries.mjs`,
+> `npm run backfill:meals-groceries`, `src/lib/backfill/`, its rehearsal test,
+> `scripts/migrate.js`, `fixtures:seed` and the backup/restore scripts named
+> below are removed. Production runs on D1; do not follow these steps. Any
+> future legacy meal/grocery clean-up on D1 needs a new plan and Cameron's
+> approval.
+
 This runbook covers running `scripts/backfill-meals-groceries.mjs` against **production**. It does not authorize that run.
 
 > **Approval gate.** A production run (dry-run included, because it reads household data) needs **Cameron's explicit approval for that specific run** (`AGENTS.md` approval boundaries; ADR-0007 O-9). A merge approval, a passing build or a rehearsal is not approval. Issue #250 shipped the tooling only; no production run happened in it.

@@ -5,32 +5,33 @@ A reproducible, local-only latency baseline for the core dashboard and API paths
 ## How to reproduce
 
 ```bash
-# 1. A disposable database the fixture guard accepts (loopback host)
-export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/fp_perf_local
-createdb -h localhost -U postgres fp_perf_local
-node scripts/migrate.js
-# Anchor the fixtures at today so the Today board has today's events and chores
-FIXTURES_ALLOW=1 FIXTURES_ANCHOR_DATE="$(date -u +%Y-%m-%dT12:00:00Z)" npm run fixtures:seed
+# 1. Fresh local D1 + R2 with the fixture households, anchored at today
+#    (PostgreSQL is retired; there is no DATABASE_URL or fixtures:seed)
+npm run dev:d1:reset
 
-# 2. A local server on that database (production build preferred; see recorded baselines below)
-export JWT_SECRET="$(openssl rand -hex 32)" NEXT_TELEMETRY_DISABLED=1 RELEASE_SHA="$(git rev-parse HEAD)"
-npm run build && npx next start -p 3161      # or: npx next dev --webpack -p 3161
+# 2. A local server on that D1 (next dev; see the note below)
+npm run dev -- --port 3161
 
 # 3. In another shell
 PERF_BASE_URL=http://localhost:3161 npm run perf:baseline
 # Options: PERF_ITERATIONS (default 30), PERF_WARMUP (default 3)
 ```
 
+`npm run dev` is `next dev`, so its numbers are dev-server numbers. There is
+no documented command yet for a production-build server on local D1; the E2E
+server (`e2e/support/serve.mjs`) shows how `next start` binds local D1. The
+recorded baselines below ran on the retired PostgreSQL path and are history:
+do not compare D1 numbers with them.
+
 `scripts/perf-baseline.mjs` signs in once as the Family A parent fixture (public fake password), then requests each endpoint sequentially, `PERF_WARMUP` untimed then `PERF_ITERATIONS` timed, including body transfer, and prints a Markdown table with nearest-rank p50/p95 and the max. It prints the `GET /api/version` body so the table names the exact build. Response bodies are discarded, never printed or stored.
 
 It refuses any target that is not http(s) on a loopback host (`localhost`, `127.x.x.x`, `::1`), URLs with credentials, and `NODE_ENV=production` (`src/lib/perf-target.ts`, unit-tested). It adds no polling, no background job and no server code path; it is a one-shot command.
 
-For query-shape diagnosis, use a **separate development/test server** with
-`PRISMA_QUERY_TIMING=1 PRISMA_SLOW_QUERY_MS=0 npm run dev:pg` against the guarded loopback fixture database
-(see `architecture/OBSERVABILITY.md`). The hook is ignored with `NODE_ENV=production`; those flags alone
-cannot trace a production-build server. Query lines omit parameters, mask literals and truncate SQL.
-Instrumented development numbers are diagnostic and are not comparable to production-build timings.
-Record the baseline table with query and route timing logs both **off**. The script's own process must also
+The Prisma slow-query hook (`PRISMA_QUERY_TIMING`) was removed with
+PostgreSQL. For query-shape diagnosis, read the D1 SQL in source and use
+`EXPLAIN QUERY PLAN` against the local D1 with fabricated data
+(see `architecture/OBSERVABILITY.md`).
+Record the baseline table with route timing logs **off**. The script's own process must also
 pass its non-production/loopback target guard even when the separate server uses a compiled production build.
 
 ## Endpoints

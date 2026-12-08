@@ -1,5 +1,10 @@
 # Combined candidate QA (2026-10-07)
 
+> Historical record. The PostgreSQL integration suites (`RUN_DB_INTEGRATION`),
+> `FIXTURES_ALLOW` seeding, `docker-compose.yml` and the Coolify network named
+> below were all removed by 2026-12-08. Current test setup: `docs/testing/E2E.md`
+> and `docs/testing/TEST_DATA.md`.
+
 Source ancestry and action boundaries: [COMBINED_CANDIDATE.md](../engineering/COMBINED_CANDIDATE.md).
 All ten source heads are preserved after Cameron’s latest “merge all” instruction included #343 additive network preparation. Database cutover remains separate.
 

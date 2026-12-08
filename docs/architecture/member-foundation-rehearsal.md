@@ -1,5 +1,10 @@
 # Dormant household-member foundation (#480)
 
+> **Postgres parts retired (2026-12-08).** PostgreSQL is gone. The "Disposable rehearsal"
+> section and its `scripts/rehearse-household-members.mjs` CLI, the startup `database/migration-*.sql`
+> files and the PostgreSQL tests named here are removed history. The D1
+> schema is the reviewed SQL in `database/cloudflare/`.
+
 This slice adds independent household-person IDs without enabling profile-only setup, assignment, login or shared-device selection. Existing User fields, account authentication, chores, points and recorded actors remain unchanged. The application's startup migration creates three empty additive tables. It never runs a backfill.
 
 The existing explicit whole-household deletion plan includes links, mappings and profiles in child-before-parent order after device credentials. Its two-household fake and PostgreSQL tests seed the new tables and verify household deletion coverage. This does not enable member-only erasure or change the separate account-deletion contract.

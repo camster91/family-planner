@@ -76,8 +76,8 @@ Core-route adoption (#417) wraps `GET /api/chores`, `GET /api/events`, `GET /api
 
 `route` is the fixed template given in code, never the raw URL, path ids or query. `ROUTE_TIMING_SAMPLE_RATE` (0-1, default 1) samples non-5xx lines; 5xx lines are always written while logging is on. Off by default, so production log volume does not change until an operator turns it on.
 
-### Slow-query audit hook
-`PRISMA_QUERY_TIMING=1` (optional `PRISMA_SLOW_QUERY_MS`, default 100; `0` logs every query) makes `src/lib/prisma.ts` subscribe to Prisma query events (`src/lib/db-query-timing.ts`) and write `{ event: 'db.slow_query', durationMs, statement }` for queries at or above the threshold. `statement` is the parameterised SQL with literals masked to `?`, cut to 300 characters; bound parameters are never read. Ignored when `NODE_ENV=production`: this is a development/test tool, not production telemetry.
+### Slow-query audit hook (removed)
+The Prisma slow-query hook (`PRISMA_QUERY_TIMING`, `PRISMA_SLOW_QUERY_MS`, `src/lib/db-query-timing.ts`) was removed with PostgreSQL on 2026-12-08. There is no query timing log on D1 today. To check a query shape, read the D1 SQL in source and run `EXPLAIN QUERY PLAN` against the local D1 (`npm run dev`) with fabricated data.
 
 ### Fields and purposes
 
@@ -145,18 +145,14 @@ Findings, not fixed here:
 - `GET /api/chores` supports opt-in `?limit=1..200&cursor=` paging (#307, decision O-19). Without `limit`, it retains the plain `{ chores }` shape but returns at most `CHORE_UNPAGED_MAX` (500), selected newest by due date/id and returned oldest first. The parent web page uses two separate `currentChoreQueries` reads capped at `CHORE_CURRENT_MAX` (500 each), plus older verified history pages (`CHORE_HISTORY_PAGE_SIZE` 50 plus one lookahead row). The optional streak, member and rotation-template reads are separate and must not be assumed bounded by those current/history caps. Installed Android and other callers still need compatibility-aware paging review.
 - The 2026-10-22 server Lists overview source now uses100+1 summaries, at most6 known type-count groups and progress aggregates over the100 displayed IDs in a renewed-authority repeatable-read snapshot. The web detail uses100+1 item rows and page-only section metadata. Optional API/item/version paging preserves complete no-limit legacy clients. Neither bounds scanned rows or proves latency/N+1/capacity; legacy no-limit paths remain explicit compatibility exceptions. See API_CONTRACTS.md and CORE_QUERY_PLAN.md.
 - Meal-week GET/web source has optional limit/cursor range/family-bound paging and explicit loaded-depth continuation. Today now reads two dinner candidates per UTC day in its six-day coverage, emits one first dinner with an explicit more-dinner flag and caps nested ingredient reads at201. Missing counts are withheld above200 ingredients or for incomplete inventory. Shared readers never load those ingredient fields. These are source bounds, not measured SQL counts or load acceptance. Legacy unpaged meals remain complete. No date-window-only bound or silent meal truncation claim is made.
-- The Today-board and `GET /api/chores` queries filter `family_id` and order by `due_date`; the `Chore(family_id, due_date)` index (expand-only, #306) serves both. With fixture data every table is small enough that Postgres may still scan sequentially; confirm with the slow-query hook or `EXPLAIN` on a realistic household.
+- The Today-board and `GET /api/chores` queries filter `family_id` and order by `due_date`; the `Chore(family_id, due_date)` index (expand-only, #306) serves both. With fixture data every table is small enough that D1 (SQLite) may still scan; confirm with `EXPLAIN QUERY PLAN` on a realistic household.
 - `board-version` recomputes the whole board to hash it on every poll (rate limit 1200/hour per member). It is the hottest path; watch its p95 in `docs/testing/PERFORMANCE_BASELINE.md` before adding tiles.
 
-Plan: audit query shapes on a separate development/test server against the guarded loopback fixture database
-(for example `PRISMA_QUERY_TIMING=1 PRISMA_SLOW_QUERY_MS=0 npm run dev:pg`). Production mode ignores this
-hook; setting those variables on a production-build server does not produce query traces. Use the existing
-performance script to exercise the core paths, but treat instrumented development timings as diagnostic,
-not comparable to the uninstrumented production-build baseline. Shape lines mask literals, omit parameters
-and truncate SQL, so recover the complete query from the reviewed source and use only fabricated parameters
-for `EXPLAIN (ANALYZE, BUFFERS)` on the disposable database. Then propose indexes or compatible limits in the
-domain's own issue. Record latency baselines with both query and route timing logs off; no polling or
-background job is added for this.
+Plan: audit query shapes against the local D1 (`npm run dev`) with the fixture households. Recover the
+complete query from the reviewed D1 source, use only fabricated parameters for `EXPLAIN QUERY PLAN`, then
+propose indexes or compatible limits in the domain's own issue. Use the existing performance script to
+exercise the core paths. Record latency baselines with route timing logs off; no polling or background job
+is added for this.
 ### Source audit limits and remaining core-flow evidence (#134)
 
 The callsite review above is source evidence, not a complete N+1, capacity or production query-plan audit.

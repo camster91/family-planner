@@ -15,6 +15,23 @@ setup is the SETUP.md appendix. Both stay until step 5. The Playwright suite
 runs on local D1 + R2 in every `e2e.yml` job; no E2E job has a Postgres
 service.
 
+Status (2026-12-08): steps 3, 4 and 5 are done on branch `phase5/all`.
+Jest runs unit suites plus `*.d1.test.ts` suites on the in-memory D1 harness;
+every `*.integration.test.ts`, `RUN_DB_INTEGRATION`, `storageBackend()`,
+`src/lib/prisma.ts`, `scripts/migrate.js`, the Postgres `database/*.sql`,
+`docker-compose.yml`, `dev:pg`, `fixtures:seed`/`fixtures:reset`,
+`backfill:meals-groceries`, the two rehearse scripts and the `pg`,
+`@types/pg` and `@prisma/adapter-pg` packages are removed. `release.yml` and
+`e2e.yml` have no Postgres. `prisma/schema.prisma` stays only as the type
+source for the generated D1 read client. Remaining follow-up: delete the
+unreachable Prisma-typed helper code still in about 14 library files
+(household-lock, event-preparation runtime/storage/state-store, ai/meter,
+ai/household-setting, recurringChores, routine-schedule-expansion,
+routine-occurrence-policy, chore-complete, assistant-source-proof authorize,
+calendar-planning/schedule-source, ai-usage-server). The text below is the
+plan as written; the step 3 tables and "D1/Postgres differences" are
+history (those differences are now fixed, see `docs/CURRENT_STATE.md`).
+
 ## Inventory (counted on `main` at f5e6157a)
 
 Counts come from `grep`/`find` over the tree; re-run them before each step.

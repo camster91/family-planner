@@ -21,6 +21,26 @@ transport, the checked-image jobs and the host backup timer were removed on
 2026-12-07 at the owner's direction. Their history stays in `docs/archive/`
 and the dated records below.
 
+## Database in CI (2026-12-08)
+
+No workflow runs PostgreSQL. There is no Postgres service, `scripts/migrate.js`
+run, schema-diff, fixture-seed or Postgres Jest step.
+
+- `release.yml`, Build & Test: Prisma generate and validate (the schema is
+  only the type source for the D1 read client), typecheck, lint, format
+  check, Jest unit suites, then the `*.d1.test.ts` suites on the in-memory
+  D1 harness (`src/__tests__/helpers/d1-harness.ts`, the real
+  `database/cloudflare/` migrations on `node:sqlite`), then the D1 schema
+  and identity smokes and the dependency audit.
+- `release.yml`, D1 read smoke (full): the D1 read smoke and the `dev:d1`
+  smoke on fresh local state. The read smoke (and the list smoke,
+  `scripts/cloudflare/list-smoke.mjs`, run by hand) bundle React (lucide
+  icons from `src/lib/features.ts`) and build with `NODE_ENV=production`.
+- `e2e.yml`: the Playwright suite on local D1 + R2. The E2E server
+  (`e2e/support/serve.mjs`) resets, migrates and seeds its local D1 on
+  every start. Its "Cloudflare build and bundle measurement" job builds the
+  production Worker.
+
 ## Workflow ownership
 
 ### Secret scanning (#136)
@@ -56,10 +76,12 @@ Do not bypass the required `Build & Test` check; it must pass on the exact PR he
 - Schema *down*-migration: D1 migrations are forward-only. Rolling back means
   deploying the previous Worker against the expanded schema, or restoring an
   export.
-- Import reconciliation remains covered by
-  `src/lib/imports/__tests__/reconciliation.integration.test.ts`.
+- The Postgres import reconciliation suite was removed with Postgres
+  (2026-12-08); see the retired parts of `docs/MIGRATION_REHEARSAL.md`.
 
 ## Current-head validation reconciliation (#85, 2026-10-20)
+
+Historical. The Postgres DB gate described here was removed on 2026-12-08.
 
 `RELEASE_VALIDATION_RECONCILIATION.md` maps the historical master issue to
 current main protection and existing source. Eighteen omitted integration suites
