@@ -39,9 +39,7 @@ import {
   eventPreparationWritingEnabled,
 } from "./owner";
 import { preparationView } from "./view";
-import {
-  prepareEventPreparationInTx,
-} from "./runtime";
+import type { PreparedEventPreparation } from "./runtime";
 import { preparationFailure } from "./server";
 import { PREPARATION_ACTION } from "./http";
 import { preparationReadReply } from "./view-contract";
@@ -164,7 +162,7 @@ export async function handlePreparationHttp(
         }
       }
       const project = (
-        prepared: Awaited<ReturnType<typeof prepareEventPreparationInTx>>,
+        prepared: PreparedEventPreparation,
       ) => ({
         view: preparationView(prepared, now),
         effects: command

@@ -2,12 +2,8 @@
  * consolidated disposable PostgreSQL pass. These mocks are not DB evidence. */
 import { readPreparationBacklinks } from "../discovery";
 import { eventPreparationReady } from "../owner";
-import { eventPreparationStorageAvailable } from "../storage";
 import { defaultFeatures } from "@/lib/features";
 jest.mock("../owner", () => ({ eventPreparationReady: jest.fn(() => true) }));
-jest.mock("../storage", () => ({
-  eventPreparationStorageAvailable: jest.fn(async () => true),
-}));
 const input = {
   userId: "parent-a",
   familyId: "family-a",
@@ -20,7 +16,6 @@ function fixture(rows: unknown[] = []) {
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(eventPreparationReady).mockReturnValue(true);
-  jest.mocked(eventPreparationStorageAvailable).mockResolvedValue(true);
 });
 it.each(["child", "teen", "device"])(
   "does not probe private metadata for %s",
@@ -28,7 +23,6 @@ it.each(["child", "teen", "device"])(
     const db = fixture();
     expect(await readPreparationBacklinks({ ...input, role })).toEqual({});
     expect(db.$queryRaw).not.toHaveBeenCalled();
-    expect(eventPreparationStorageAvailable).not.toHaveBeenCalled();
   },
 );
 // Child/teen readers never inherit the parent's full relationship projection.

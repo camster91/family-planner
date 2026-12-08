@@ -1,4 +1,3 @@
-import { isAiUsageReady, isAiUsageAdopted } from "./ai-usage-gates";
 import { type CaptureConfig } from "./capture";
 import {
   type AiUsagePolicy
