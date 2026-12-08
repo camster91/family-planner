@@ -119,22 +119,11 @@ export default function FamilyPage() {
     }
   }, [])
 
-  const loadFamilyData = useCallback(async () => {
-    const generation = ++loadGeneration.current
+  // One family read. Every state change waits for a request and is guarded
+  // by its generation, so the mount effect starts it directly (the initial
+  // state is the reset state). A retry resets the page first (loadFamilyData).
+  const readFamilyData = useCallback(async (generation: number) => {
     const current = () => mounted.current && generation === loadGeneration.current
-    setLoading(true)
-    setLoadError(false)
-    setFamilyMembers([])
-    setFamilyProfiles([])
-    setProfilesReady(false)
-    setProfilesError(false)
-    setFamilyName('')
-    setHasHousehold(null)
-    setMyId('')
-    setUserRole('')
-    setNotice(null)
-    setRemoving(null)
-    setRemoveError(null)
     try {
       const meRes = await fetch('/api/auth/me')
       const meData = await meRes.json()
@@ -179,16 +168,33 @@ export default function FamilyPage() {
       if (current()) setLoading(false)
     }
   }, [loadProfiles])
+  const loadFamilyData = () => {
+    const generation = ++loadGeneration.current
+    setLoading(true)
+    setLoadError(false)
+    setFamilyMembers([])
+    setFamilyProfiles([])
+    setProfilesReady(false)
+    setProfilesError(false)
+    setFamilyName('')
+    setHasHousehold(null)
+    setMyId('')
+    setUserRole('')
+    setNotice(null)
+    setRemoving(null)
+    setRemoveError(null)
+    void readFamilyData(generation)
+  }
 
   useEffect(() => {
     mounted.current = true
-    void loadFamilyData()
+    void readFamilyData(++loadGeneration.current)
     return () => {
       mounted.current = false
       loadGeneration.current += 1
       profileRequestGeneration.current += 1
     }
-  }, [loadFamilyData])
+  }, [readFamilyData])
 
   const parentCount = familyMembers.filter((m) => m.role === 'parent').length
   const canRemove = (member: Member) =>

@@ -237,16 +237,25 @@ export function HandoffClient({ token }: { token: string }) {
   const requestRef = React.useRef(0)
   const controllerRef = React.useRef<AbortController | null>(null)
 
-  const load = React.useCallback(() => {
+  // A different share link starts from a clean loading state (previous-value
+  // pattern: reset while rendering, before its read starts).
+  const [shownToken, setShownToken] = React.useState(token)
+  if (shownToken !== token) {
+    setShownToken(token)
+    setLoading(true)
+    setNotFound(false)
+    setLoadError(false)
+    setHandoff(null)
+  }
+
+  // Starts a read; state changes only once it settles, so the mount effect
+  // calls this directly. Retry resets the page first (load).
+  const read = React.useCallback(() => {
     controllerRef.current?.abort()
     const controller = new AbortController()
     controllerRef.current = controller
     const requestId = ++requestRef.current
 
-    setLoading(true)
-    setNotFound(false)
-    setLoadError(false)
-    setHandoff(null)
     void (async () => {
       try {
         const res = await fetch(`/api/handoff/share/${token}`, { signal: controller.signal })
@@ -270,14 +279,21 @@ export function HandoffClient({ token }: { token: string }) {
       }
     })()
   }, [token])
+  const load = () => {
+    setLoading(true)
+    setNotFound(false)
+    setLoadError(false)
+    setHandoff(null)
+    read()
+  }
 
   React.useEffect(() => {
-    load()
+    read()
     return () => {
       controllerRef.current?.abort()
       requestRef.current += 1
     }
-  }, [load])
+  }, [read])
 
   if (loading) {
     return (

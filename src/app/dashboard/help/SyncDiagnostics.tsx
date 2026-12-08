@@ -22,13 +22,20 @@ export default function SyncDiagnostics({ userId }: { userId: string }) {
     message: SyncDiagnosticsMessage;
   } | null>(null);
   const sequence = React.useRef(0);
-  // Ownership is checked during render too, before the reset effect runs.
+  // Ownership is checked during render too.
   const report = snapshot?.ownerId === userId ? snapshot.report : null;
   const message = notice?.ownerId === userId ? notice.message : null;
-  React.useEffect(() => {
-    sequence.current++;
+  // Another person's session drops the old report and notice while
+  // rendering (previous-value pattern), so they never come back.
+  const [shownUserId, setShownUserId] = React.useState(userId);
+  if (shownUserId !== userId) {
+    setShownUserId(userId);
     setSnapshot(null);
     setNotice(null);
+  }
+  // A pending copy result for the previous person is ignored.
+  React.useEffect(() => {
+    sequence.current++;
     return () => { sequence.current++; };
   }, [userId]);
   const load = () => {
