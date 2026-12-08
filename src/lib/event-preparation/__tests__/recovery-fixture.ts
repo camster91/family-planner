@@ -8,7 +8,7 @@ import {
   type PreparationRecoveryContext,
   type PreparationRecoveryEntry,
 } from "../recovery";
-import type { prepareEventPreparationInTx } from "../runtime";
+import type { PreparedEventPreparation } from "../runtime";
 import { actor, now, preparationTestFixture } from "./test-fixture";
 export function preparationRecoveryFixture() {
   const { context, command } = preparationTestFixture();
@@ -36,7 +36,7 @@ export function preparationRecoveryFixture() {
     ],
     routineLabel: null,
     state: null,
-  } as unknown as Awaited<ReturnType<typeof prepareEventPreparationInTx>>;
+  } as unknown as PreparedEventPreparation;
   const requestHash = hashIdempotentRequest(PREPARATION_ACTION, command);
   const entry: PreparationRecoveryEntry = {
     kind: "event-preparation",

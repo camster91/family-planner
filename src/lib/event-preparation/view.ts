@@ -1,9 +1,9 @@
 /** Explicit personal-parent projection. Internal Chore/proof/root rows and
  * unavailable task details never pass through JSON by object spreading. */
-import type { prepareEventPreparationInTx } from "./runtime";
+import type { PreparedEventPreparation } from "./runtime";
 import { EVENT_PREPARATION_PROTOCOL, preparationProgress } from "./contract";
 export function preparationView(
-  prepared: Awaited<ReturnType<typeof prepareEventPreparationInTx>>,
+  prepared: PreparedEventPreparation,
   now = new Date(),
 ) {
   const { context } = prepared;

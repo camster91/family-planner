@@ -1,15 +1,13 @@
-/** Internal scoped metadata adapter. No generated delegate, authorization,
- * status writer or task creation here. Caller owns transaction/lock order. */
+/** Internal scoped metadata parser. No authorization, status writer or task
+ * creation here. */
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { Prisma } from "@prisma/client";
 import { memberIdentityIdSchema as id } from "@/lib/member-subject-contract";
 import {
   preparationCue,
   EventPreparationError,
   type PreparationCue,
 } from "./contract";
-type Reader = Pick<Prisma.TransactionClient, "$queryRaw">;
 export type PreparationState = {
   id: string;
   revision: number;
@@ -30,36 +28,7 @@ type LinkRow = {
   cue_direction: string | null;
   cue_minutes: number | null;
 };
-/** Plain preflight is only for collecting identity/chore lock IDs. Read again
- * after sorted source Chores, selected Event, plan and ordered links are locked. */
-export async function readPreparationStateInTx(
-  tx: Reader,
-  familyId: string,
-  eventId: string,
-  lock = false,
-): Promise<PreparationState | null> {
-  id.parse(familyId);
-  id.parse(eventId);
-  const plans = lock
-    ? await tx.$queryRaw<
-        PlanRow[]
-      >`SELECT "id", "revision", "reviewed_event_source" FROM "EventPreparation" WHERE "family_id"=${familyId} AND "event_id"=${eventId} FOR UPDATE`
-    : await tx.$queryRaw<
-        PlanRow[]
-      >`SELECT "id", "revision", "reviewed_event_source" FROM "EventPreparation" WHERE "family_id"=${familyId} AND "event_id"=${eventId}`;
-  if (!plans.length) return null;
-  const plan = plans[0];
-  const rows = lock
-    ? await tx.$queryRaw<
-        LinkRow[]
-      >`SELECT "id", "chore_id", "position", "cue_anchor", "cue_direction", "cue_minutes" FROM "EventPreparationStep" WHERE "family_id"=${familyId} AND "preparation_id"=${plan.id} ORDER BY "position", "id" LIMIT 100 FOR UPDATE`
-    : await tx.$queryRaw<
-        LinkRow[]
-      >`SELECT "id", "chore_id", "position", "cue_anchor", "cue_direction", "cue_minutes" FROM "EventPreparationStep" WHERE "family_id"=${familyId} AND "preparation_id"=${plan.id} ORDER BY "position", "id" LIMIT 100`;
-  return parsePreparationState(plans, rows);
-}
-
-/** Same strict state parser for both storage backends. */
+/** Strict parser for the D1 plan and ordered step rows. */
 export function parsePreparationState(
   plans: PlanRow[],
   rows: LinkRow[],

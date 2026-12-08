@@ -7,12 +7,8 @@ import {
   preparationOriginHref,
 } from "../origin-contract";
 import { eventPreparationReady } from "../owner";
-import { eventPreparationStorageAvailable } from "../storage";
 import { defaultFeatures } from "@/lib/features";
 jest.mock("../owner", () => ({ eventPreparationReady: jest.fn(() => true) }));
-jest.mock("../storage", () => ({
-  eventPreparationStorageAvailable: jest.fn(async () => true),
-}));
 const now = new Date("2026-10-22T12:00:00Z");
 const input = {
   userId: "parent-a",
@@ -63,7 +59,6 @@ function fixture(
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(eventPreparationReady).mockReturnValue(true);
-  jest.mocked(eventPreparationStorageAvailable).mockResolvedValue(true);
 });
 it("rejects unavailable DTOs carrying historical source content or references", () => {
   expect(

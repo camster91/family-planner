@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { memberIdentityIdSchema as id } from "@/lib/member-subject-contract";
 import {
@@ -8,23 +7,10 @@ import {
   type ScheduleReviewSnapshot,
   type ScheduleReviewEvent,
 } from "./conflict-review";
-type Reader = Pick<Prisma.TransactionClient, "$queryRaw">;
 const epoch = z.number().int().min(0).max(2147483646);
 const generation = z.string().uuid();
 const source = z.object({ id, generation, epoch }).strict();
 export type ScheduleEventSource = z.infer<typeof source>;
-export async function scheduleStorageAvailable(tx: Reader) {
-  const rows = await tx.$queryRaw<Array<{ ready: boolean }>>`
-    SELECT (SELECT COUNT(*) = 2 FROM pg_attribute WHERE NOT attisdropped AND attnotnull
-       AND attrelid = to_regclass('public."Event"')
-       AND attname IN ('schedule_generation', 'schedule_epoch')) AND EXISTS (
-         SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('public."Event"')
-           AND tgname = 'herewoven_schedule_event_epoch' AND NOT tgisinternal
-           AND tgenabled IN ('O', 'A') AND tgtype = 19
-           AND tgfoid = to_regprocedure('public.herewoven_schedule_event_epoch()')
-       ) AS ready`;
-  return rows[0]?.ready === true;
-}
 export function scheduleEventToken(
   familyId: string,
   raw: ScheduleEventSource,
