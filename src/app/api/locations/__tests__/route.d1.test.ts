@@ -13,8 +13,7 @@
  * feature change answers 403 as on Postgres. Same-key creates converge on one row, changed payload reuse is
  * refused, and households stay isolated.
  */
-import { json, params, routeRequest, setCloudflareTestEnv, useD1, type HarnessStatement } from "@/__tests__/helpers/d1-harness";
-import type { D1Store } from "@/lib/cloudflare/database";
+import { beforeNextBatch, json, params, routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
 import { GET, POST } from "../route";
 import { DELETE, PATCH } from "../[id]/route";
 
@@ -26,8 +25,8 @@ const KEY = "locations-route-key-20261012";
 
 describe("locations routes on D1", () => {
   const d1 = useD1();
-  /** Runs once, right before the next batch that writes reaches the database. */
-  let beforeNextWrite: (() => void) | null = null;
+  /** Runs a hook once, right before the next batch that writes. */
+  let setBeforeNextWrite: (hook: (() => void) | null) => void = () => undefined;
 
   const request = (userId: string, body: unknown = { label: "School", address: "2 Main Street" }, key: string | null = KEY, method?: string) =>
     routeRequest("/api/locations", { as: userId, body, method, headers: key ? { "Idempotency-Key": key } : undefined });
@@ -42,32 +41,8 @@ describe("locations routes on D1", () => {
     d1.seed.household({ id: FAMILY, name: "Locations route integration household", features: { locations: true }, members: [{ id: PARENT, role: "parent" }] });
     d1.seed.household({ id: OTHER_FAMILY, features: { locations: true }, members: [{ id: OTHER_PARENT, role: "parent" }] });
 
-    // Interpose on env.DB: tag statements with their SQL so a test can act
-    // between the route's reads and its first write batch.
-    beforeNextWrite = null;
-    const writes = new WeakSet<object>();
-    const tag = (statement: HarnessStatement, write: boolean): HarnessStatement => {
-      const wrapped: HarnessStatement = { ...statement, bind: (...values: unknown[]) => tag(statement.bind(...values), write) };
-      if (write) writes.add(wrapped);
-      return wrapped;
-    };
-    const intercept = (session: D1Store): D1Store => {
-      const raw = session as unknown as { prepare: (q: string) => HarnessStatement; batch: (s: HarnessStatement[]) => Promise<unknown> };
-      return {
-        ...session,
-        prepare: (q: string) => tag(raw.prepare(q), /^\s*(INSERT|UPDATE|DELETE)\b/i.test(q)),
-        batch: async (statements: HarnessStatement[]) => {
-          if (beforeNextWrite && statements.some((s) => writes.has(s))) {
-            const hook = beforeNextWrite;
-            beforeNextWrite = null;
-            hook();
-          }
-          return raw.batch(statements);
-        },
-      } as unknown as D1Store;
-    };
-    const real = d1.db;
-    setCloudflareTestEnv({ DB: { ...intercept(real), withSession: () => intercept(real.withSession("first-primary") as unknown as D1Store) } });
+    // A test can act between the route's reads and its first write batch.
+    setBeforeNextWrite = beforeNextBatch(d1, { writesOnly: true });
   });
 
   it("converges concurrent same-key creates and reads back the one returned id", async () => {
@@ -86,7 +61,7 @@ describe("locations routes on D1", () => {
   });
 
   it("refuses the create when the parent role changes before its batch", async () => {
-    beforeNextWrite = () => setRole("teen");
+    setBeforeNextWrite(() => setRole("teen"));
     const res = await POST(request(PARENT, { label: "Office", address: "3 Main" }, "locations-route-role-race-20261012"));
     expect(res.status).toBe(401); // stale session role (Postgres: 403)
     expect(locationCount()).toBe(0);
@@ -111,20 +86,20 @@ describe("locations routes on D1", () => {
       { id: deleteId, family_id: FAMILY, user_id: PARENT, label: "Delete race", address: "6 Main", is_primary: false },
     ]);
 
-    beforeNextWrite = () => setRole("teen");
+    setBeforeNextWrite(() => setRole("teen"));
     const patched = await PATCH(request(PARENT, { label: "Changed", address: "5 Main" }, null, "PATCH"), params({ id: patchId }));
     expect(patched.status).toBe(401); // stale session role (Postgres: 403)
     expect(d1.get('SELECT label, address FROM "FamilyLocation" WHERE id = ?', patchId)).toEqual({ label: "Patch race", address: "4 Main" });
 
     setRole("parent");
-    beforeNextWrite = () => setRole("teen");
+    setBeforeNextWrite(() => setRole("teen"));
     const deleted = await DELETE(routeRequest(`/api/locations/${deleteId}`, { as: PARENT, method: "DELETE" }), params({ id: deleteId }));
     expect(deleted.status).toBe(401); // stale session role (Postgres: 403)
     expect(d1.count("FamilyLocation", "id = ?", deleteId)).toBe(1);
   });
 
   it("re-checks the feature flag when it is turned off before the create batch", async () => {
-    beforeNextWrite = () => d1.run('UPDATE "Family" SET features = ? WHERE id = ?', JSON.stringify({ locations: false }), FAMILY);
+    setBeforeNextWrite(() => d1.run('UPDATE "Family" SET features = ? WHERE id = ?', JSON.stringify({ locations: false }), FAMILY));
     const response = await POST(request(PARENT, { label: "Feature race", address: "8 Main" }, "locations-route-feature-race-20261012"));
     expect(response.status).toBe(403);
     expect((await json(response)).body).toEqual({ error: "This feature is turned off for your family" });

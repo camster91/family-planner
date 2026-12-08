@@ -9,8 +9,7 @@
  * write creates only what is left. The "waits for the lock" timing assertion
  * has no D1 counterpart (no locks); the guarded batch is asserted instead.
  */
-import { json, params, routeRequest, setCloudflareTestEnv, useD1, type HarnessStatement } from "@/__tests__/helpers/d1-harness";
-import type { D1Store } from "@/lib/cloudflare/database";
+import { beforeNextBatch, json, params, routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
 import { defaultFeatures } from "@/lib/features";
 import { projectTaskUid } from "@/lib/project-calendar";
 import { POST } from "../[id]/send-to-calendar/route";
@@ -57,32 +56,22 @@ describe("send to calendar on D1", () => {
   it("a send overtaken by another send's write creates only what is left", async () => {
     // Between this send's read of the unsent tasks and its write batch,
     // another send commits task 1's event.
-    const real = d1.db;
     let overtaken = false;
-    const intercept = (session: D1Store): D1Store =>
-      ({
-        ...session,
-        prepare: (q: string) => session.prepare(q),
-        batch: async (statements: HarnessStatement[]) => {
-          if (!overtaken) {
-            overtaken = true;
-            d1.insert("Event", {
-              id: "stcint-other-send",
-              family_id: FAM,
-              title: "Task 1",
-              start_time: new Date("2026-10-11T00:00:00Z"),
-              end_time: new Date("2026-10-11T23:59:00Z"),
-              event_type: "other",
-              is_task: true,
-              project_id: PROJECT,
-              source_uid: projectTaskUid("stcint-task-1"),
-              created_by: PARENT,
-            });
-          }
-          return (session as unknown as { batch: (s: HarnessStatement[]) => Promise<unknown> }).batch(statements);
-        },
-      }) as unknown as D1Store;
-    setCloudflareTestEnv({ DB: { ...intercept(real), withSession: () => intercept(real.withSession("first-primary") as unknown as D1Store) } });
+    beforeNextBatch(d1)(() => {
+      overtaken = true;
+      d1.insert("Event", {
+        id: "stcint-other-send",
+        family_id: FAM,
+        title: "Task 1",
+        start_time: new Date("2026-10-11T00:00:00Z"),
+        end_time: new Date("2026-10-11T23:59:00Z"),
+        event_type: "other",
+        is_task: true,
+        project_id: PROJECT,
+        source_uid: projectTaskUid("stcint-task-1"),
+        created_by: PARENT,
+      });
+    });
 
     const body = (await json(await send())).body;
     expect(overtaken).toBe(true);

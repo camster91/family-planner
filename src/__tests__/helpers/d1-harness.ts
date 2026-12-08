@@ -259,6 +259,54 @@ export interface D1TestContext extends SqliteD1 {
   seed: Seeder
 }
 
+const WRITE_SQL = /^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i
+
+/**
+ * Install `env.DB` with a hook that runs once, right before the next batch
+ * reaches the database: a competing change "commits" in the window between a
+ * route's reads and its write batch (the window a PostgreSQL row lock used to
+ * cover), and the guarded batch must refuse it. With `writesOnly`, read-only
+ * batches (e.g. read-witness checks) pass through and the hook waits for a
+ * batch that contains an INSERT/UPDATE/DELETE. Call from a test or a
+ * beforeEach, after the database is open; set the hook with the returned
+ * function (null clears it).
+ */
+export function beforeNextBatch(
+  d1: { db: D1Store },
+  options: { writesOnly?: boolean; env?: Record<string, unknown> } = {},
+): (hook: (() => void) | null) => void {
+  let pending: (() => void) | null = null
+  const writes = new WeakSet<object>()
+  const tag = (statement: HarnessStatement, write: boolean): HarnessStatement => {
+    const wrapped: HarnessStatement = { ...statement, bind: (...values: unknown[]) => tag(statement.bind(...values), write) }
+    if (write) writes.add(wrapped)
+    return wrapped
+  }
+  const intercept = (session: D1Store): D1Store => {
+    const raw = session as unknown as { prepare(q: string): HarnessStatement; batch(s: HarnessStatement[]): Promise<unknown> }
+    return {
+      ...session,
+      prepare: (q: string) => tag(raw.prepare(q), WRITE_SQL.test(q)),
+      batch: async (statements: HarnessStatement[]) => {
+        if (pending && (!options.writesOnly || statements.some((s) => writes.has(s)))) {
+          const hook = pending
+          pending = null
+          hook()
+        }
+        return raw.batch(statements)
+      },
+    } as unknown as D1Store
+  }
+  const real = d1.db
+  setCloudflareTestEnv({
+    ...(options.env ?? {}),
+    DB: { ...intercept(real), withSession: () => intercept(real.withSession('first-primary') as unknown as D1Store) },
+  })
+  return (hook) => {
+    pending = hook
+  }
+}
+
 /**
  * Fresh D1 per test, installed as the request-context binding. Call at
  * describe/file scope. The returned object forwards to the current database.
