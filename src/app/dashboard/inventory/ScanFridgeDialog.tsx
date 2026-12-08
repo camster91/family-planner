@@ -249,10 +249,13 @@ export function ScanFridgeDialog({
   const live = React.useRef(true);
   const suspendedRef = React.useRef(suspended);
   const saveEpoch = React.useRef(0);
-  if (suspendedRef.current !== suspended) {
+  // Suspending or resuming retires saves in flight; done before any event or
+  // effect of the new render runs.
+  React.useLayoutEffect(() => {
+    if (suspendedRef.current === suspended) return;
     saveEpoch.current++;
     suspendedRef.current = suspended;
-  }
+  }, [suspended]);
   React.useEffect(() => {
     live.current = true;
     return () => {
@@ -262,26 +265,44 @@ export function ScanFridgeDialog({
       photoRequest.current?.abort();
     };
   }, []);
+  // Becoming suspended ends a scan: the photo request is aborted in the
+  // effect below and a scan in progress shows its retry error (set while
+  // rendering, previous-value pattern).
+  const [shownSuspended, setShownSuspended] = React.useState(suspended);
+  if (shownSuspended !== suspended) {
+    setShownSuspended(suspended);
+    if (suspended && phase.step === "scanning")
+      setPhase({ step: "error", message: feedback("scanNetwork") });
+  }
   React.useEffect(() => {
     if (!suspended) return;
     photoGeneration.current++;
     photoRequest.current?.abort();
     scanningRef.current = false;
-    setPhase((previous) =>
-      previous.step === "scanning"
-        ? { step: "error", message: feedback("scanNetwork") }
-        : previous,
-    );
   }, [suspended]);
   const uncertain = rows.some((row) => row.uncertain);
   const navigation = usePendingFormNavigationController(adding || uncertain);
+  // Losing the page's context means reading it here again, from scratch
+  // (previous-value pattern); Retry clears the failure itself.
+  const [shownInitialContext, setShownInitialContext] =
+    React.useState(initialContext);
+  if (shownInitialContext !== initialContext) {
+    setShownInitialContext(initialContext);
+    if (!initialContext) {
+      setContext(null);
+      setContextFailed(false);
+    }
+  }
+  const retryContext = () => {
+    setContext(null);
+    setContextFailed(false);
+    setContextAttempt((value) => value + 1);
+  };
   React.useEffect(() => {
     if (initialContext) return;
     let active = true;
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 10000);
-    setContext(null);
-    setContextFailed(false);
     void readInventoryIntakeContext(controller.signal)
       .then((scope) => {
         if (active) setContext(scope);
@@ -617,7 +638,7 @@ export function ScanFridgeDialog({
           <button
             type="button"
             className="btn-tinted min-h-[44px]"
-            onClick={() => setContextAttempt((value) => value + 1)}
+            onClick={retryContext}
           >
             {copy("intakeRetryContext")}
           </button>
