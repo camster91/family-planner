@@ -29,9 +29,14 @@ export default function LazyNotificationPreferences({
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // Asking for the Quiet view as well loads again.
+  const [loadedQuiet, setLoadedQuiet] = useState(withQuietView);
+  if (loadedQuiet !== withQuietView) {
+    setLoadedQuiet(withQuietView);
+    setFailed(false);
+  }
   useEffect(() => {
     let active = true;
-    setFailed(false);
     void Promise.all([
       loadNotificationPreferences(),
       withQuietView ? loadQuietDisplayControl() : null,
@@ -62,7 +67,10 @@ export default function LazyNotificationPreferences({
   if (failed)
     return (
       <NotificationPreferencesFailure
-        onRetry={() => setAttempt((value) => value + 1)}
+        onRetry={() => {
+          setFailed(false);
+          setAttempt((value) => value + 1);
+        }}
       />
     );
   return <NotificationPreferencesLoading />;

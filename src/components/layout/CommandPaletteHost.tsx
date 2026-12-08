@@ -25,7 +25,6 @@ export default function CommandPaletteHost({ role }: { role?: string | null }) {
   React.useEffect(() => {
     if (!loaded || Palette) return;
     let active = true;
-    setFailed(false);
     void loadCommandPalette()
       .then((component) => {
         if (active) setPalette(() => component);
@@ -75,7 +74,10 @@ export default function CommandPaletteHost({ role }: { role?: string | null }) {
           <button
             type="button"
             className="btn-tinted min-h-[44px]"
-            onClick={() => setAttempt((value) => value + 1)}
+            onClick={() => {
+              setFailed(false);
+              setAttempt((value) => value + 1);
+            }}
           >
             {msg("retry")}
           </button>

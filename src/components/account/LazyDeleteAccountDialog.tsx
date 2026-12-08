@@ -26,10 +26,15 @@ export default function LazyDeleteAccountDialog(
   > | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // Opening again tries the load again.
+  const [wasOpen, setWasOpen] = useState(props.open);
+  if (wasOpen !== props.open) {
+    setWasOpen(props.open);
+    if (props.open) setFailed(false);
+  }
   useEffect(() => {
     if (!props.open || Controls) return;
     let active = true;
-    setFailed(false);
     void loadDeleteAccountDialog()
       .then((Loaded) => {
         if (active) setControls(() => Loaded);
@@ -55,7 +60,10 @@ export default function LazyDeleteAccountDialog(
     >
       {failed ? (
         <AccountDeletionFailure
-          onRetry={() => setAttempt((value) => value + 1)}
+          onRetry={() => {
+            setFailed(false);
+            setAttempt((value) => value + 1);
+          }}
         />
       ) : (
         <AccountDeletionLoading />

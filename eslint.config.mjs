@@ -4,17 +4,13 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 const globLiteral = (path) => path.replace(/[[\]]/g, '\\$&')
 
 // React Compiler lint backlog: files not yet reviewed for these rules.
-// react-hooks/set-state-in-effect: 90 findings left in 65 files (count per file).
+// react-hooks/set-state-in-effect: 84 findings left in 59 files (count per file).
 const SET_STATE_IN_EFFECT_TODO = [
   'src/app/dashboard/inventory/InventoryClient.tsx', // 1
   'src/app/dashboard/settings/CalendarFeedReview.tsx', // 1
   'src/app/dashboard/settings/CalendarSubscriptionsSection.tsx', // 1
   'src/app/dashboard/settings/CalendarSyncSection.tsx', // 1
   'src/app/dashboard/settings/SettingsClient.tsx', // 3
-  'src/components/account/DeleteAccountDialog.tsx', // 1
-  'src/components/account/LazyDeleteAccountDialog.tsx', // 1
-  'src/components/account/LazyNotificationPreferences.tsx', // 1
-  'src/components/account/NotificationPreferences.tsx', // 1
   'src/components/assistant/AiUsagePanel.tsx', // 1
   'src/components/assistant/AssistantHost.tsx', // 2
   'src/components/assistant/LocalVoiceDraft.tsx', // 1
@@ -50,8 +46,6 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/components/inventory/InventoryCookingSheet.tsx', // 1
   'src/components/inventory/InventoryRecovery.tsx', // 1
   'src/components/inventory/InventoryRestockSheet.tsx', // 1
-  'src/components/layout/CommandPalette.tsx', // 1
-  'src/components/layout/CommandPaletteHost.tsx', // 1
   'src/components/meals/BulkCookingPanel.tsx', // 3
   'src/components/meals/PreparedRecipe.tsx', // 1
   'src/components/meals/RecipeCollections.tsx', // 1
@@ -73,7 +67,7 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/lib/person-filter-preference.ts', // 1
 ]
 
-// react-hooks/refs: 301 findings left in 47 files (count per file).
+// react-hooks/refs: 298 findings left in 46 files (count per file).
 const REFS_TODO = [
   'src/components/assistant/AiUsagePanel.tsx', // 9
   'src/components/assistant/assistant-panel/AssistantChatTab.tsx', // 3
@@ -103,7 +97,6 @@ const REFS_TODO = [
   'src/components/inventory/InventoryRecovery.tsx', // 6
   'src/components/inventory/InventoryRestockSheet.tsx', // 6
   'src/components/inventory/use-food-barcode-camera.ts', // 1
-  'src/components/layout/pending-form-navigation.tsx', // 3
   'src/components/meals/AddToGroceriesButton.tsx', // 1
   'src/components/meals/BulkCookingPanel.tsx', // 5
   'src/components/meals/MealPrepActionSheet.tsx', // 6
