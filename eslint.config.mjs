@@ -35,7 +35,6 @@ const config = [
       'react-hooks/purity': 'off',
       'react-hooks/globals': 'off',
       'react-hooks/immutability': 'off',
-      'react-hooks/static-components': 'off',
       'react-hooks/use-memo': 'off',
       'react-hooks/preserve-manual-memoization': 'off',
       'react-hooks/incompatible-library': 'off',

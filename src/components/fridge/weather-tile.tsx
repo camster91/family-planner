@@ -13,6 +13,7 @@ import {
   Moon,
   Sun,
   type LucideIcon,
+  type LucideProps,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTodayBoardText } from '@/i18n/today-board'
@@ -43,6 +44,19 @@ export function iconFor(kind: WeatherIconKind, isDay = true): LucideIcon {
   }
 }
 
+/**
+ * Renders the icon for a weather kind. A component (rather than calling
+ * iconFor during render and using the result as a tag) so React sees a
+ * stable component type.
+ */
+export function WeatherIcon({
+  kind,
+  isDay = true,
+  ...props
+}: { kind: WeatherIconKind; isDay?: boolean } & LucideProps) {
+  return React.createElement(iconFor(kind, isDay), props)
+}
+
 /** "40% chance of rain" style line, only when there is a meaningful chance. */
 function precipitationText(chance: number | null, copy: ReturnType<typeof getWeatherCopy>): string | null {
   if (chance === null || chance < 20) return null
@@ -62,7 +76,6 @@ export function WeatherTile({ view }: { view: WeatherView }) {
   const displayLocale = useDisplayLocale()
   const copy = getWeatherCopy(locale)
   const text = useTodayBoardText()
-  const CurrentIcon = iconFor(weather.current.icon, weather.current.isDay)
   const unit = `°${weather.unit}`
   const precip = today ? precipitationText(today.precipitationChance, copy) : null
   return (
@@ -74,7 +87,7 @@ export function WeatherTile({ view }: { view: WeatherView }) {
       <h2 id="board-weather-title" className="sr-only">
         {copy.weatherIn(weather.label)}
       </h2>
-      <CurrentIcon className="h-8 w-8 shrink-0 text-label-primary md:h-10 md:w-10 2xl:h-14 2xl:w-14" aria-hidden="true" />
+      <WeatherIcon kind={weather.current.icon} isDay={weather.current.isDay} className="h-8 w-8 shrink-0 text-label-primary md:h-10 md:w-10 2xl:h-14 2xl:w-14" aria-hidden="true" />
       <div className="min-w-0">
         <p className="flex flex-wrap items-baseline gap-x-3">
           <span
