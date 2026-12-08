@@ -81,15 +81,12 @@ describe("lean feature defaults on D1 (O-38)", () => {
 
   it("a row inserted without features gets the lean blob from the column default", () => {
     d1.run('INSERT INTO "Family" (id, name, invite_code) VALUES (?, ?, ?)', "lean-coldefault", "lean-coldefault", "lean-coldefault");
-    // D1 difference: the 0001 column default predates the `assistant` key
-    // (Postgres' default has "assistant":false), so the stored blob omits it
-    // and normalizeFeatures reads it with its legacy default (on). No app path
-    // inserts a Family without `features` (family-create writes the blob, see
-    // the first test), so only the other sections are asserted here.
+    // The 0001 column default predates the `assistant` key; migration 0028
+    // adds "assistant":false to it, as Postgres' default stores.
     const stored = storedFeatures("lean-coldefault");
-    expect(stored).not.toHaveProperty("assistant");
+    expect(stored.assistant).toBe(false);
     expect(onKeys(stored)).toEqual(LEAN_ON);
-    expect({ ...stored, assistant: false }).toEqual(defaultFeatures());
+    expect(stored).toEqual(defaultFeatures());
   });
 
   it.each([
