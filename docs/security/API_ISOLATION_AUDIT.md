@@ -1,5 +1,9 @@
 # API household-isolation audit (issue #102)
 
+> PostgreSQL was retired on 2026-12-08; dated notes below that mention Postgres, migrate.js or PG suites are history.
+> Schema now lives in `database/cloudflare/`. The `*.integration` tests named in the tables were Postgres suites and
+> are removed; look for a `*.d1.test.ts` beside them.
+
 2026-10-20 restock integration source: the new body-based read-only review POST
 shares common paired-first auth, canonical inventory+lists authority, size/rate
 bounds and scope echo. Draft names are not put into URLs by modern clients.
@@ -205,8 +209,8 @@ when the caller's role may open the page the result links to (`src/lib/search-re
 teens and children get lists, list items and inventory only. Budget, messages, medical, locations, handoff,
 allowance, projects, rewards and wishlist are never searched. Results carry type, id, title, an optional plain
 subtitle, the link and (events/chores) a time; note bodies are matched but never returned, and members never carry
-an email. `%`, `_` and `\` in the words are escaped, because Prisma's `contains` does not escape LIKE wildcards
-(checked against Postgres). Tests: `src/app/api/search/__tests__/search.test.ts` (two households, roles, features,
+an email. `%`, `_` and `\` in the words are escaped (`escapeLikePattern` with `LIKE … ESCAPE '\'` in
+`src/lib/cloudflare/search.ts`). Tests: `src/app/api/search/__tests__/search.test.ts` (two households, roles, features,
 validation, limits, device) and the `search.d1.test.ts` (D1 harness).
 
 **Update 2026-09-29 (route inventory F-4): ICS calendar subscriptions (#232).** 5 handlers in 3 route files
@@ -476,7 +480,7 @@ recorded in route comments, as the de facto matrix.
 | /api/lists/items/[id] | DELETE | shared device refused first (403); family + `featureGate('lists')` | item `where { id, list: { family_id } }` via `deleteHouseholdListItem` (404, no existence leak) | P | none | lists/item-delete, list-item-delete.integration, device-route-allowlist | implemented (#289) |
 | /api/lists/items/from-recipe | POST | shared device refused first (403); family + `featureGate('meals')` + `featureGate('lists')` (#253) | recipe, meal, list each `where { id, family_id }` (404, no existence leak) | all | `ingredientIds` must belong to the recipe (400); ingredient rows come from the recipe, never from the body; `mealId` must use the recipe (400) | lists/from-recipe, lists/from-recipe.integration, device-route-allowlist | ok; `Idempotency-Key` required, records scoped to `user:<id>` + `family_id`; refusals not stored |
 | /api/lists/items/undo-add | POST | shared device refused first (403); family + `featureGate('lists')` (#253) | `IdempotencyRecord` `where { id, family_id, action }` (404); same user (403); rows filtered by `source_request_id`, `added_by`, list `family_id` | all (own request) | none | lists/from-recipe, lists/from-recipe.integration, device-route-allowlist | ok; 10-minute window (409) |
-| /api/lists/default-grocery | POST | family + `featureGate('lists')` (#253) | session family | P+T | none | lists/from-recipe, lists/from-recipe.integration | ok; advisory lock per household |
+| /api/lists/default-grocery | POST | family + `featureGate('lists')` (#253) | session family | P+T | none | lists/from-recipe, lists/from-recipe.d1 | ok; one D1 batch re-checks the lookup (read witness) and retries on conflict, so concurrent first calls make one list |
 | /api/lists/items/section | PATCH | shared device refused first (403); family + `featureGate('lists')` (#273) | item `where { id, list: { family_id } }` (404, no existence leak); override keyed by session family; `Ingredient` update `where { id, family_id }` | all | strict body (`itemId`, `section` enum or null); non-grocery list 400 | lists/sections, lists/sections.integration, device-route-allowlist | implemented (#273) |
 | /api/lists/section-sort | PATCH | shared device refused first (403); family + `featureGate('lists')` (#273) | list `where { id, family_id }` (404, no existence leak); update scoped by family | P+T | strict body (`listId`, `sortBySection`); non-grocery list 400 | lists/sections, lists/sections.integration, device-route-allowlist | implemented (#273) |
 | /api/locations | GET | jwt | where | P (was all) | none | locations/iso | fixed |
