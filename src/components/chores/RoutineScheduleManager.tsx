@@ -85,12 +85,33 @@ export default function RoutineScheduleManager({
     [discardDraft, setDiscardDraft] = React.useState(false),
     [adoptDraft, setAdoptDraft] = React.useState(false),
     [draftWriting, setDraftWriting] = React.useState(false);
+  // Render reads this mirror of the owned journals; the refs stay
+  // authoritative for async work.
+  const [storage, setStorage] = React.useState({
+    enabled: false,
+    uncertain: false,
+    conflict: false,
+    saved: false,
+  });
+  function publish() {
+    setStorage({
+      enabled: context.current?.enabled === true,
+      uncertain: Boolean(
+        store.current?.hasUncertainStorage() ||
+        drafts.current?.hasUncertainStorage(),
+      ),
+      conflict: Boolean(drafts.current?.hasConflict()),
+      saved:
+        draftRef.current !== null &&
+        (drafts.current?.isSaved(draftRef.current) ?? false),
+    });
+  }
   function setDraft(value: RoutineEditorDraft | null) {
     draftRef.current = value;
     setDraftState(value);
+    publish();
   }
-  const draftDirty =
-    draft !== null && !(drafts.current?.isSaved(draft) ?? false);
+  const draftDirty = draft !== null && !storage.saved;
   const navigation = usePendingFormNavigationController(
     saving || draftDirty || (authorized && editorOpen) || draftWriting,
     {
@@ -100,7 +121,7 @@ export default function RoutineScheduleManager({
       warnOnUnload: draftDirty || saving || draftWriting,
     },
   );
-  const available = authorized && context.current?.enabled === true;
+  const available = authorized && storage.enabled;
   const blocked = busy || entries.length > 0;
   useRoutineLinkNavigation(
     draftDirty || editorOpen || saving || draftWriting,
@@ -174,6 +195,7 @@ export default function RoutineScheduleManager({
     } finally {
       flight.current = false;
       if (mounted.current) {
+        publish();
         if (token === epoch.current) {
           setBusy(false);
           setSaving(false);
@@ -277,6 +299,7 @@ export default function RoutineScheduleManager({
           )
             return;
           if (JSON.stringify(saved) !== text) setDraft(saved);
+          else publish();
           setDraftWriting(false);
         })
         .catch((caught) => {
@@ -287,6 +310,7 @@ export default function RoutineScheduleManager({
             JSON.stringify(draftRef.current) !== text
           )
             return;
+          publish();
           setDraftWriting(false);
           setAuthorized(false);
           setNotice(
@@ -321,6 +345,7 @@ export default function RoutineScheduleManager({
     draftRef.current = null;
     if (mounted.current && token === epoch.current) {
       setDraftState(null);
+      publish();
       setDraftWriting(false);
     }
   }
@@ -579,8 +604,7 @@ export default function RoutineScheduleManager({
           >
             {t("retry")}
           </button>
-          {(store.current?.hasUncertainStorage() ||
-            drafts.current?.hasUncertainStorage()) && (
+          {storage.uncertain && (
             <button
               className="btn-ghost min-h-[44px]"
               disabled={busy}
@@ -597,6 +621,7 @@ export default function RoutineScheduleManager({
                     draftRef.current = restored;
                     if (!mounted.current || token !== epoch.current) return;
                     setDraftState(restored);
+                    publish();
                   }
                   if (!mounted.current || token !== epoch.current) return;
                   await load();
@@ -606,7 +631,7 @@ export default function RoutineScheduleManager({
               {t("recoverStorage")}
             </button>
           )}
-          {drafts.current?.hasConflict() && (
+          {storage.conflict && (
             <button
               className="btn-ghost min-h-[44px]"
               disabled={busy}
