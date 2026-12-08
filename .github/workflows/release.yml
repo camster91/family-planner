@@ -57,12 +57,16 @@ jobs:
         timeout-minutes: 6
         run: npm run dev:d1:smoke
 
-  build:
-    name: Build & Test
+  # Build & Test is split into parallel jobs (secret scan, typecheck, lint,
+  # unit tests, D1 tests) to cut wall time. The final "Build & Test" job below
+  # needs every one of them and fails unless all of them succeeded, so that
+  # check name (required by branch protection) still means "everything passed".
+  secret-scan:
+    name: Scan for secrets
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 15
     concurrency:
-      group: family-planner-build-${{ github.ref }}
+      group: family-planner-build-secrets-${{ github.ref }}
       cancel-in-progress: true
     steps:
       - name: Checkout
@@ -119,6 +123,69 @@ jobs:
             "$scanner" git . --config .gitleaks.toml --redact --verbose --no-banner --log-opts="$range"
           fi
 
+  # The typecheck configs, split across two jobs. Together they run exactly
+  # what npm run typecheck runs: generate the D1 read client, then
+  # typecheck:app, typecheck:tests and typecheck:e2e.
+  typecheck:
+    name: Typecheck (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: family-planner-build-typecheck-${{ matrix.part }}-${{ github.ref }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: app and e2e
+            scripts: typecheck:app typecheck:e2e
+          - part: tests
+            scripts: typecheck:tests
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Generate the D1 read client
+        run: npm run cloudflare:generate:reads
+
+      - name: Typecheck
+        env:
+          SCRIPTS: ${{ matrix.scripts }}
+        run: |
+          set -euo pipefail
+          for script in $SCRIPTS; do
+            npm run "$script"
+          done
+
+  # The short checks in one job: Prisma schema, lint, format, the D1 schema
+  # and identity smokes and the dependency audit.
+  lint:
+    name: Lint, format, D1 repositories and audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: family-planner-build-lint-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Setup Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
@@ -134,35 +201,14 @@ jobs:
       - name: Validate Prisma schema
         run: npx prisma validate
 
-      - name: Typecheck
-        run: npm run typecheck
+      - name: Generate the D1 read client
+        run: npm run cloudflare:generate:reads
 
       - name: Lint
         run: npm run lint
 
       - name: Format check
         run: npm run format:check
-
-      # The *.d1.test.ts suites run in their own step below. Four workers, as
-      # npm test runs locally.
-      - name: Test
-        run: >-
-          npm test -- --ci --maxWorkers=4 --no-watchman
-          --testPathIgnorePatterns /node_modules/ "\.d1\.test\.ts$"
-        env:
-          CI: "true"
-
-      # Route and library suites on D1: the real
-      # database/cloudflare migrations on in-memory node:sqlite behind the D1
-      # binding adapter in src/__tests__/helpers/d1-harness.ts.
-      # Needs the generated D1 read client (npm run typecheck generates it).
-      # Each file gets its own in-memory database, so files run in parallel.
-      - name: Test database-backed routes and libraries on D1
-        run: >-
-          npx jest --ci --maxWorkers=4 --no-watchman
-          --testPathPattern "\.d1\.test\.ts$"
-        env:
-          CI: "true"
 
       # Local workerd/D1 only: no network provider, credentials or household
       # data. These run the real D1 schema and identity repositories, which the
@@ -175,6 +221,147 @@ jobs:
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
 
-      # No separate Next.js build here: the Cloudflare build job in e2e.yml
-      # builds the production Worker (which includes the Next build) on every
-      # pull request and main push.
+  # Each Jest suite runs in two halves (--shard), each on its own runner. The
+  # two shards of a suite together select exactly the files the unsharded
+  # command selects. Jest's cache (content-addressed, so a stale one is safe)
+  # is restored from the latest main run and saved only on main pushes, so
+  # pull requests do not churn the repository's Actions cache.
+  unit-tests:
+    name: Unit tests (${{ matrix.shard }}/2)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    concurrency:
+      group: family-planner-build-unit-${{ matrix.shard }}-${{ github.ref }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Generate the D1 read client
+        run: npm run cloudflare:generate:reads
+
+      - name: Restore Jest cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/jest-cache
+          key: jest-unit-${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            jest-unit-${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+            jest-unit-${{ matrix.shard }}-${{ runner.os }}-
+
+      # The *.d1.test.ts suites run in the D1 tests jobs. Four workers, as
+      # npm test runs locally.
+      - name: Test
+        run: >-
+          npm test -- --ci --maxWorkers=4 --no-watchman
+          --cacheDirectory "${{ runner.temp }}/jest-cache" --shard=${{ matrix.shard }}/2
+          --testPathIgnorePatterns /node_modules/ "\.d1\.test\.ts$"
+        env:
+          CI: "true"
+
+      - name: Save Jest cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/jest-cache
+          key: jest-unit-${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+
+  # Route and library suites on D1: the real
+  # database/cloudflare migrations on in-memory node:sqlite behind the D1
+  # binding adapter in src/__tests__/helpers/d1-harness.ts.
+  # Needs the generated D1 read client.
+  # Each file gets its own in-memory database, so files run in parallel.
+  d1-tests:
+    name: D1 tests (${{ matrix.shard }}/2)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    concurrency:
+      group: family-planner-build-d1-${{ matrix.shard }}-${{ github.ref }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Generate the D1 read client
+        run: npm run cloudflare:generate:reads
+
+      - name: Restore Jest cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/jest-cache
+          key: jest-d1-${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            jest-d1-${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+            jest-d1-${{ matrix.shard }}-${{ runner.os }}-
+
+      - name: Test database-backed routes and libraries on D1
+        run: >-
+          npx jest --ci --maxWorkers=4 --no-watchman
+          --cacheDirectory "${{ runner.temp }}/jest-cache" --shard=${{ matrix.shard }}/2
+          --testPathPattern "\.d1\.test\.ts$"
+        env:
+          CI: "true"
+
+      - name: Save Jest cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/jest-cache
+          key: jest-d1-${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+
+  # The required check. always() makes it run even when a job above failed or
+  # was cancelled, and it passes only when every needed job succeeded, so a
+  # failed, cancelled or skipped job never reads as green.
+  # No separate Next.js build here: the Cloudflare build job in e2e.yml
+  # builds the production Worker (which includes the Next build) on every
+  # pull request and main push.
+  build:
+    name: Build & Test
+    if: always()
+    needs: [secret-scan, typecheck, lint, unit-tests, d1-tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every Build & Test job to succeed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'length == 5 and all(.[]; .result == "success")' > /dev/null
