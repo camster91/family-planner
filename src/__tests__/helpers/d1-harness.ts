@@ -489,10 +489,13 @@ export function failStatements(
  * Every row of every table, for asserting that a refused call changed
  * nothing: `expect(snapshotRows(d1)).toEqual(before)`.
  */
-export function snapshotRows(d1: Pick<SqliteD1, 'all'>): Record<string, Row[]> {
-  const tables = d1.all<{ name: string }>(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
-  )
+export function snapshotRows(d1: Pick<SqliteD1, 'all'>, options: { except?: string[] } = {}): Record<string, Row[]> {
+  const skip = new Set(options.except ?? [])
+  const tables = d1
+    .all<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
+    )
+    .filter(({ name }) => !skip.has(name))
   const out: Record<string, Row[]> = {}
   // Sorted in JS: some tables are WITHOUT ROWID, so there is no shared ORDER BY.
   const key = (row: Row) => JSON.stringify(row, (_k, v) => (typeof v === 'bigint' ? String(v) : v))
