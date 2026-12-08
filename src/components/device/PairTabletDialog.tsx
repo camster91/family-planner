@@ -140,6 +140,9 @@ export default function PairTabletDialog({
   const [error, setError] = React.useState<DeviceFeedback | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [now, setNow] = React.useState(() => Date.now());
+  const [retryState, setRetryState] = React.useState<
+    "idle" | "busy" | "failed"
+  >("idle");
   const labelRef = React.useRef<HTMLInputElement>(null);
   const digitsRef = React.useRef<HTMLInputElement>(null);
   const labelForDone = React.useRef(label);
@@ -204,10 +207,6 @@ export default function PairTabletDialog({
     }, 1000);
     return () => window.clearInterval(id);
   }, [open, expiresAt]);
-
-  const [retryState, setRetryState] = React.useState<
-    "idle" | "busy" | "failed"
-  >("idle");
 
   /** Recovery when the server did not remove the replaced tablet: a plain revoke, checked. */
   const removeOldNow = async () => {

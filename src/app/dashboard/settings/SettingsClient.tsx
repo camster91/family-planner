@@ -396,9 +396,38 @@ export default function SettingsClient({
     }
   };
 
+  const loadUserData = async () => {
+    // The first profile request controls the page-level loading shell. A
+    // retry happens after the Settings tree is mounted; keep its other
+    // sections mounted so one-shot OAuth feedback and drafts are not lost.
+    const showPageLoader = loading && profileLoadState === "loading";
+    if (showPageLoader) setLoading(true);
+    setProfileLoadState("loading");
+    setProfileLoadError(null);
+    try {
+      const res = await fetch("/api/users");
+      const data = await res.json().catch(() => null);
+      const profile = res.ok ? readUserProfilePayload(data) : null;
+      if (!profile) throw new Error("Invalid profile response");
+
+      setName(profile.name);
+      setEmail(profile.email ?? "");
+      setRole(profile.role);
+      setAge(profile.age === null ? "" : String(profile.age));
+      setProfileLoadState("ready");
+    } catch (err) {
+      console.error("Error loading user data:", err);
+      setProfileLoadState("error");
+      setProfileLoadError(settingsFeedback("profileLoadFailed"));
+    } finally {
+      if (showPageLoader) setLoading(false);
+    }
+  };
+
   // Load user data
   useEffect(() => {
     loadUserData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once on mount
   }, []);
 
   // The app version and build live in Help › diagnostics, not this footer.
@@ -515,34 +544,6 @@ export default function SettingsClient({
       setTimeout(() => setFeedCopied(false), 2000);
     } catch {
       setFeedError(settingsFeedback("copyFailed"));
-    }
-  };
-
-  const loadUserData = async () => {
-    // The first profile request controls the page-level loading shell. A
-    // retry happens after the Settings tree is mounted; keep its other
-    // sections mounted so one-shot OAuth feedback and drafts are not lost.
-    const showPageLoader = loading && profileLoadState === "loading";
-    if (showPageLoader) setLoading(true);
-    setProfileLoadState("loading");
-    setProfileLoadError(null);
-    try {
-      const res = await fetch("/api/users");
-      const data = await res.json().catch(() => null);
-      const profile = res.ok ? readUserProfilePayload(data) : null;
-      if (!profile) throw new Error("Invalid profile response");
-
-      setName(profile.name);
-      setEmail(profile.email ?? "");
-      setRole(profile.role);
-      setAge(profile.age === null ? "" : String(profile.age));
-      setProfileLoadState("ready");
-    } catch (err) {
-      console.error("Error loading user data:", err);
-      setProfileLoadState("error");
-      setProfileLoadError(settingsFeedback("profileLoadFailed"));
-    } finally {
-      if (showPageLoader) setLoading(false);
     }
   };
 

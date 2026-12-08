@@ -232,6 +232,34 @@ export default function CalendarSyncSection({
     }
   }, []);
 
+  const openPicker = async (c: Connection) => {
+    setBusy(`pick:${c.id}`);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/calendar/sync-connections/${encodeURIComponent(c.id)}/calendars`,
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(settingsResponseError(data.error, "pickerFailed"));
+        return;
+      }
+      if (!Array.isArray(data.calendars) || !data.calendars.every(isRemoteCalendar) ||
+          new Set(data.calendars.map((item: RemoteCalendar) => item.id)).size !== data.calendars.length) {
+        setError(settingsFeedback("pickerFailed"));
+        return;
+      }
+      const cals: RemoteCalendar[] = data.calendars;
+      const initial =
+        c.calendar_id ?? cals.find((x) => x.primary)?.id ?? cals[0]?.id ?? "";
+      setPicking({ id: c.id, calendars: cals, value: initial });
+    } catch {
+      setError(settingsFeedback("pickerFailed"));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   useEffect(() => {
     let outcome: string | null = null;
     try {
@@ -303,34 +331,6 @@ export default function CalendarSyncSection({
       window.location.assign(data.authorize_url);
     } catch {
       setError(settingsFeedback("connectFailed"));
-      setBusy(null);
-    }
-  };
-
-  const openPicker = async (c: Connection) => {
-    setBusy(`pick:${c.id}`);
-    setError(null);
-    try {
-      const res = await fetch(
-        `/api/calendar/sync-connections/${encodeURIComponent(c.id)}/calendars`,
-      );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(settingsResponseError(data.error, "pickerFailed"));
-        return;
-      }
-      if (!Array.isArray(data.calendars) || !data.calendars.every(isRemoteCalendar) ||
-          new Set(data.calendars.map((item: RemoteCalendar) => item.id)).size !== data.calendars.length) {
-        setError(settingsFeedback("pickerFailed"));
-        return;
-      }
-      const cals: RemoteCalendar[] = data.calendars;
-      const initial =
-        c.calendar_id ?? cals.find((x) => x.primary)?.id ?? cals[0]?.id ?? "";
-      setPicking({ id: c.id, calendars: cals, value: initial });
-    } catch {
-      setError(settingsFeedback("pickerFailed"));
-    } finally {
       setBusy(null);
     }
   };

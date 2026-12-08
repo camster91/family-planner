@@ -77,7 +77,7 @@ export function AssistantChatTab({
   chosenSubject,
   profileRecurrencePaused,
   canChat,
-  voiceStartedText,
+  voiceStartedText: voiceStartedTextRef,
   voice,
   close,
   t,
@@ -102,7 +102,7 @@ export function AssistantChatTab({
   details,
   lock,
   textRef,
-  lastTodayRequest,
+  lastTodayRequest: lastTodayRequestRef,
   features,
   send,
   refreshTodayContext,
@@ -147,7 +147,7 @@ export function AssistantChatTab({
           </p>
           <button
             type="button"
-            disabled={busy || !lastTodayRequest.current}
+            disabled={busy || !lastTodayRequestRef.current}
             onClick={() => void refreshTodayContext()}
             className={`${target} bg-surface-fill`}
           >
@@ -264,7 +264,7 @@ export function AssistantChatTab({
               window.dispatchEvent(
                 new Event("herewoven:voice-input-start"),
               );
-              voiceStartedText.current = textRef.current;
+              voiceStartedTextRef.current = textRef.current;
               voice.start();
             }}
             aria-pressed={voice.listening}
@@ -286,7 +286,7 @@ export function AssistantChatTab({
               setFailedChat(null);
               setActionRecovery(null);
               setTodayFreshness(null);
-              lastTodayRequest.current = null;
+              lastTodayRequestRef.current = null;
             }}
             className={`${target} bg-surface-fill`}
           >
