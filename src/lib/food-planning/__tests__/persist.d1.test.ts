@@ -16,7 +16,7 @@ import { useD1 } from "@/__tests__/helpers/d1-harness";
 import { defaultFeatures } from "@/lib/features";
 import { applyD1FoodPlan, reviewD1FoodPlanWrite } from "@/lib/cloudflare/food-planning";
 import { undoD1FoodGroceryAdd } from "@/lib/cloudflare/food-recovery";
-import { FOOD_APPLY_ACTION } from "../persist";
+import { FOOD_APPLY_ACTION } from "../apply-contract";
 import { foodApplyReceipt, reviewedFoodWrite, type ReviewedFoodWrite } from "../apply-contract";
 
 const FAMILY = "food-save-d1-family";
