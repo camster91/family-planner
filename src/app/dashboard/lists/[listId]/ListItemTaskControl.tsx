@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { useTranslation } from "@/i18n";
 import { listTasksMessages, type ListTasksMessage } from "@/i18n/list-tasks";
@@ -51,11 +51,13 @@ export function ListItemTaskControl({ itemId, itemName, initial, canEdit, disabl
 
   // A refreshed list can bring a newer owner or due date (set on another
   // device). Follow it rather than keeping the first value seen.
+  // Compared by value, not identity (previous-value pattern).
   const initialKey = JSON.stringify(initial ?? null);
-  useEffect(() => {
+  const [shownInitialKey, setShownInitialKey] = useState(initialKey);
+  if (shownInitialKey !== initialKey) {
+    setShownInitialKey(initialKey);
     setTask(initial ?? { owner: null, due: null });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by value, not identity
-  }, [initialKey]);
+  }
 
   const begin = () => {
     setOwner(task.owner ? key(task.owner) : "");

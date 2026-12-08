@@ -22,8 +22,11 @@ export function useListVersionSync({
 }) {
   const active = React.useRef(false);
   const contextKey = `${listId}?${versionQuery ?? ""}`;
+  // Compared after a version check settles; kept current before then.
   const currentContext = React.useRef(contextKey);
-  currentContext.current = contextKey;
+  React.useLayoutEffect(() => {
+    currentContext.current = contextKey;
+  });
   React.useEffect(() => {
     active.current = true;
     return () => {

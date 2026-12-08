@@ -5,7 +5,8 @@ import { useTranslation } from "@/i18n";
 import type { GroceryMessage } from "@/i18n/grocery-controls";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
-import { getPersonQueue } from "@/lib/person-queue-browser";
+import { usePersonQueue } from "../use-person-queue";
+import { useBrowserOnline } from "./use-browser-online";
 import {
   QueueError,
   type OfflineQueue,
@@ -33,14 +34,14 @@ export function PersonGroceryAdd({
   const refresh = React.useRef(router.refresh);
   refresh.current = router.refresh;
   const queueRef = React.useRef<OfflineQueue | null>(null);
-  const [queue, setQueue] = React.useState<OfflineQueue | null>(null);
+  const queue = usePersonQueue(userId);
   const submitting = React.useRef(false);
   const [text, setText] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [ops, setOps] = React.useState<PersonGroceryAddOperation[]>([]);
   const [notice, setNotice] = React.useState<GroceryMessage | null>(null);
   const [error, setError] = React.useState<GroceryMessage | null>(null);
-  const [online, setOnline] = React.useState(true);
+  const online = useBrowserOnline();
   const [signedOut, setSignedOut] = React.useState(false);
   const [storageReadError, setStorageReadError] = React.useState(false);
   // The queue performs an ownership-aware storage read before it can safely
@@ -50,11 +51,13 @@ export function PersonGroceryAdd({
   const mounted = React.useRef(false);
   const generation = React.useRef(0);
 
-  React.useEffect(() => {
-    const effectGeneration = generation;
-    mounted.current = true;
-    generation.current++;
-    submitting.current = false;
+  // Another person, list or notice mode starts from a fresh field and an
+  // unsettled queue (previous-value pattern: reset while rendering). The
+  // effect below retires the old submit and reads the queue again.
+  const scopeKey = JSON.stringify([userId, listId, showCompatibilityNotice]);
+  const [shownScopeKey, setShownScopeKey] = React.useState(scopeKey);
+  if (shownScopeKey !== scopeKey) {
+    setShownScopeKey(scopeKey);
     setBusy(false);
     setText("");
     setError(null);
@@ -62,9 +65,15 @@ export function PersonGroceryAdd({
     setSignedOut(false);
     setStorageReadError(false);
     setQueueReady(false);
-    const queue = getPersonQueue(userId);
+  }
+
+  React.useEffect(() => {
+    if (!queue) return;
+    const effectGeneration = generation;
+    mounted.current = true;
+    generation.current++;
+    submitting.current = false;
     queueRef.current = queue;
-    setQueue(queue);
     let active = true;
     const update = () => {
       if (active) setStorageReadError(queue.hasStorageReadError());
@@ -122,23 +131,16 @@ export function PersonGroceryAdd({
           setQueueReady(true);
         }
       });
-    const connection = () => setOnline(navigator.onLine !== false);
-    connection();
-    window.addEventListener("online", connection);
-    window.addEventListener("offline", connection);
     return () => {
       active = false;
       mounted.current = false;
       effectGeneration.current++;
       unsubscribe();
       queueRef.current = null;
-      setQueue(null);
       setQueueReady(false);
       setStorageReadError(false);
-      window.removeEventListener("online", connection);
-      window.removeEventListener("offline", connection);
     };
-  }, [userId, listId, showCompatibilityNotice]);
+  }, [queue, listId, showCompatibilityNotice]);
 
   const submit = async () => {
     const content = text.trim();

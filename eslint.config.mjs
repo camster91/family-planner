@@ -4,16 +4,9 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 const globLiteral = (path) => path.replace(/[[\]]/g, '\\$&')
 
 // React Compiler lint backlog: files not yet reviewed for these rules.
-// react-hooks/set-state-in-effect: 125 findings left in 95 files (count per file).
+// react-hooks/set-state-in-effect: 116 findings left in 86 files (count per file).
 const SET_STATE_IN_EFFECT_TODO = [
   'src/app/dashboard/inventory/InventoryClient.tsx', // 1
-  'src/app/dashboard/lists/ListsClient.tsx', // 1
-  'src/app/dashboard/lists/PendingTickRecovery.tsx', // 1
-  'src/app/dashboard/lists/[listId]/ListDetailClient.tsx', // 1
-  'src/app/dashboard/lists/[listId]/ListItemTaskControl.tsx', // 1
-  'src/app/dashboard/lists/[listId]/PersonGroceryAdd.tsx', // 1
-  'src/app/dashboard/lists/[listId]/use-list-item-sync.ts', // 1
-  'src/app/dashboard/lists/create/CreateListForm.tsx', // 1
   'src/app/dashboard/locations/page.tsx', // 1
   'src/app/dashboard/meals/explore/ExploreClient.tsx', // 1
   'src/app/dashboard/messages/page.tsx', // 1
@@ -33,8 +26,6 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/app/dashboard/settings/imports/ImportsClient.tsx', // 1
   'src/app/dashboard/sick-days/page.tsx', // 1
   'src/app/dashboard/travel/page.tsx', // 2
-  'src/app/handoff/[token]/HandoffClient.tsx', // 1
-  'src/app/join/page.tsx', // 1
   'src/components/account/DeleteAccountDialog.tsx', // 1
   'src/components/account/LazyDeleteAccountDialog.tsx', // 1
   'src/components/account/LazyNotificationPreferences.tsx', // 1
@@ -103,13 +94,8 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/lib/person-filter-preference.ts', // 1
 ]
 
-// react-hooks/refs: 357 findings left in 64 files (count per file).
+// react-hooks/refs: 351 findings left in 59 files (count per file).
 const REFS_TODO = [
-  'src/app/dashboard/lists/PendingTickRecovery.tsx', // 1
-  'src/app/dashboard/lists/[listId]/ListDetailClient.tsx', // 1
-  'src/app/dashboard/lists/[listId]/use-list-item-sync.ts', // 1
-  'src/app/dashboard/lists/[listId]/use-list-version-sync.ts', // 1
-  'src/app/dashboard/lists/create/CreateListForm.tsx', // 2
   'src/app/dashboard/locations/page.tsx', // 1
   'src/app/dashboard/meals/explore/ExploreClient.tsx', // 10
   'src/app/dashboard/meals/recipes/[id]/page.tsx', // 3

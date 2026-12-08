@@ -168,6 +168,26 @@ interface ListDetailClientProps {
 // Component
 // -----------------------------------------------------------------------
 
+/**
+ * Buttons by key, filled by React's ref callbacks at commit and read only to
+ * move focus from an event handler, never during render.
+ */
+function useButtonsByKey() {
+  const buttons = React.useRef(new Map<string, HTMLButtonElement>());
+  return React.useMemo(
+    () => ({
+      remember(key: string, node: HTMLButtonElement | null) {
+        if (node) buttons.current.set(key, node);
+        else buttons.current.delete(key);
+      },
+      focus(key: string) {
+        buttons.current.get(key)?.focus();
+      },
+    }),
+    [],
+  );
+}
+
 export default function ListDetailClient({
   version,
   generatedAt,
@@ -191,7 +211,8 @@ export default function ListDetailClient({
   // The one row whose "•••" actions are open, and each row's "•••" button so
   // closing the actions can put focus back on it.
   const [openMenu, setOpenMenu] = React.useState<string | null>(null);
-  const moreButtons = React.useRef(new Map<string, HTMLButtonElement>());
+  // Row "More" buttons, kept by item so closing a menu returns focus.
+  const moreButtons = useButtonsByKey();
   // Idempotency keys for a several-items add, kept per item until it is saved
   // so retrying the rest after a failure cannot add an item twice.
   const addKeys = React.useRef(new Map<string, string>());
@@ -326,10 +347,23 @@ export default function ListDetailClient({
     }
   }, [initialItems, sync.operations, partialPage, heldDeletes]);
 
-  React.useEffect(() => {
+  // New saved sort settings from the server replace the local ones while
+  // rendering (previous-value pattern).
+  const [shownSectionSort, setShownSectionSort] = React.useState({
+    enabled: sectionSort.enabled,
+    overrides: sectionSort.overrides,
+  });
+  if (
+    shownSectionSort.enabled !== sectionSort.enabled ||
+    shownSectionSort.overrides !== sectionSort.overrides
+  ) {
+    setShownSectionSort({
+      enabled: sectionSort.enabled,
+      overrides: sectionSort.overrides,
+    });
     setSortBySection(sectionSort.enabled);
     setOverrides(sectionSort.overrides);
-  }, [sectionSort.enabled, sectionSort.overrides]);
+  }
 
   const displayChecked = (item: Item) =>
     sync.stateFor(item.id)?.payload.checked ?? item.checked;
@@ -835,41 +869,50 @@ export default function ListDetailClient({
     const live = !item.removedElsewhere && !item.deleteUnknown;
     // Edit, Move to section and Delete live behind one "•••" per row so the
     // item name keeps the full row width. A child's rows only tick.
-    const actions: ListItemAction[] = [];
-    if (canEditItems && isGrocery && item.updated_at && live)
-      actions.push({
-        key: "edit",
-        label: text("edit"),
-        ariaLabel: text("editLabel", { item: item.content }),
-        disabled: Boolean(op),
-        dialog: true,
-        onSelect: () =>
-          setEditTarget({
-            id: item.id,
-            content: item.content,
-            quantity: item.quantity,
-            updated_at: item.updated_at!,
-          }),
-      });
-    if (canEditItems && storeSort && !checked && live)
-      actions.push({
-        key: "move",
-        label: text("moveToSection"),
-        ariaLabel: storeText("moveItem", { item: item.content }),
-        dialog: true,
-        testId: "move-section",
-        onSelect: () => openMove(item),
-      });
-    if (canDeleteItems && live)
-      actions.push({
-        key: "delete",
-        label: text("delete"),
-        ariaLabel: text("deleteLabel", { item: item.content }),
-        disabled: Boolean(op),
-        danger: true,
-        onSelect: () => void handleDeleteItem(item.id),
-      });
-    const menuOpen = openMenu === item.id && actions.length > 0;
+    const canEditRow = Boolean(
+      canEditItems && isGrocery && item.updated_at && live,
+    );
+    const canMoveRow = Boolean(canEditItems && storeSort && !checked && live);
+    const canDeleteRow = Boolean(canDeleteItems && live);
+    // Whether the row has a menu at all, decided without reading the list of
+    // actions (their handlers are only for the open menu).
+    const hasActions = canEditRow || canMoveRow || canDeleteRow;
+    const editAction: ListItemAction = {
+      key: "edit",
+      label: text("edit"),
+      ariaLabel: text("editLabel", { item: item.content }),
+      disabled: Boolean(op),
+      dialog: true,
+      onSelect: () =>
+        setEditTarget({
+          id: item.id,
+          content: item.content,
+          quantity: item.quantity,
+          updated_at: item.updated_at!,
+        }),
+    };
+    const moveAction: ListItemAction = {
+      key: "move",
+      label: text("moveToSection"),
+      ariaLabel: storeText("moveItem", { item: item.content }),
+      dialog: true,
+      testId: "move-section",
+      onSelect: () => openMove(item),
+    };
+    const deleteAction: ListItemAction = {
+      key: "delete",
+      label: text("delete"),
+      ariaLabel: text("deleteLabel", { item: item.content }),
+      disabled: Boolean(op),
+      danger: true,
+      onSelect: () => void handleDeleteItem(item.id),
+    };
+    const actions: ListItemAction[] = [
+      ...(canEditRow ? [editAction] : []),
+      ...(canMoveRow ? [moveAction] : []),
+      ...(canDeleteRow ? [deleteAction] : []),
+    ];
+    const menuOpen = openMenu === item.id && hasActions;
     const menuId = `list-item-actions-${item.id}`;
     const toggleDisabled =
       item.removedElsewhere || item.deleteUnknown || sync.storageBlocked;
@@ -901,7 +944,7 @@ export default function ListDetailClient({
               }}
               className={cn(
                 "flex min-h-[52px] min-w-0 flex-1 items-start gap-3 py-3 pl-4 text-left",
-                actions.length > 0 ? "pr-1" : "pr-4",
+                hasActions ? "pr-1" : "pr-4",
                 "active:bg-[var(--surface-fill-secondary)] transition-colors duration-200",
                 "focus-visible:outline-none focus-visible:shadow-[var(--shadow-focus)]",
               )}
@@ -938,12 +981,9 @@ export default function ListDetailClient({
                 )}
               </span>
             </button>
-            {actions.length > 0 && (
+            {hasActions && (
               <ListItemMoreButton
-                ref={(node) => {
-                  if (node) moreButtons.current.set(item.id, node);
-                  else moreButtons.current.delete(item.id);
-                }}
+                ref={(node) => moreButtons.remember(item.id, node)}
                 label={text("more", { item: item.content })}
                 open={menuOpen}
                 controls={menuId}
@@ -958,7 +998,7 @@ export default function ListDetailClient({
               actions={actions}
               onClose={(restoreFocus) => {
                 setOpenMenu(null);
-                if (restoreFocus) moreButtons.current.get(item.id)?.focus();
+                if (restoreFocus) moreButtons.focus(item.id);
               }}
             />
           )}

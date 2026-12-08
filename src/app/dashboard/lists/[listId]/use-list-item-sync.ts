@@ -1,7 +1,8 @@
 'use client'
 
 import * as React from 'react'
-import { getPersonQueue } from '@/lib/person-queue-browser'
+import { usePersonQueue } from '../use-person-queue'
+import { useBrowserOnline } from './use-browser-online'
 import { QueueError, isCheckedOperation, type OfflineQueue, type CheckedQueuedOperation } from '@/lib/offline-queue'
 
 export type SyncNotice = 'queue-full' | 'signed-out' | 'dropped' | 'compatible-client' | null
@@ -13,21 +14,24 @@ export type SyncNotice = 'queue-full' | 'signed-out' | 'dropped' | 'compatible-c
  */
 export function useListItemSync(userId: string, onSynced: (itemId: string, checked: boolean, body: unknown) => void) {
   const [ops, setOps] = React.useState<CheckedQueuedOperation[]>([])
-  const [online, setOnline] = React.useState(true)
+  const online = useBrowserOnline()
   const [notice, setNotice] = React.useState<SyncNotice>(null)
   // False while storage refuses writes: queued ticks then live only in this page.
   const [durable, setDurable] = React.useState(true)
   const [pendingCount, setPendingCount] = React.useState(0)
   const queueRef = React.useRef<OfflineQueue | null>(null)
-  const [queueState, setQueueState] = React.useState<{ userId: string; queue: OfflineQueue } | null>(null)
+  const personQueue = usePersonQueue(userId)
   const [storageBlocked, setStorageBlocked] = React.useState(false)
+  // Read by queue events; kept current before any of them can arrive.
   const onSyncedRef = React.useRef(onSynced)
-  onSyncedRef.current = onSynced
+  React.useLayoutEffect(() => {
+    onSyncedRef.current = onSynced
+  })
 
   React.useEffect(() => {
-    const queue = getPersonQueue(userId)
+    if (!personQueue) return
+    const queue = personQueue
     queueRef.current = queue
-    setQueueState({ userId, queue })
     let active = true
     const unsubscribe = queue.subscribe((event) => {
       if (!active) return
@@ -55,17 +59,11 @@ export function useListItemSync(userId: string, onSynced: (itemId: string, check
         setNotice(previous => previous === 'signed-out' ? previous : 'dropped')
     })
 
-    const update = () => setOnline(navigator.onLine !== false)
-    update()
-    window.addEventListener('online', update)
-    window.addEventListener('offline', update)
     return () => {
       active = false
       unsubscribe()
-      window.removeEventListener('online', update)
-      window.removeEventListener('offline', update)
     }
-  }, [userId])
+  }, [personQueue])
 
   const latestByItem = React.useMemo(() => {
     const map = new Map<string, CheckedQueuedOperation>()
@@ -87,8 +85,8 @@ export function useListItemSync(userId: string, onSynced: (itemId: string, check
   }, [])
 
   return {
-    queue: queueState?.userId === userId ? queueState.queue : null,
-    storageBlocked: queueState?.userId === userId && storageBlocked,
+    queue: personQueue,
+    storageBlocked: personQueue !== null && storageBlocked,
     operations: ops,
     online,
     durable,
