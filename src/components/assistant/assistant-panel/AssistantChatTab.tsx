@@ -147,7 +147,7 @@ export function AssistantChatTab({
           </p>
           <button
             type="button"
-            disabled={busy || !lastTodayRequestRef.current}
+            disabled={busy || !todayFreshness}
             onClick={() => void refreshTodayContext()}
             className={`${target} bg-surface-fill`}
           >

@@ -43,10 +43,15 @@ export function AiUsagePanel({
   const { locale } = useTranslation(),
     es = locale === "es";
   const copy = (en: string, translated: string) => (es ? translated : en);
+  // The panel belongs to the identity it first rendered for.
   const scope = JSON.stringify(identity),
-    initial = React.useRef(scope),
+    [initialScope] = React.useState(scope),
     latest = React.useRef(scope);
-  latest.current = scope;
+  React.useLayoutEffect(() => {
+    latest.current = scope;
+  });
+  // Once the owner is gone or changed, the panel stays retired.
+  const [isRetired, setRetired] = React.useState(false);
   const owner = React.useRef<AiUsageReport["owner"] | null>(null),
     retired = React.useRef(false),
     epoch = React.useRef(0),
@@ -71,7 +76,7 @@ export function AiUsagePanel({
     if (
       busy ||
       retired.current ||
-      scope !== initial.current ||
+      scope !== initialScope ||
       document.visibilityState !== "visible"
     )
       return;
@@ -135,7 +140,7 @@ export function AiUsagePanel({
       );
       if (
         token !== epoch.current ||
-        latest.current !== initial.current ||
+        latest.current !== initialScope ||
         controller.signal.aborted ||
         document.visibilityState !== "visible"
       )
@@ -146,6 +151,7 @@ export function AiUsagePanel({
       }
       if ([401, 403].includes(result.response.status)) {
         retired.current = true;
+        setRetired(true);
         invalidate();
         throw new Error("Owner unavailable");
       }
@@ -157,6 +163,7 @@ export function AiUsagePanel({
         result.body.code === "AI_USAGE_OWNER_CHANGED"
       ) {
         retired.current = true;
+        setRetired(true);
         invalidate();
         return;
       }
@@ -172,6 +179,7 @@ export function AiUsagePanel({
         (prior && current.owner.generation !== prior.generation)
       ) {
         retired.current = true;
+        setRetired(true);
         invalidate();
         throw new Error("Owner changed");
       }
@@ -210,7 +218,7 @@ export function AiUsagePanel({
     // The controller belongs to its original server-provided parent identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope, refreshKey, invalidate]);
-  const valid = !retired.current && scope === initial.current;
+  const valid = !isRetired && scope === initialScope;
   const month =
     data?.days.filter((day) => day.day.startsWith(data.month)) ?? [];
   const attempts = month.reduce((n, d) => n + d.attempts, 0),

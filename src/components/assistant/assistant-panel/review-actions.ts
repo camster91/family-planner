@@ -28,6 +28,7 @@ export function createReviewActions(ctx: AssistantPanelController) {
     router,
     msg,
     reportRequest,
+    setReportPage,
     actionKey,
     monotonicNow,
     close,
@@ -206,6 +207,7 @@ export function createReviewActions(ctx: AssistantPanelController) {
       page: pathname,
     };
     const pendingReport = reportRequest.current;
+    setReportPage(pendingReport.page);
     try {
       const result = await requestOwnedJson(
         "/api/feedback",
@@ -236,6 +238,7 @@ export function createReviewActions(ctx: AssistantPanelController) {
       setTitle("");
       setDetails("");
       reportRequest.current = null;
+      setReportPage(null);
     } catch (e) {
       setError(toAssistantError(e, "reportSaveFailed"));
     } finally {

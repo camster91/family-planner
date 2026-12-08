@@ -4,18 +4,14 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 const globLiteral = (path) => path.replace(/[[\]]/g, '\\$&')
 
 // React Compiler lint backlog: files not yet reviewed for these rules.
-// react-hooks/set-state-in-effect: 56 findings left in 41 files (count per file).
+// react-hooks/set-state-in-effect: 52 findings left in 37 files (count per file).
 const SET_STATE_IN_EFFECT_TODO = [
   'src/app/dashboard/inventory/InventoryClient.tsx', // 1
   'src/app/dashboard/settings/CalendarFeedReview.tsx', // 1
   'src/app/dashboard/settings/CalendarSubscriptionsSection.tsx', // 1
   'src/app/dashboard/settings/CalendarSyncSection.tsx', // 1
   'src/app/dashboard/settings/SettingsClient.tsx', // 3
-  'src/components/assistant/AiUsagePanel.tsx', // 1
   'src/components/assistant/AssistantHost.tsx', // 2
-  'src/components/assistant/LocalVoiceDraft.tsx', // 1
-  'src/components/assistant/assistant-panel/use-assistant-panel-controller.ts', // 1
-  'src/components/assistant/use-voice-draft.ts', // 1
   'src/components/budget/BudgetDashboard.tsx', // 1
   'src/components/budget/TransactionForm.tsx', // 1
   'src/components/calendar/preparation/PreparationPicker.tsx', // 1
@@ -49,11 +45,8 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/components/onboarding/OnboardingFlow.tsx', // 1
 ]
 
-// react-hooks/refs: 278 findings left in 40 files (count per file).
+// react-hooks/refs: 262 findings left in 37 files (count per file).
 const REFS_TODO = [
-  'src/components/assistant/AiUsagePanel.tsx', // 9
-  'src/components/assistant/assistant-panel/AssistantChatTab.tsx', // 3
-  'src/components/assistant/assistant-panel/AssistantReportTab.tsx', // 4
   'src/components/calendar/CalendarReadScope.tsx', // 9
   'src/components/calendar/preparation/PreparationSheet.tsx', // 10
   'src/components/calendar/preparation/usePreparationSession.ts', // 2

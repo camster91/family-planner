@@ -11,6 +11,8 @@ type Props = Pick<
   | "setKind"
   | "msg"
   | "reportRequest"
+  | "reportPage"
+  | "setReportPage"
   | "busy"
   | "title"
   | "setTitle"
@@ -28,6 +30,8 @@ export function AssistantReportTab({
   setKind,
   msg,
   reportRequest: reportRequestRef,
+  reportPage,
+  setReportPage,
   busy,
   title,
   setTitle,
@@ -36,6 +40,11 @@ export function AssistantReportTab({
   receipt,
   saveReport,
 }: Props) {
+  // An edit makes a new report rather than a retry of the unsaved one.
+  const forgetUnsaved = () => {
+    reportRequestRef.current = null;
+    setReportPage(null);
+  };
   return (
     <form onSubmit={saveReport} className="space-y-4">
       <p className="text-sm text-label-secondary">{msg("reportIntro")}</p>
@@ -54,7 +63,7 @@ export function AssistantReportTab({
           value={kind}
           onChange={(e) => {
             setKind(e.target.value);
-            reportRequestRef.current = null;
+            forgetUnsaved();
           }}
           className="input-apple min-h-[44px] w-full"
         >
@@ -72,7 +81,7 @@ export function AssistantReportTab({
           value={title}
           onChange={(e) => {
             setTitle(e.target.value);
-            reportRequestRef.current = null;
+            forgetUnsaved();
           }}
           className="input-apple w-full"
         />
@@ -90,14 +99,14 @@ export function AssistantReportTab({
           value={details}
           onChange={(e) => {
             setDetails(e.target.value);
-            reportRequestRef.current = null;
+            forgetUnsaved();
           }}
           className="input-apple min-h-28 w-full"
         />
       </div>
       <p className="text-xs text-label-secondary">
         {msg("reportPage", {
-          pathname: reportRequestRef.current?.page ?? pathname,
+          pathname: reportPage ?? pathname,
         })}
       </p>
       <button

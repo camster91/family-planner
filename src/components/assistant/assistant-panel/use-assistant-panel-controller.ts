@@ -76,6 +76,8 @@ export function useAssistantPanelController({
     [reports, setReports] = React.useState<Report[]>([]),
     [reportsLoading, setReportsLoading] = React.useState(false),
     [reportsLoadFailed, setReportsLoadFailed] = React.useState(false);
+  // The page of a report whose save is being retried (shown in the form).
+  const [reportPage, setReportPage] = React.useState<string | null>(null);
   const reportRequest = React.useRef<{
     requestId: string;
     kind: string;
@@ -117,11 +119,14 @@ export function useAssistantPanelController({
     textRef.current = text;
   }, [text]);
   React.useEffect(() => onBusyChange(busy), [busy, onBusyChange]);
+  // A new Today lease starts current; the effect below ends it.
+  const [leaseShown, setLeaseShown] = React.useState(todayFreshness);
+  if (leaseShown !== todayFreshness) {
+    setLeaseShown(todayFreshness);
+    setTodayExpired(false);
+  }
   React.useEffect(() => {
-    if (!todayFreshness) {
-      setTodayExpired(false);
-      return;
-    }
+    if (!todayFreshness) return;
     visibilitySuspended.current = false;
     const update = () => {
       const now = monotonicNow();
@@ -134,14 +139,17 @@ export function useAssistantPanelController({
       );
       return now;
     };
-    const now = update();
-    const timer =
-      now === null
-        ? undefined
-        : window.setTimeout(
-            update,
-            Math.max(0, todayFreshness.leaseExpiresAt - now),
-          );
+    // Checked straight away (a lease that is already unusable ends at once)
+    // and again when it runs out.
+    const now = monotonicNow();
+    const timer = window.setTimeout(
+      update,
+      now === null ||
+        document.visibilityState !== "visible" ||
+        now < todayFreshness.leaseStartedAt
+        ? 0
+        : Math.max(0, todayFreshness.leaseExpiresAt - now),
+    );
     const onVisibilityChange = () => {
       if (document.visibilityState !== "visible") {
         visibilitySuspended.current = true;
@@ -158,7 +166,7 @@ export function useAssistantPanelController({
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
-      if (timer !== undefined) window.clearTimeout(timer);
+      window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [todayFreshness]);
@@ -267,6 +275,8 @@ export function useAssistantPanelController({
     chosenSubject,
     profileRecurrencePaused,
     reportRequest,
+    reportPage,
+    setReportPage,
     actionKey,
     canChat,
     monotonicNow,
