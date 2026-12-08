@@ -1,19 +1,20 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import type { EventNotificationFocus as Focus } from "@/lib/event-notification-focus";
 import { useCoreTranslation } from "@/i18n/core";
 import { calendarPageMessages } from "@/i18n/calendar-page";
 import { useDisplayLocale } from "@/components/ui/use-display-locale";
+import { useClientValue } from "@/components/ui/use-hydrated";
 /** Read-only event context; no source/edit/permission inference from the link. */
+function browserZone(): string {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
+}
 export function EventNotificationFocus({ target }: { target: Focus | null }) {
   const { t } = useCoreTranslation();
   const locale = useDisplayLocale();
-  const [zone, setZone] = useState("UTC");
+  const zone = useClientValue(browserZone, "UTC");
   const card = useRef<HTMLElement>(null);
-  useEffect(() => {
-    try { setZone(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"); } catch {}
-  }, []);
   useEffect(() => { card.current?.focus(); }, [target?.id]);
   const format = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: zone }).format(new Date(value));
   return <section ref={card} tabIndex={-1} aria-label={t("focusHeading", undefined, calendarPageMessages)}

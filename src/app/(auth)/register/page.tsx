@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useHydrated } from "@/components/ui/use-hydrated";
 import Link from "next/link";
 import { UserPlus, CheckCircle } from "lucide-react";
 import { useTranslation } from "@/i18n";
@@ -41,17 +42,17 @@ export default function RegisterPage() {
     role: string;
   } | null>(null);
   const [loading, setLoading] = useState(false);
-  const [hydrated, setHydrated] = useState(false);
+  // Do not allow a native pre-hydration submit to serialize passwords into
+  // a GET URL before React owns this form.
+  const hydrated = useHydrated();
   const [error, setError] = useState<AuthEntryFeedback | null>(null);
 
   useEffect(() => {
-    // Do not allow a native pre-hydration submit to serialize passwords into
-    // a GET URL before React owns this form.
-    setHydrated(true);
     const params = new URLSearchParams(window.location.search);
     const token = params.get("token");
     const pendingJoin = token ? null : pendingJoinPath(params.get("redirect"));
     if (pendingJoin) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the URL after hydration; the server render cannot see it
       setJoinPath(pendingJoin);
       rememberPendingJoin(pendingJoin);
     }

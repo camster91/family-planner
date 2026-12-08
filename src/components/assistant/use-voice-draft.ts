@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import type { VoiceErrorCode } from "@/i18n/assistant";
+import { useClientValue } from "@/components/ui/use-hydrated";
 type Recognition = {
   lang: string;
   continuous: boolean;
@@ -18,6 +19,11 @@ type VoiceWindow = Window & {
   SpeechRecognition?: new () => Recognition;
   webkitSpeechRecognition?: new () => Recognition;
 };
+
+function speechRecognitionAvailable(): boolean {
+  const w = window as VoiceWindow;
+  return Boolean(w.SpeechRecognition || w.webkitSpeechRecognition);
+}
 export function useVoiceDraft(
   enabled: boolean,
   onText: (text: string) => void,
@@ -25,18 +31,16 @@ export function useVoiceDraft(
   language?: string,
   maxListenMs?: number,
 ) {
-  const [supported, setSupported] = React.useState(false),
-    [listening, setListening] = React.useState(false);
+  const supported = useClientValue(speechRecognitionAvailable, false);
+  const [listening, setListening] = React.useState(false);
   const recognition = React.useRef<Recognition | null>(null);
   const deadline = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const textRef = React.useRef(onText),
     errorRef = React.useRef(onError);
-  textRef.current = onText;
-  errorRef.current = onError;
-  React.useEffect(() => {
-    const w = window as VoiceWindow;
-    setSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
-  }, []);
+  React.useLayoutEffect(() => {
+    textRef.current = onText;
+    errorRef.current = onError;
+  });
   const stop = React.useCallback(() => {
     if (deadline.current !== null) clearTimeout(deadline.current);
     deadline.current = null;

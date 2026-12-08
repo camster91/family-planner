@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useHydrated } from "@/components/ui/use-hydrated";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Eye, EyeOff, KeyRound } from "lucide-react";
@@ -19,17 +20,13 @@ function ResetPasswordForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [hydrated, setHydrated] = useState(false);
+  // Native submission stays disabled until React owns the form.
+  const hydrated = useHydrated();
   const [error, setError] = useState<RecoveryFeedback | null>(null);
   const [success, setSuccess] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
-
-  useEffect(() => {
-    // Keep the native fallback from submitting a password before hydration.
-    setHydrated(true);
-  }, []);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();

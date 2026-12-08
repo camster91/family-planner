@@ -19,6 +19,7 @@ import { useDisplayLocale } from "@/components/ui/use-display-locale";
 import * as React from "react";
 import { newIdempotencyKey, IDEMPOTENCY_HEADER } from "@/lib/idempotency-key";
 import { useOnline } from "@/components/ui/use-online";
+import { useClientValue } from "@/components/ui/use-hydrated";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_MORNING_SUMMARY,
@@ -141,13 +142,9 @@ export default function NotificationPreferences({
   const [quietSaving, setQuietSaving] = React.useState(false);
   const [summarySaving, setSummarySaving] = React.useState(false);
   const [quietError, setQuietError] = React.useState<string | null>(null);
-  const [timeZone, setTimeZone] = React.useState<string | null>(null);
+  // Read on the client only, so the server render and hydration match.
+  const timeZone = useClientValue(browserTimeZone, null);
   const idBase = React.useId();
-
-  // Read after mount so the server render and the first client render match.
-  React.useEffect(() => {
-    setTimeZone(browserTimeZone());
-  }, []);
 
   const fetchPrefs = React.useCallback(async () => {
     setLoad({ state: "loading" });

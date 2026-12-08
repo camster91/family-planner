@@ -30,10 +30,19 @@ export default function ReviewInbox({
   const [captureOpened, setCaptureOpened] = React.useState<string | null>(
     page.source === "capture" ? identityKey : null,
   );
-  React.useEffect(() => {
-    if (page.source === "capture") setCaptureOpened(identityKey);
-  }, [page.source, identityKey]);
-  React.useEffect(() => setWindow(0), [page]);
+  // Adjust state while rendering when the page or identity changes (React's
+  // "storing information from previous renders" pattern), not in an effect.
+  const captureKey = page.source === "capture" ? identityKey : null;
+  const [seenCaptureKey, setSeenCaptureKey] = React.useState(captureKey);
+  if (captureKey !== seenCaptureKey) {
+    setSeenCaptureKey(captureKey);
+    if (captureKey !== null) setCaptureOpened(captureKey);
+  }
+  const [seenPage, setSeenPage] = React.useState(page);
+  if (page !== seenPage) {
+    setSeenPage(page);
+    setWindow(0);
+  }
   const shown = page.items.slice(window, window + 5);
   const navigate = (
     event: React.MouseEvent<HTMLAnchorElement>,

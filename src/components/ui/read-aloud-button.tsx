@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useClientValue } from "./use-hydrated";
 import { Volume2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCoreI18n } from "@/i18n/core";
@@ -35,8 +36,7 @@ export function ReadAloudButton({
   className?: string;
 }) {
   const { locale } = useCoreI18n();
-  const [supported, setSupported] = React.useState(false);
-  React.useEffect(() => setSupported(canSpeak()), []);
+  const supported = useClientValue(canSpeak, false);
   if (!supported || !text.trim()) return null;
   return (
     <button

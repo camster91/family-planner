@@ -33,6 +33,7 @@ function VerifyEmailConfirm() {
   const [state, setState] = useState<State>("idle");
   // A family code kept from sign-up (this browser only): sign-in returns to it.
   const [joinPath, setJoinPath] = useState<string | null>(null);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- reads browser storage after hydration; the server render cannot see it
   useEffect(() => setJoinPath(readPendingJoin()), []);
 
   const confirm = async () => {
