@@ -318,6 +318,7 @@ export function useD1(options: { env?: Record<string, unknown>; perFile?: boolea
     current?.sql.close()
     current = createSqliteD1()
     setCloudflareTestEnv({ ...(options.env ?? {}), DB: current.db })
+    activeContext = context
   }
   beforeAll(() => {
     process.env.HEREWOVEN_STORAGE = 'd1'
@@ -327,6 +328,7 @@ export function useD1(options: { env?: Record<string, unknown>; perFile?: boolea
   afterAll(() => {
     current?.sql.close()
     current = null
+    if (activeContext === context) activeContext = null
     setCloudflareTestEnv(null)
     if (priorStorage === undefined) delete process.env.HEREWOVEN_STORAGE
     else process.env.HEREWOVEN_STORAGE = priorStorage
@@ -346,6 +348,17 @@ export function useD1(options: { env?: Record<string, unknown>; perFile?: boolea
   } as unknown as D1TestContext
   context.seed = seeder(context)
   return context
+}
+
+// The useD1 context whose database is open right now. Shared fixture helpers
+// with a synchronous, context-free API (helpers/device.ts, the calendar-import
+// fixtures) seed through it.
+let activeContext: D1TestContext | null = null
+
+/** The open useD1 database; throws when the file did not call useD1(). */
+export function activeD1(): D1TestContext {
+  if (!activeContext) throw new Error('activeD1: no D1 harness database is open (call useD1() in this test file and seed from a test or hook)')
+  return activeContext
 }
 
 // ---------------------------------------------------------------------------
