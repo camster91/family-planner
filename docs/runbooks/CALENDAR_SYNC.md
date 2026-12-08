@@ -128,18 +128,15 @@ If the Settings card does not appear after the restart, look in the app logs for
 - To also delete the stored tokens (cannot be undone; a production data change, so Cameron approves it first):
   `UPDATE "CalendarConnection" SET access_token_enc = NULL, refresh_token_enc = NULL, status = 'reauth_required';`
 
-## How syncing is started (no scheduled job)
+## How syncing is started
 
-There is no cron job and none is needed to turn this on (`AGENTS.md` forbids adding one without approval). A
-calendar syncs when:
+A calendar syncs when someone presses **Sync now** in Settings (any parent; at most 6 times in 10 minutes per
+calendar). Opening the calendar page no longer starts a sync (that only worked on the retired PostgreSQL path).
 
-- someone presses **Sync now** in Settings (any parent; at most 6 times in 10 minutes per calendar), or
-- anyone signed in opens the family calendar page (`/dashboard/calendar`) and that calendar has not synced in the last
-  5 minutes. The sync runs after the page is sent, so the page is not slower.
-
-So a change made in Google shows up the next time someone opens the calendar page. The fridge tablet's home screen
-does not start a sync. Keeping calendars fresh with nobody using the app would need a scheduled job; that is not
-built and needs Cameron's approval first.
+The daily cron (`/api/cron/recurring-chores`, 09:00 UTC) can also sync every calendar that has not synced in 12
+hours, but only when the Worker variable `CALENDAR_AUTO_SYNC_ENABLED` is exactly `1`. It is off by default and is
+an owner decision: see "Daily background sync" in `docs/product/CALENDAR_INTEROPERABILITY.md`. Adding any other
+schedule needs Cameron's approval (`AGENTS.md`).
 
 ## Disconnect and revoked access
 
@@ -171,8 +168,8 @@ Each connection gets a health (`src/lib/calendar-sync/health.ts`):
 | `stale` | says "ok" but no successful sync for 7 days (sync is not running) | yes |
 | `ok` / `setup` | syncing, one or two passing errors, or no calendar chosen yet | no |
 
-Syncs only run when someone opens the calendar or presses **Sync now** (no scheduler), so the limits count
-attempts, not hours.
+Syncs only run when someone presses **Sync now** (or once a day, if the daily sync switch is on), so the limits
+count attempts, not hours.
 
 - **Parents:** a banner on Today (not fridge mode) and on Calendar, and a notice at the top of Settings →
   Connected calendars, with **Reconnect** (only the person who connected it can reconnect). Teens, children and the

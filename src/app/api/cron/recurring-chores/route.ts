@@ -6,6 +6,11 @@ import { getD1Database } from "@/lib/cloudflare/database";
 import { expandAllD1RecurringChores } from "@/lib/cloudflare/recurring-chores";
 import { pruneAllD1LegacyAnalytics } from "@/lib/cloudflare/legacy-analytics";
 import { cleanupRateLimits } from "@/lib/rate-limit-db";
+import {
+  isCalendarAutoSyncEnabled,
+  refreshStaleD1CalendarConnections,
+  type CalendarAutoSyncReport,
+} from "@/lib/cloudflare/calendar-auto-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +18,9 @@ export const dynamic = "force-dynamic";
 // and delete every household's legacy page-visit rows past their 90-day
 // retention (src/lib/legacy-analytics.ts) and expired rate-limit counters,
 // whose keys hold IP and email addresses (src/lib/rate-limit-db.ts). The
-// privacy page promises both.
+// privacy page promises both. When CALENDAR_AUTO_SYNC_ENABLED is exactly "1"
+// it also refreshes stale two-way calendar connections
+// (src/lib/cloudflare/calendar-auto-sync.ts); off by default.
 // Requires x-cron-secret header matching CRON_SECRET env var
 export async function POST(request: NextRequest) {
   try {
@@ -96,13 +103,35 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Calendar refresh, off unless the owner turns it on. Like the
+    // housekeeping above, a failure is logged and reported, never allowed to
+    // hide the expansion results. Per-connection provider errors are normal
+    // (they show up in Settings) and only appear in the counts.
+    const calendarAutoSyncEnabled = isCalendarAutoSyncEnabled();
+    let calendarAutoSync: CalendarAutoSyncReport | null = null;
+    if (calendarAutoSyncEnabled) {
+      try {
+        calendarAutoSync = await refreshStaleD1CalendarConnections();
+      } catch (error) {
+        logRouteError(
+          "POST /api/cron/recurring-chores (calendar auto-sync)",
+          error,
+          requestId,
+        );
+      }
+    }
+
     return NextResponse.json({
       success:
         failed === 0 &&
         legacyAnalyticsPruned !== null &&
-        rateLimitsCleared !== null,
+        rateLimitsCleared !== null &&
+        (!calendarAutoSyncEnabled || calendarAutoSync !== null),
       legacyAnalyticsPruned,
       rateLimitsCleared,
+      calendarAutoSync: calendarAutoSyncEnabled
+        ? calendarAutoSync
+        : { skipped: "disabled" },
       processed,
       failed,
       families: results.length,

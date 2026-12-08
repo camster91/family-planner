@@ -6,9 +6,9 @@
 // few columns. No ids, names, emails or event content pass through here.
 //
 // Thresholds follow how sync is started (docs/runbooks/CALENDAR_SYNC.md):
-// there is no scheduler, a calendar syncs when someone opens the family
-// calendar (at most every 5 minutes) or presses "Sync now". So failures are
-// counted per attempt, not per hour:
+// a calendar syncs when a parent presses "Sync now", or once a day from the
+// cron when CALENDAR_AUTO_SYNC_ENABLED is "1". So failures are counted per
+// attempt, not per hour:
 // - reauth_required is shown at once: it never heals without the member.
 // - Other errors (network, rate limit, timeout) are often transient. They
 //   are shown after FAILING_AFTER_FAILURES attempts in a row fail, or once

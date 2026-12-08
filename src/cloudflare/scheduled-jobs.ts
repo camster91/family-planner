@@ -5,7 +5,9 @@
 //
 // Only /api/cron/recurring-chores is scheduled. It creates the day's recurring
 // chores and does the retention clean-up the privacy page promises (legacy
-// page-visit rows after 90 days, expired rate-limit rows). The morning-summary
+// page-visit rows after 90 days, expired rate-limit rows). When the Worker
+// variable CALENDAR_AUTO_SYNC_ENABLED is exactly "1" (off by default) the same
+// route also syncs stale calendar connections. The morning-summary
 // route sends email and stays unscheduled until the owner decides otherwise.
 
 export const SCHEDULED_CRON_PATH = "/api/cron/recurring-chores";
