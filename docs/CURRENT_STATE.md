@@ -57,9 +57,8 @@ One page. Update it when something here stops being true; put history in
   runs Postgres. None of these are required checks yet (launch checklist
   row 8).
 - Lint: the React Compiler rules `static-components`, `immutability`,
-  `globals` and `purity` are on with no findings. `set-state-in-effect` and
-  `refs` are on with per-file backlog lists (`SET_STATE_IN_EFFECT_TODO` and
-  `REFS_TODO` in `eslint.config.mjs`).
+  `globals`, `purity`, `set-state-in-effect` and `refs` are on for every
+  file with no findings. The per-file backlog lists are gone.
 
 ## Known gaps
 
@@ -67,12 +66,15 @@ One page. Update it when something here stops being true; put history in
   refresh. Connections sync with "Sync now" in Settings. A D1 daily refresh
   exists behind `CALENDAR_AUTO_SYNC_ENABLED` (off; owner decision in
   `product/CALENDAR_INTEROPERABILITY.md`).
-- About 14 library files still hold unreachable Prisma-typed helper code
-  (household-lock, event-preparation runtime/storage/state-store, ai/meter,
-  ai/household-setting, recurringChores, routine-schedule-expansion,
-  routine-occurrence-policy, chore-complete, assistant-source-proof
-  authorize, calendar-planning/schedule-source, ai-usage-server). Delete it
-  in a follow-up.
+- No non-test source uses `$queryRaw`, `$executeRaw`, `$transaction` or
+  `Prisma.TransactionClient` any more. About 20 files still import
+  `@prisma/client` *types* (select shapes) for the generated D1 read
+  client, and 24 older tests still use the `fakePrisma` helper in
+  `src/__tests__/helpers/two-household.ts`; porting those tests to the D1
+  harness is optional clean-up.
+- `src/lib/capacity` and the Postgres fixture guard are deleted. There is
+  no load-test runner; a future one should target local dev D1 or the E2E
+  server (`testing/CAPACITY_RUNNER.md`).
 - The D1 read smoke and list smoke bundle React (lucide icons from
   `src/lib/features.ts`), so they build with `NODE_ENV=production`.
 
