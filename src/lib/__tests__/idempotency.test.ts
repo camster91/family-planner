@@ -1,52 +1,13 @@
 /**
- * Server idempotency helper (#162): replay, key reuse, cross-user and
- * cross-household isolation, in-progress duplicates, expiry and pruning.
- * Runs on the two-household fake Prisma, which enforces the (scope, key)
- * unique index like Postgres (P2002).
+ * Server idempotency helper (#162), the parts that need no database: key
+ * generation and validation, reading the header, and request hashing. Replay,
+ * key reuse, isolation, in-progress duplicates, expiry and pruning run on the
+ * real D1 receipts in src/lib/cloudflare/__tests__/idempotency.d1.test.ts.
  */
-jest.mock('next/server', () => require('@/__tests__/helpers/two-household').nextServerMock)
-
-import { db, fakePrisma } from '@/__tests__/helpers/two-household'
-import {
-  hashIdempotentRequest,
-  IDEMPOTENCY_LOCK_TIMEOUT_MS,
-  IDEMPOTENCY_MAX_BODY_CHARS,
-  IDEMPOTENCY_TTL_MS,
-  idempotencyRuntime,
-  readIdempotencyKey,
-  type EffectResult,
-  type IdempotencyContext,
-} from '../idempotency'
-import { IDEMPOTENCY_REPLAYED_HEADER, isValidIdempotencyKey, newIdempotencyKey } from '../idempotency-key'
+import { hashIdempotentRequest, readIdempotencyKey } from '../idempotency'
+import { isValidIdempotencyKey, newIdempotencyKey } from '../idempotency-key'
 
 const KEY = '0b7f3c1e-2d4a-4f6b-9a8c-1e2f3a4b5c6d'
-const T0 = new Date('2026-09-26T12:00:00Z')
-
-const ctxA: IdempotencyContext = { scope: 'user:parent-a', familyId: 'family-A', userId: 'parent-a', action: 'test.set' }
-const ctxB: IdempotencyContext = { scope: 'user:parent-b', familyId: 'family-B', userId: 'parent-b', action: 'test.set' }
-
-let now = T0
-let random = 0.99 // never prune unless a test says so
-const realRuntime = { ...idempotencyRuntime }
-
-beforeEach(() => {
-  db.reset()
-  now = T0
-  random = 0.99
-  idempotencyRuntime.now = () => now
-  idempotencyRuntime.random = () => random
-})
-
-afterAll(() => {
-  Object.assign(idempotencyRuntime, realRuntime)
-})
-
-function counter(result: EffectResult = { status: 200, body: { success: true, n: 1 } }) {
-  const fn = jest.fn(async () => result)
-  return fn
-}
-
-const records = () => db.rows('idempotencyRecord')
 
 describe('idempotency key utility', () => {
   it('generates valid, distinct keys, with and without randomUUID', () => {
