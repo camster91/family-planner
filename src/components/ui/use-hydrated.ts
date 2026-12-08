@@ -24,6 +24,16 @@ export function useHydrated(): boolean {
   )
 }
 
+/**
+ * A browser-only value read during render: `server` on the server and during
+ * hydration, `read()` afterwards. For values that never change while the page
+ * is open (time zone, feature support), so there is nothing to subscribe to.
+ * `read` must return a primitive or otherwise stable value.
+ */
+export function useClientValue<T>(read: () => T, server: T): T {
+  return React.useSyncExternalStore(noopSubscribe, read, () => server)
+}
+
 /** The viewer's clock once hydrated, else null (unknown on the server). */
 export function useLocalNow(): Date | null {
   return useHydrated() ? new Date() : null

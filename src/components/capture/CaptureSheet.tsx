@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useDraftAwareRouter } from "@/components/layout/owned-draft-navigation";
 import { createPortal } from "react-dom";
+import { useHydrated } from "@/components/ui/use-hydrated";
 import { Sparkles } from "lucide-react";
 import { useCoreTranslation } from "@/i18n/core";
 import { captureMessages, type CaptureMessage } from "@/i18n/capture";
@@ -32,7 +33,7 @@ export function CaptureSheet({
   const [availability, setAvailability] = React.useState<
     "loading" | CaptureAvailability
   >("loading");
-  const [portalReady, setPortalReady] = React.useState(false);
+  const portalReady = useHydrated();
   const available = availability === "available" || availability === "retry";
   const requestConsumed = React.useRef(false);
   React.useEffect(() => {
@@ -79,10 +80,6 @@ export function CaptureSheet({
     },
     [close],
   );
-
-  React.useEffect(() => {
-    setPortalReady(true);
-  }, []);
 
   React.useEffect(() => {
     if (!open) return;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useHydrated } from "@/components/ui/use-hydrated";
 import Link from "next/link";
 import { LogIn, Eye, EyeOff } from "lucide-react";
 import { useTranslation } from "@/i18n";
@@ -29,7 +30,10 @@ export default function LoginPage() {
   const copy = (key: AuthEntryMessage) => t(key, undefined, authEntryMessages);
   const [email, setEmail] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [hydrated, setHydrated] = useState(false);
+  // Keep native submission disabled until React owns the form. Before
+  // hydration there is no onSubmit handler, so the browser would otherwise
+  // fall back to a native GET and put credentials in the URL.
+  const hydrated = useHydrated();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<AuthEntryFeedback | null>(null);
   const [resendState, setResendState] = useState<"idle" | "sending" | "sent">(
@@ -47,10 +51,6 @@ export default function LoginPage() {
     text: string;
   } | null>(null);
   useEffect(() => {
-    // Keep native submission disabled until React owns the form. Before
-    // hydration there is no onSubmit handler, so the browser would otherwise
-    // fall back to a native GET and put credentials in the URL.
-    setHydrated(true);
     // Nobody is signed in on this page (the middleware sends a signed-in user
     // away), so offline changes left by an ended session are dropped, never
     // replayed (#162, OFFLINE_SYNC.md "Security").
@@ -59,6 +59,7 @@ export default function LoginPage() {
     void clearAllPersonQueues();
     const params = new URLSearchParams(window.location.search);
     const token = params.get("token");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the URL after hydration; the server render cannot see it
     if (token) setRegisterHref(`/register?token=${encodeURIComponent(token)}`);
     // A family code waiting to be used (from /join): "Sign up" keeps it.
     const joinPath = pendingJoinPath(params.get("redirect"));

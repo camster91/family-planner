@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useHydrated } from "@/components/ui/use-hydrated";
 import Link from "next/link";
 import { KeyRound } from "lucide-react";
 import { useTranslation } from "@/i18n";
@@ -16,14 +17,10 @@ export default function ForgotPasswordPage() {
     t(key, undefined, authRecoveryMessages);
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
-  const [hydrated, setHydrated] = useState(false);
+  // Native submission stays disabled until React owns the form.
+  const hydrated = useHydrated();
   const [error, setError] = useState<RecoveryFeedback | null>(null);
   const [success, setSuccess] = useState(false);
-
-  useEffect(() => {
-    // Do not let a pre-hydration native submit expose the email in a GET URL.
-    setHydrated(true);
-  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
