@@ -1,5 +1,4 @@
 import { NextRequest } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { checkRateLimit } from '@/lib/rate-limit-db'
 import { getClientIp } from '@/lib/client-ip'
 import { deviceClock, deviceError, deviceInternalError, deviceJson, killSwitch, rateLimited } from '@/lib/device-http'
@@ -32,13 +31,13 @@ export async function POST(request: NextRequest) {
       return res
     }
 
-    const deviceId = await findRefreshDeviceId(prisma!, refresh)
+    const deviceId = await findRefreshDeviceId(refresh)
     if (deviceId) {
       const deviceLimit = await checkRateLimit(`device-refresh:${deviceId}`, 30, 60 * 60 * 1000)
       if (!deviceLimit.allowed) return rateLimited(deviceLimit)
     }
 
-    const result = await refreshDeviceSession(prisma!, refresh, deviceClock.now())
+    const result = await refreshDeviceSession(refresh, deviceClock.now())
     if (!result.ok) {
       const res = deviceError(401, result.code)
       clearDeviceCookies(res)

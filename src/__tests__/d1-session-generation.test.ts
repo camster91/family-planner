@@ -3,7 +3,6 @@ const mockGetD1SessionAuthority = jest.fn()
 jest.mock('@/lib/cloudflare/session-authority', () => ({
   getD1SessionAuthority: (...args: unknown[]) => mockGetD1SessionAuthority(...args),
 }))
-jest.mock('@/lib/prisma', () => { throw new Error('PostgreSQL must not load for D1 sessions') })
 
 import { getTokenVersion, isSessionCurrent, resolveSession, verifySessionToken } from '@/lib/session'
 import { signToken } from '@/lib/auth'
@@ -46,11 +45,5 @@ it('checks signed tokens against D1 and rejects tampering before reading it', as
   expect(await verifySessionToken(token)).toMatchObject({ role: 'teen', family_id: 'family-b' })
   mockGetD1SessionAuthority.mockClear()
   expect(await verifySessionToken(token + 'x')).toBeNull()
-  expect(mockGetD1SessionAuthority).not.toHaveBeenCalled()
-})
-
-it('rejects an unknown backend setting without using PostgreSQL', async () => {
-  process.env.HEREWOVEN_STORAGE = 'typo'
-  await expect(resolveSession(payload)).rejects.toThrow('HEREWOVEN_STORAGE must be postgres or d1')
   expect(mockGetD1SessionAuthority).not.toHaveBeenCalled()
 })

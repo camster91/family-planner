@@ -1,8 +1,6 @@
-import { storageBackend } from '@/lib/storage-backend'
 import { readD1AiSettings, updateD1AiSettings } from '@/lib/cloudflare/family-preferences'
 import { D1FamilySettingsError } from '@/lib/cloudflare/family-settings'
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { authenticateWithFamily, requireParent } from '@/lib/api-auth'
 import { encryptSecret, decryptSecret, maskSecret } from '@/lib/secret-box'
 import { checkProviderUrlShape } from '@/lib/outbound-url'
@@ -39,17 +37,8 @@ export async function GET(request: NextRequest) {
   if (parentError) return parentError
 
   let family: Awaited<ReturnType<typeof readD1AiSettings>> | null
-  if (storageBackend() === 'd1') {
-    try { family = await readD1AiSettings({ userId: auth.user.id, familyId: auth.user.family_id, generation: auth.payload?.tv ?? 0 }) }
-    catch (err) { if (err instanceof D1FamilySettingsError) return NextResponse.json({ error: err.code }, { status: err.status }); throw err }
-  } else family = await prisma!.family.findUnique({
-    where: { id: auth.user.family_id },
-    select: {
-      capture_ai_key_enc: true,
-      capture_ai_base_url: true,
-      capture_ai_model: true,
-    },
-  })
+  try { family = await readD1AiSettings({ userId: auth.user.id, familyId: auth.user.family_id, generation: auth.payload?.tv ?? 0 }) }
+  catch (err) { if (err instanceof D1FamilySettingsError) return NextResponse.json({ error: err.code }, { status: err.status }); throw err }
 
   const plain = decryptSecret(family?.capture_ai_key_enc)
 
@@ -92,15 +81,7 @@ export async function POST(request: NextRequest) {
 
     // Clearing removes the key and the provider overrides.
     if (body?.clear === true) {
-      if (storageBackend() === 'd1') await updateD1AiSettings({ userId: auth.user.id, familyId: auth.user.family_id, generation: auth.payload?.tv ?? 0 }, { capture_ai_key_enc: null, capture_ai_base_url: null, capture_ai_model: null })
-      else await prisma!.family.update({
-        where: { id: auth.user.family_id },
-        data: {
-          capture_ai_key_enc: null,
-          capture_ai_base_url: null,
-          capture_ai_model: null,
-        },
-      })
+      await updateD1AiSettings({ userId: auth.user.id, familyId: auth.user.family_id, generation: auth.payload?.tv ?? 0 }, { capture_ai_key_enc: null, capture_ai_base_url: null, capture_ai_model: null })
       return NextResponse.json({ configured: false, keyHint: null, baseUrl: '', model: '', ...providerStatus(null) })
     }
 
@@ -139,9 +120,7 @@ export async function POST(request: NextRequest) {
     // Moving away from retained Gemini settings needs a new key: never send a
     // Google key to the deployment default or another provider's URL.
     if (!rawKey) {
-      const existing = storageBackend() === 'd1'
-        ? await readD1AiSettings({ userId: auth.user.id, familyId: auth.user.family_id, generation: auth.payload?.tv ?? 0 })
-        : await prisma!.family.findUnique({ where: { id: auth.user.family_id }, select: { capture_ai_key_enc: true, capture_ai_base_url: true } })
+      const existing = await readD1AiSettings({ userId: auth.user.id, familyId: auth.user.family_id, generation: auth.payload?.tv ?? 0 })
       if (existing?.capture_ai_key_enc && isGeminiProviderUrl(existing.capture_ai_base_url) && !isGeminiProviderUrl(baseUrl))
         return NextResponse.json({ error: 'Enter an API key for this provider. Your saved Gemini key is not sent to other providers.' }, { status: 400 })
     }
@@ -149,9 +128,7 @@ export async function POST(request: NextRequest) {
     if (body?.provider === 'gemini') {
       let keyToCheck = rawKey
       if (!keyToCheck) {
-        const existing = storageBackend() === 'd1'
-          ? await readD1AiSettings({ userId: auth.user.id, familyId: auth.user.family_id, generation: auth.payload?.tv ?? 0 })
-          : await prisma!.family.findUnique({ where: { id: auth.user.family_id }, select: { capture_ai_key_enc: true, capture_ai_base_url: true } })
+        const existing = await readD1AiSettings({ userId: auth.user.id, familyId: auth.user.family_id, generation: auth.payload?.tv ?? 0 })
         // Never send a different provider's retained key to Google.
         if (isGeminiBaseUrl(existing?.capture_ai_base_url ?? '')) keyToCheck = decryptSecret(existing?.capture_ai_key_enc) ?? ''
       }
@@ -174,17 +151,7 @@ export async function POST(request: NextRequest) {
       data.capture_ai_key_enc = encryptSecret(rawKey)
     }
 
-    const updated = storageBackend() === 'd1'
-      ? await updateD1AiSettings({ userId: auth.user.id, familyId: auth.user.family_id, generation: auth.payload?.tv ?? 0 }, data)
-      : await prisma!.family.update({
-      where: { id: auth.user.family_id },
-      data,
-      select: {
-        capture_ai_key_enc: true,
-        capture_ai_base_url: true,
-        capture_ai_model: true,
-      },
-    })
+    const updated = await updateD1AiSettings({ userId: auth.user.id, familyId: auth.user.family_id, generation: auth.payload?.tv ?? 0 }, data)
 
     const plain = decryptSecret(updated.capture_ai_key_enc)
     return NextResponse.json({

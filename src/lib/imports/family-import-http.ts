@@ -10,16 +10,13 @@ import {
 import { sourceDuplicateDiagnostics } from "@/lib/imports/source-identity-validation";
 import { authenticateWithFamily, requireParent } from "@/lib/api-auth";
 import {
-  isFamilyImportSource,
-  runFamilyImport,
+  isFamilyImportSource
 } from "@/lib/imports/run-family-import";
-import { prisma } from "@/lib/prisma";
 import { ImportSessionChangedError } from "@/lib/imports/import-authority";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
 import { HouseholdMemberIdentityConflict } from "@/lib/household-member-lifecycle";
 import { RequestBodyTooLargeError, readBoundedText } from "@/lib/bounded-body";
-import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
 import { runD1FamilyImport } from "@/lib/cloudflare/family-import";
 
@@ -168,25 +165,17 @@ async function handleFamilyImport(
   const mappedUserIds = [...new Set(Object.values(parsed.data.identityMap))];
   if (mappedUserIds.length > 0) {
     const familyUserIds = new Set<string>();
-    if (storageBackend() === "d1") {
-      const db = await getD1Database();
-      const placeholders = mappedUserIds
-        .map((_, index) => `?${index + 2}`)
-        .join(",");
-      const familyUsers = await db
-        .prepare(
-          `SELECT id FROM "User" WHERE family_id=?1 AND id IN (${placeholders})`,
-        )
-        .bind(auth.user.family_id, ...mappedUserIds)
-        .all<{ id: string }>();
-      for (const user of familyUsers.results) familyUserIds.add(user.id);
-    } else {
-      const familyUsers = await prisma!.user.findMany({
-        where: { id: { in: mappedUserIds }, family_id: auth.user.family_id },
-        select: { id: true },
-      });
-      for (const user of familyUsers) familyUserIds.add(user.id);
-    }
+    const db = await getD1Database();
+    const placeholders = mappedUserIds
+      .map((_, index) => `?${index + 2}`)
+      .join(",");
+    const familyUsers = await db
+      .prepare(
+        `SELECT id FROM "User" WHERE family_id=?1 AND id IN (${placeholders})`,
+      )
+      .bind(auth.user.family_id, ...mappedUserIds)
+      .all<{ id: string }>();
+    for (const user of familyUsers.results) familyUserIds.add(user.id);
     const invalidUserIds = mappedUserIds.filter((id) => !familyUserIds.has(id));
     if (invalidUserIds.length > 0) {
       return NextResponse.json(
@@ -210,9 +199,7 @@ async function handleFamilyImport(
       sessionVersion: auth.payload.tv ?? 0,
     } as const;
     const result =
-      storageBackend() === "d1"
-        ? await runD1FamilyImport(importOptions)
-        : await runFamilyImport(importOptions);
+      await runD1FamilyImport(importOptions);
     if (requireOwner) {
       // Renew the same original actor before returning private preview/receipt.
       // A later refusal does not prove an earlier write rolled back.

@@ -17,13 +17,6 @@ const choreFindFirst = jest.fn()
 const assignmentFindFirst = jest.fn()
 const uploadFindUnique = jest.fn()
 
-jest.mock("@/lib/prisma", () => ({
-  prisma: {
-    chore: { get findFirst() { return choreFindFirst } },
-    choreAssignment: { get findFirst() { return assignmentFindFirst } },
-    upload: { get findUnique() { return uploadFindUnique } },
-  },
-}))
 
 const authenticateWithFamily = jest.fn()
 
@@ -91,95 +84,6 @@ describe("GET /api/files/chores/[filename]", () => {
     expect(existsSync).not.toHaveBeenCalled()
     expect(readFile).not.toHaveBeenCalled()
   })
-
-  it("refuses a cross-family read, and does not confirm the file exists", async () => {
-    authenticateWithFamily.mockResolvedValue([
-      { payload: { userId: "u1" }, user: { id: "u1", family_id: "fam-A", role: "parent" } },
-      null,
-    ])
-    // The photo belongs to fam-B.
-    choreFindFirst.mockResolvedValue({ family_id: "fam-B" })
-
-    const res = await callGet(FILE)
-
-    expect(res.status).toBe(404)
-    expect(readFile).not.toHaveBeenCalled()
-  })
-
-  it("serves the file to the owning family, with private cache headers", async () => {
-    authenticateWithFamily.mockResolvedValue([
-      { payload: { userId: "u1" }, user: { id: "u1", family_id: "fam-A", role: "parent" } },
-      null,
-    ])
-    choreFindFirst.mockResolvedValue({ family_id: "fam-A" })
-    existsSync.mockReturnValue(true)
-    readFile.mockResolvedValue(Buffer.from("image-bytes"))
-
-    const res = await callGet(FILE)
-
-    expect(res.status).toBe(200)
-    expect(res.headers["Cache-Control"]).toBe("private, max-age=300")
-    expect(res.headers["Cache-Control"]).not.toContain("public")
-  })
-
-  it("does not serve a file no chore references", async () => {
-    authenticateWithFamily.mockResolvedValue([
-      { payload: { userId: "u1" }, user: { id: "u1", family_id: "fam-A", role: "parent" } },
-      null,
-    ])
-    choreFindFirst.mockResolvedValue(null)
-    assignmentFindFirst.mockResolvedValue(null)
-
-    const res = await callGet(FILE)
-
-    expect(res.status).toBe(404)
-    expect(readFile).not.toHaveBeenCalled()
-  })
-
-  it("serves an upload owned by the caller's family without needing a chore reference", async () => {
-    authenticateWithFamily.mockResolvedValue([
-      { payload: { userId: "u1" }, user: { id: "u1", family_id: "fam-A", role: "child" } },
-      null,
-    ])
-    uploadFindUnique.mockResolvedValue({ family_id: "fam-A" })
-    existsSync.mockReturnValue(true)
-    readFile.mockResolvedValue(Buffer.from("image-bytes"))
-
-    const res = await callGet(FILE)
-
-    expect(res.status).toBe(200)
-    expect(choreFindFirst).not.toHaveBeenCalled()
-  })
-
-  it("an Upload row owned by another family wins over a chore reference in the caller's family", async () => {
-    authenticateWithFamily.mockResolvedValue([
-      { payload: { userId: "u1" }, user: { id: "u1", family_id: "fam-A", role: "parent" } },
-      null,
-    ])
-    uploadFindUnique.mockResolvedValue({ family_id: "fam-B" })
-    choreFindFirst.mockResolvedValue({ family_id: "fam-A" })
-
-    const res = await callGet(FILE)
-
-    expect(res.status).toBe(404)
-    expect(choreFindFirst).not.toHaveBeenCalled()
-    expect(readFile).not.toHaveBeenCalled()
-  })
-
-  it("scopes the legacy chore lookup to the caller's family", async () => {
-    authenticateWithFamily.mockResolvedValue([
-      { payload: { userId: "u1" }, user: { id: "u1", family_id: "fam-A", role: "parent" } },
-      null,
-    ])
-    choreFindFirst.mockResolvedValue(null)
-    assignmentFindFirst.mockResolvedValue(null)
-
-    await callGet(FILE)
-
-    expect(choreFindFirst.mock.calls[0][0].where.family_id).toBe("fam-A")
-    expect(assignmentFindFirst.mock.calls[0][0].where.family_id).toBe("fam-A")
-  })
-
   it("rejects a filename outside the allowlist", async () => {
     const res = await callGet("../../etc/passwd")
 

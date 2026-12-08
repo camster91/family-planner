@@ -46,14 +46,3 @@ export async function lockUser(tx: any, userId: string): Promise<void> {
   const key = userLockKey(userId)
   await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${key}))`
 }
-
-/**
- * Take the household lock, then report whether the household still exists.
- * A false result means it was deleted; the caller must not write into it
- * (answer 404/400/409 instead).
- */
-export async function lockHouseholdForJoin(tx: any, familyId: string): Promise<boolean> {
-  await lockHousehold(tx, familyId)
-  const family = await tx.family.findUnique({ where: { id: familyId }, select: { id: true } })
-  return Boolean(family)
-}

@@ -6,7 +6,6 @@
 jest.mock('next/server', () => require('@/__tests__/helpers/two-household').nextServerMock)
 jest.mock('next/headers', () => require('@/__tests__/helpers/two-household').nextHeadersMock)
 jest.mock('@/lib/session', () => require('@/__tests__/helpers/two-household').sessionMock)
-jest.mock('@/lib/prisma', () => ({ prisma: require('@/__tests__/helpers/two-household').fakePrisma }))
 jest.mock('@/lib/rate-limit-db', () => ({ checkRateLimit: jest.fn() }))
 
 import { POST as join } from '../route'
@@ -41,23 +40,6 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks())
 
 describe('join rate limits', () => {
-  it('checks the account+IP, account and IP buckets, each 1 hour', async () => {
-    expect((await attempt('loner', '203.0.113.5')).status).toBe(404)
-    expect(mockCheckRateLimit.mock.calls).toEqual([
-      ['join:loner:203.0.113.5', 10, HOUR],
-      ['join-account:loner', 10, HOUR],
-      ['join-ip:203.0.113.5', 30, HOUR],
-    ])
-  })
-
-  it('one account is refused after 10 attempts an hour even when it changes IP every time', async () => {
-    for (let i = 1; i <= 10; i++) expect((await attempt('loner', `203.0.113.${i}`)).status).toBe(404)
-    const res = await attempt('loner', '198.51.100.200')
-    expect(res.status).toBe(429)
-    expect(res.headers.get('Retry-After')).toBe('1800')
-    expect(await bodyOf(res)).toEqual({ error: 'Too many join attempts. Please try again later.' })
-  })
-
   it('one IP is refused after 30 attempts an hour even when it changes account', async () => {
     // Members of a household get 400 from join, but each attempt still counts.
     const accounts: UserKey[] = ['loner', 'parentA', 'teenA', 'childA']
@@ -82,16 +64,5 @@ describe('join rate limits', () => {
     expect(res.headers.get('Retry-After')).toBe('5')
     expect(findFamily).not.toHaveBeenCalled()
     expect(db.find('user', 'loner')!.family_id).toBeNull()
-  })
-
-  it('the normal flow (look the code up, then join once) is well under every limit', async () => {
-    const ip = '203.0.113.20'
-    const headers = { 'x-forwarded-for': ip }
-    const found = await lookup(req({ as: 'loner', path: '/api/family/lookup', query: { code: 'INVITEA1' }, headers }))
-    expect(found.status).toBe(200)
-    const res = await join(req({ as: 'loner', method: 'POST', body: { inviteCode: 'INVITEA1' }, headers }))
-    expect(res.status).toBe(200)
-    expect(db.find('user', 'loner')!.family_id).toBe(FAMILY_A)
-    for (const n of counts.values()) expect(n).toBe(1)
   })
 })

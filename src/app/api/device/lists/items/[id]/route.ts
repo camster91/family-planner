@@ -1,20 +1,12 @@
 import { NextRequest } from 'next/server'
-import { prisma } from '@/lib/prisma'
-import { writeDeviceAudit } from '@/lib/device-audit'
-import { deviceClock, deviceError, deviceErrorBody, deviceInternalError, killSwitch } from '@/lib/device-http'
-import { isRouteId, openDeviceWrite, runDeviceWrite } from '@/lib/device-writes'
-import { isGroceryListType } from '@/lib/grocery-display'
-import { DUPLICATE_OPEN_ITEM, updateListItemAndNoteTick } from '@/lib/list-item-update'
+import { deviceError, deviceInternalError, killSwitch } from '@/lib/device-http'
+import { isRouteId, openDeviceWrite } from '@/lib/device-writes'
 import { getRequestId } from '@/lib/request-id'
 import { deviceQueueOwner, queueOwnerMatches } from '@/lib/queue-owner-server'
-import { storageBackend } from '@/lib/storage-backend'
 import { runD1DeviceListCheck } from '@/lib/cloudflare/device-writes'
 import { deviceJson } from '@/lib/device-http'
 
 export const dynamic = 'force-dynamic'
-
-/** Idempotency action name; part of the stored request hash. */
-const ACTION = 'device.list-item.set-checked'
 
 /**
  * PATCH /api/device/lists/items/:id { checked, actingMemberId } + Idempotency-Key
@@ -43,41 +35,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return deviceError(400, 'VALIDATION_ERROR', { message: 'Send `checked` (true or false) and `actingMemberId`.' })
     }
 
-    if (storageBackend() === 'd1') {
-      const result = await runD1DeviceListCheck(ctx.actor, { itemId: id, checked, memberId: ctx.member.id }, ctx.key)
-      return deviceJson(result.body, result.status, result.replayed ? { 'Idempotency-Replayed': 'true' } : {})
-    }
-
-    return await runDeviceWrite(ctx, ACTION, { itemId: id, checked, actingMemberId: ctx.member.id }, async () => {
-      const item = await prisma!.listItem.findFirst({
-        where: { id, list: { family_id: ctx.actor.familyId } },
-        select: { id: true, checked: true, list: { select: { type: true } } },
-      })
-      if (!item || !isGroceryListType(item.list.type)) return { status: 404, body: deviceErrorBody('NOT_FOUND') }
-
-      const result = await updateListItemAndNoteTick(
-        prisma!,
-        { itemId: id, checked },
-        { id: ctx.member.id, family_id: ctx.actor.familyId }
-      )
-      if (result.status === 409 && typeof result.body.error === 'object' && result.body.error.code === DUPLICATE_OPEN_ITEM) {
-        return { status: 409, body: deviceErrorBody('DUPLICATE_OPEN_ITEM') }
-      }
-      if (result.status !== 200) return { status: 404, body: deviceErrorBody('NOT_FOUND') }
-
-      // Audited when this request changed the row; a no-op changed nothing.
-      if (item.checked !== checked) {
-        await writeDeviceAudit(prisma!, {
-          familyId: ctx.actor.familyId,
-          deviceId: ctx.actor.deviceId,
-          actorUserId: ctx.member.id,
-          type: 'device.member_action',
-          at: deviceClock.now(),
-          metadata: { action: checked ? 'list_item_check' : 'list_item_uncheck', targetType: 'list_item', targetId: id },
-        })
-      }
-      return { status: 200, body: { item: { id, checked: result.body.item.checked === true } } }
-    })
+    const result = await runD1DeviceListCheck(ctx.actor, { itemId: id, checked, memberId: ctx.member.id }, ctx.key)
+    return deviceJson(result.body, result.status, result.replayed ? { 'Idempotency-Replayed': 'true' } : {})
   } catch (error) {
     return deviceInternalError('device.list_item_check', error, getRequestId(request))
   }

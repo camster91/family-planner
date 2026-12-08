@@ -10,7 +10,6 @@
 
 jest.mock('next/server', () => require('@/__tests__/helpers/two-household').nextServerMock)
 jest.mock('@/lib/session', () => ({ resolveSession: jest.fn(async () => null) }))
-jest.mock('@/lib/prisma', () => ({ prisma: undefined }))
 
 import { middleware } from '@/middleware'
 

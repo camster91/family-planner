@@ -1,9 +1,7 @@
 import { getD1Database } from '@/lib/cloudflare/database'
 import { findD1LoginUser } from '@/lib/cloudflare/accounts'
-import { storageBackend } from '@/lib/storage-backend'
 import { withRouteTelemetry } from '@/lib/route-telemetry'
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { safeVerifyPassword, signToken } from '@/lib/auth'
 import { checkRateLimit, isRateLimited, resetRateLimit } from '@/lib/rate-limit-db'
 import { getClientIp } from '@/lib/client-ip'
@@ -39,7 +37,7 @@ async function handlePOST(request: NextRequest) {
     // person session on a paired device. A valid access cookie, or a refresh
     // cookie of a live session (looked up, never rotated here), blocks login;
     // parents use elevation instead. Ignored while the kill switch is off.
-    if (await isPairedDeviceRequest(prisma!, request, deviceClock.now(), isSharedDeviceEnabled())) {
+    if (await isPairedDeviceRequest(request, deviceClock.now(), isSharedDeviceEnabled())) {
       return deviceError(409, 'DEVICE_MODE_LOGIN_BLOCKED')
     }
 
@@ -100,9 +98,7 @@ async function handlePOST(request: NextRequest) {
     // form first; fall back to the address as typed for any older account
     // stored with capitals.
     const lowered = email.toLowerCase()
-    const lookupUser = async (address: string) => storageBackend() === 'd1'
-      ? findD1LoginUser(await getD1Database(), address)
-      : prisma!.user.findUnique({ where: { email: address }, select: userSelect })
+    const lookupUser = async (address: string) => findD1LoginUser(await getD1Database(), address)
     let user = await lookupUser(lowered)
     if (!user && lowered !== email) {
       user = await lookupUser(email)

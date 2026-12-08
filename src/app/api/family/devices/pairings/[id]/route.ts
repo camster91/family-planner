@@ -1,9 +1,7 @@
-import { storageBackend } from '@/lib/storage-backend'
 import { NextRequest } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { checkRateLimit } from '@/lib/rate-limit-db'
 import { writeDeviceAudit } from '@/lib/device-audit'
-import { cancelPairing, PARENT_PAIRING_SELECT, parentPairingStatus } from '@/lib/device-pairing'
+import { cancelPairing } from '@/lib/device-pairing'
 import {
   deviceClock,
   deviceEmpty,
@@ -34,34 +32,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const limit = await checkRateLimit(`device-pair-poll:${manager.userId}`, 300, 10 * 60 * 1000)
     if (!limit.allowed) return rateLimited(limit)
 
-    if (storageBackend() === 'd1') {
-      const { readD1ParentPairing } = await import('@/lib/cloudflare/device-pairing')
-      const result = await readD1ParentPairing(manager,id,deviceClock.now())
-      return result ? deviceJson(result) : deviceError(404,'NOT_FOUND')
-    }
-
-    const row = await prisma!.devicePairing.findFirst({
-      where: { id, family_id: manager.familyId },
-      select: PARENT_PAIRING_SELECT,
-    })
-    if (!row) return deviceError(404, 'NOT_FOUND')
-
-    const status = parentPairingStatus(row, deviceClock.now())
+    const { readD1ParentPairing } = await import('@/lib/cloudflare/device-pairing')
+    const result = await readD1ParentPairing(manager,id,deviceClock.now())
+    return result ? deviceJson(result) : deviceError(404,'NOT_FOUND')
     // "Replace": report the old tablet's state from the database, so the
     // dialog says it was removed only when it really was (§7).
-    let replaces: { deviceId: string; removed: boolean } | null = null
-    if (row.replaces_device_id) {
-      const old = await prisma!.householdDevice.findFirst({
-        where: { id: row.replaces_device_id, family_id: manager.familyId },
-        select: { revoked_at: true },
-      })
-      replaces = { deviceId: row.replaces_device_id, removed: Boolean(old?.revoked_at) }
-    }
-    return deviceJson({
-      status,
-      ...(row.claimed_at ? { claim: { platform: row.claim_platform, appVersion: row.claim_app_version } } : {}),
-      replaces,
-    })
   } catch (error) {
     return deviceInternalError('family_devices.pairing_get', error, getRequestId(request))
   }
@@ -76,10 +51,10 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     if (!manager.ok) return manager.response
     const { id } = await params
 
-    const result = await cancelPairing(prisma!, { pairingId: id, familyId: manager.familyId, userId: manager.userId, generation: manager.generation, now: deviceClock.now() })
+    const result = await cancelPairing({ pairingId: id, familyId: manager.familyId, userId: manager.userId, generation: manager.generation, now: deviceClock.now() })
     if (!result.found) return deviceError(404, 'NOT_FOUND')
     if (result.cancelledNow) {
-      await writeDeviceAudit(prisma!, {
+      await writeDeviceAudit({
         familyId: manager.familyId,
         actorUserId: manager.userId,
         type: 'device.pairing_cancelled',

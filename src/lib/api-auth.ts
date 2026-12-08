@@ -1,9 +1,7 @@
-import { storageBackend } from '@/lib/storage-backend'
 import { getD1Database } from '@/lib/cloudflare/database'
 import { findD1AuthUser } from '@/lib/cloudflare/accounts'
 import { NextRequest, NextResponse } from 'next/server'
 import { signToken, TokenPayload } from '@/lib/auth'
-import { prisma } from '@/lib/prisma'
 import { getTokenVersion, verifySessionToken } from '@/lib/session'
 import { refusePairedDevice } from '@/lib/device-refusal'
 
@@ -70,12 +68,7 @@ export async function authenticateWithUser(
   const [payload, error] = await authenticateRequest(request)
   if (error) return [null, error]
 
-  const user = storageBackend() === 'd1'
-    ? await findD1AuthUser(await getD1Database(), payload.userId, payload.tv ?? 0)
-    : await prisma!.user.findUnique({
-    where: { id: payload.userId },
-    select: { id: true, family_id: true, role: true, name: true, last_chore_date: true },
-  })
+  const user = await findD1AuthUser(await getD1Database(), payload.userId, payload.tv ?? 0)
 
   if (!user) {
     return [null, NextResponse.json({ error: 'User not found' }, { status: 404 })]

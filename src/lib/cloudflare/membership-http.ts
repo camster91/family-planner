@@ -5,7 +5,6 @@ import { attachSessionCookie } from '@/lib/api-auth'
 import { normalizeInviteCode, normalizeInviteToken, hashInviteToken, normalizeEmail } from '@/lib/family-invite'
 import { auditSummary } from '@/lib/household-audit'
 import { recordBetaMetric } from '@/lib/beta-metrics'
-import { prisma } from '@/lib/prisma'
 import { getD1Database } from './database'
 import { findD1RegistrationInvite } from './accounts'
 import { findD1FamilyByCode, joinD1Family, readD1MembershipUser } from './membership'
@@ -41,7 +40,7 @@ export async function joinD1FamilyHttp(payload: TokenPayload, input: { token?: s
     if (current.name !== user.name) return NextResponse.json({ error: 'Your account changed. Please try again.' }, { status: 409 })
     return NextResponse.json({ error: token ? 'Invite not found or expired' : 'Family not found' }, { status: 404 })
   }
-  await recordBetaMetric(prisma!, joined.family_id!, 'member_joined')
+  await recordBetaMetric(joined.family_id!, 'member_joined')
   const response = NextResponse.json({ success: true, familyName: joined.family_name })
   await attachSessionCookie(response, { userId: joined.id, email: joined.email, role: joined.role, family_id: joined.family_id })
   return response

@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { verifySessionToken } from '@/lib/session'
 import { logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
 import type { QueueRetirement } from '@/lib/queue-owner-contract'
-import { storageBackend } from '@/lib/storage-backend'
 import { getD1Database } from '@/lib/cloudflare/database'
 import { revokeD1UserSessions } from '@/lib/cloudflare/accounts'
 
@@ -27,12 +25,7 @@ export async function POST(request: NextRequest) {
       const payload = await verifySessionToken(token)
       if (payload) {
         const generation = payload.tv ?? 0
-        const revoked = storageBackend() === 'd1'
-          ? { count: await revokeD1UserSessions(await getD1Database(), payload.userId, generation) ? 1 : 0 }
-          : await prisma!.user.updateMany({
-          where: { id: payload.userId, token_version: generation },
-          data: { token_version: { increment: 1 } },
-        })
+        const revoked = { count: await revokeD1UserSessions(await getD1Database(), payload.userId, generation) ? 1 : 0 }
         // The atomic generation comparison also closes verify-then-update
         // races. A stale logout must not revoke a newer session generation.
         if (revoked.count === 1) retirement = { mode: 'generation', ownerId: payload.userId, throughGeneration: generation }

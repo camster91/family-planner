@@ -26,9 +26,6 @@ jest.mock('next/server', () => {
 jest.mock('@/lib/session', () => ({
   verifySessionToken: (token: string) => mockVerifySessionToken(token),
 }))
-jest.mock('@/lib/prisma', () => ({
-  prisma: { user: { updateMany: (args: unknown) => mockUserUpdateMany(args) } },
-}))
 
 import { POST } from '../route'
 
@@ -52,32 +49,6 @@ beforeEach(() => {
 })
 
 describe('POST /api/auth/logout', () => {
-  it('bumps token_version for the signed-in user and clears the cookie', async () => {
-    mockVerifySessionToken.mockResolvedValue({ userId: 'user-1', email: 'e', tv: 3 })
-    mockUserUpdateMany.mockResolvedValue({ count: 1 })
-
-    const res = await POST(request('live-token'))
-
-    expect(mockVerifySessionToken).toHaveBeenCalledWith('live-token')
-    expect(mockUserUpdateMany).toHaveBeenCalledWith({
-      where: { id: 'user-1', token_version: 3 },
-      data: { token_version: { increment: 1 } },
-    })
-    expectCookieCleared(res, { mode: 'generation', ownerId: 'user-1', throughGeneration: 3 })
-  })
-
-  it('clears the old browser cookie without retiring a newer session generation', async () => {
-    mockVerifySessionToken.mockResolvedValue({ userId: 'user-1', email: 'e', tv: 3 })
-    // Another session rotated after verification. The conditional update loses.
-    mockUserUpdateMany.mockResolvedValue({ count: 0 })
-    const res = await POST(request('racing-token'))
-    expect(mockUserUpdateMany).toHaveBeenCalledWith({
-      where: { id: 'user-1', token_version: 3 },
-      data: { token_version: { increment: 1 } },
-    })
-    expectCookieCleared(res)
-  })
-
   it('returns 200 and clears the cookie when there is no session cookie', async () => {
     const res = await POST(request())
     expect(mockVerifySessionToken).not.toHaveBeenCalled()

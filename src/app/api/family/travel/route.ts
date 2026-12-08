@@ -1,11 +1,8 @@
-import { storageBackend } from '@/lib/storage-backend'
 import { readD1Travel, updateD1Travel } from '@/lib/cloudflare/family-preferences'
 import { D1FamilySettingsError } from '@/lib/cloudflare/family-settings'
 import { getServerActor } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerUser } from '@/lib/supabase/server'
 import { refusePairedDevice } from '@/lib/device-refusal'
-import { prisma } from '@/lib/prisma'
 import { featureGate } from '@/lib/feature-gate-server'
 import { logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
@@ -17,7 +14,7 @@ export async function GET(request: NextRequest) {
   const deviceRefusal = await refusePairedDevice(request)
   if (deviceRefusal) return deviceRefusal
 
-  const user = (storageBackend() === 'd1' ? await getServerActor() : await getServerUser()) as SessionUser | null
+  const user = (await getServerActor()) as SessionUser | null
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
@@ -33,22 +30,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Parents only' }, { status: 403 })
   }
 
-  if (storageBackend() === 'd1') {
-    try { return NextResponse.json(await readD1Travel({ userId: user.id, familyId: user.family_id, generation: user.tokenVersion ?? 0 })) }
-    catch (err) { if (err instanceof D1FamilySettingsError) return NextResponse.json({ error: err.code }, { status: err.status }); throw err }
-  }
-
-  const family = await prisma!.family.findUnique({
-    where: { id: user.family_id },
-    select: {
-      travel_mode_active: true,
-      travel_start_date: true,
-      travel_end_date: true,
-      travel_destination: true,
-    },
-  })
-
-  return NextResponse.json(family)
+  try { return NextResponse.json(await readD1Travel({ userId: user.id, familyId: user.family_id, generation: user.tokenVersion ?? 0 })) }
+  catch (err) { if (err instanceof D1FamilySettingsError) return NextResponse.json({ error: err.code }, { status: err.status }); throw err }
 }
 
 // PATCH - Update travel mode (parents only). Dates are date-only: `YYYY-MM-DD`
@@ -59,7 +42,7 @@ export async function PATCH(request: Request) {
     const deviceRefusal = await refusePairedDevice(request as NextRequest)
     if (deviceRefusal) return deviceRefusal
 
-    const user = (storageBackend() === 'd1' ? await getServerActor() : await getServerUser()) as SessionUser | null
+    const user = (await getServerActor()) as SessionUser | null
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
@@ -85,25 +68,7 @@ export async function PATCH(request: Request) {
     }
     const { travel_mode_active, travel_start_date, travel_end_date, travel_destination } = parsed.data
 
-    if (storageBackend() === 'd1') return NextResponse.json(await updateD1Travel({ userId: user.id, familyId: user.family_id, generation: user.tokenVersion ?? 0 }, parsed.data))
-
-    const updated = await prisma!.family.update({
-      where: { id: user.family_id },
-      data: {
-        ...(travel_mode_active !== undefined && { travel_mode_active }),
-        ...(travel_start_date !== undefined && { travel_start_date }),
-        ...(travel_end_date !== undefined && { travel_end_date }),
-        ...(travel_destination !== undefined && { travel_destination }),
-      },
-      select: {
-        travel_mode_active: true,
-        travel_start_date: true,
-        travel_end_date: true,
-        travel_destination: true,
-      },
-    })
-
-    return NextResponse.json(updated)
+    return NextResponse.json(await updateD1Travel({ userId: user.id, familyId: user.family_id, generation: user.tokenVersion ?? 0 }, parsed.data))
   } catch (error) {
     if (error instanceof D1FamilySettingsError) return NextResponse.json({ error: error.code }, { status: error.status })
     logRouteError('PATCH /api/family/travel', error, getRequestId(request))

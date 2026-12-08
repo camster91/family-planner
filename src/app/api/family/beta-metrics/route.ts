@@ -1,12 +1,8 @@
-import { storageBackend } from '@/lib/storage-backend'
 import { updateD1BetaMetrics, D1FamilySettingsError } from '@/lib/cloudflare/family-settings'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { prisma } from '@/lib/prisma'
 import { authenticateWithFamily, requireParent } from '@/lib/api-auth'
 import { refusePairedDevice } from '@/lib/device-route'
-import { setBetaMetricsEnabled } from '@/lib/beta-metrics'
-import { auditSummary, writeAuditLog } from '@/lib/household-audit'
 import { logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
 
@@ -61,28 +57,7 @@ export async function PATCH(request: NextRequest) {
 
     const familyId = auth.user.family_id
     const enabled = parsed.data.enabled
-    if (storageBackend() === 'd1') {
-      const result = await updateD1BetaMetrics({ userId: auth.user.id, familyId, generation: auth.payload.tv ?? 0 }, enabled)
-      return NextResponse.json({ betaMetrics: result }, { headers: NO_STORE })
-    }
-    const result = await prisma!.$transaction(async (tx) => {
-      const changed = await setBetaMetricsEnabled(tx, familyId, enabled)
-      if (!changed) return null
-      if (changed.before !== enabled) {
-        await writeAuditLog(tx, {
-          familyId,
-          actorUserId: auth.user.id,
-          actorKind: 'person',
-          action: enabled ? 'beta_metrics.turned_on' : 'beta_metrics.turned_off',
-          targetType: 'family',
-          targetId: familyId,
-          summary: auditSummary.betaMetrics(enabled),
-        })
-      }
-      return { enabled }
-    })
-    if (!result) return NextResponse.json({ error: 'Family not found' }, { status: 404, headers: NO_STORE })
-
+    const result = await updateD1BetaMetrics({ userId: auth.user.id, familyId, generation: auth.payload.tv ?? 0 }, enabled)
     return NextResponse.json({ betaMetrics: result }, { headers: NO_STORE })
   } catch (err) {
     if (err instanceof D1FamilySettingsError) return NextResponse.json({ error: err.code }, { status: err.status, headers: NO_STORE })
