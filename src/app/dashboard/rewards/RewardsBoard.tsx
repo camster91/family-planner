@@ -145,14 +145,22 @@ function RewardsBoardContent({ rewards, ownedActions, notificationFocus, userXp,
   const router = useRouter()
   const { addToast } = useMaybeToast()
   const rewardsText = useRewardsText()
+  // Once owned actions are selected they stay selected; only handlers read it.
   const ownedSelected = React.useRef(ownedActions !== undefined)
-  if (ownedActions !== undefined) ownedSelected.current = true
+  React.useLayoutEffect(() => { if (ownedActions !== undefined) ownedSelected.current = true }, [ownedActions])
+  // Server props replace the local copies when they change (previous-value pattern).
   const [localRewards, setLocalRewards] = React.useState(rewards)
-  const [focusedReward, setFocusedReward] = React.useState(notificationFocus?.target ?? null)
+  const [shownRewards, setShownRewards] = React.useState(rewards)
+  if (shownRewards !== rewards) { setShownRewards(rewards); setLocalRewards(rewards) }
+  const focusTarget = notificationFocus?.target ?? null
+  const [focusedReward, setFocusedReward] = React.useState(focusTarget)
+  const [shownFocusTarget, setShownFocusTarget] = React.useState(focusTarget)
+  if (shownFocusTarget !== focusTarget) { setShownFocusTarget(focusTarget); setFocusedReward(focusTarget) }
   const focusRef = React.useRef<HTMLElement>(null)
-  React.useEffect(() => setFocusedReward(notificationFocus?.target ?? null), [notificationFocus?.target])
   React.useEffect(() => { if (notificationFocus !== undefined) focusRef.current?.focus() }, [notificationFocus?.target?.id])
   const [localXp, setLocalXp] = React.useState(userXp)
+  const [shownXp, setShownXp] = React.useState(userXp)
+  if (shownXp !== userXp) { setShownXp(userXp); setLocalXp(userXp) }
   const [confirming, setConfirming] = React.useState<RewardCard | null>(null)
   const [claiming, setClaiming] = React.useState(false)
   const [claimError, setClaimError] = React.useState<string | null>(null)
@@ -191,9 +199,6 @@ function RewardsBoardContent({ rewards, ownedActions, notificationFocus, userXp,
   const holdAccess = (status: number, body: unknown) => {
     if ([401, 403].includes(status) || (isRecord(body) && ['REWARD_ACCESS_CHANGED', 'REWARD_ACCESS_UNCONFIRMED', 'REWARD_COMMAND_OWNER_CHANGED'].includes(String(body.code)))) setAccessHeld(true)
   }
-
-  React.useEffect(() => setLocalRewards(rewards), [rewards])
-  React.useEffect(() => setLocalXp(userXp), [userXp])
 
   // A focused record is presented once, independent of the current page cap.
   const pageRewards = localRewards.filter(row => row.id !== focusedReward?.id)

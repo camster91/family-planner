@@ -4,6 +4,7 @@ import { requestOwnedJson } from "@/lib/owned-request-http";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useDraftAwareRouter as useRouter } from "@/components/layout/owned-draft-navigation";
 import { ArrowLeft } from "lucide-react";
+import { useHydrated } from "@/components/ui/use-hydrated";
 import Link from "next/link";
 import { useTranslation } from "@/i18n";
 import { rewardCreateMessages, type RewardCreateMessage } from "@/i18n/reward-create";
@@ -94,11 +95,17 @@ type CreateRewardFormProps = {
 /**
  * Keep each household's draft state in its own mounted boundary. The key is
  * deterministic on both server and client; the browser-only draft cache is
- * hydrated in an effect inside the keyed form below.
+ * restored on the first browser render inside the keyed form below.
  */
 export default function CreateRewardForm(props: CreateRewardFormProps = {}) {
   return <CreateRewardFormInner key={JSON.stringify([rewardCreateOwnerKey(props.owner), props.canCreate ?? true])} {...props} />;
 }
+
+type RewardCreateRestore = {
+  intents: Array<{ signature: string; intent: RewardCreateIntent }>;
+  draftSignature: string | null;
+  draftIntent: RewardCreateIntent | null;
+};
 
 function CreateRewardFormInner({
   inSheet = false,
@@ -115,7 +122,6 @@ function CreateRewardFormInner({
   const [icon, setIcon] = useState<(typeof ICON_OPTIONS)[number]>(
     "🎁",
   );
-  const [hydrated, setHydrated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<RewardCreateMessage | null>(null);
   const [uncertain, setUncertain] = useState(false);
@@ -160,32 +166,43 @@ function CreateRewardFormInner({
     setPendingSaves(Array.from(pending, ([signature, intent]) => ({ signature, intent })));
   }, [scopedOwner]);
 
-  useEffect(() => {
-    // This effect is intentionally the first browser read. Rendering always
-    // starts from the same defaults as SSR, so a cached private draft cannot
-    // change the server/client HTML during hydration.
-    for (const { signature, intent } of rewardCreateIntents(scopedOwner)) {
-      requestKeys.current.set(signature, intent);
-      uncertainRequests.current.add(signature);
-    }
-    refreshPendingSaves();
+  // The first browser render restores the private draft cache. The server
+  // and hydration renders keep the shared defaults, so a cached draft cannot
+  // change the server/client HTML. The key above fixes the owner per mount.
+  const browser = useHydrated();
+  const [restored, setRestored] = useState<RewardCreateRestore | null>(null);
+  const hydrated = restored !== null;
+  if (browser && !restored) {
+    const intents = rewardCreateIntents(scopedOwner);
     const draft = latestRewardCreateDraft(scopedOwner);
+    const draftSignature = draft ? rewardCreateSignature(draft) : null;
+    const draftIntent = draftSignature ? rewardCreateIntent(scopedOwner, draftSignature) : null;
+    setRestored({ intents, draftSignature, draftIntent });
+    setPendingSaves(Array.from(new Map(intents.map(entry => [entry.signature, entry.intent])), ([signature, intent]) => ({ signature, intent })));
     if (draft) {
       setName(draft.name);
       setDescription(draft.description);
       setCost(draft.cost);
       setIcon((draft.icon as (typeof ICON_OPTIONS)[number]) || "🎁");
-      const pending = rewardCreateIntent(scopedOwner, rewardCreateSignature(draft));
-      if (pending) {
-        requestKeys.current.set(rewardCreateSignature(draft), pending);
-        uncertainRequests.current.add(rewardCreateSignature(draft));
-        setRecoveryIntent(pending); setUncertain(true);
-        setError(rewardCreateWithinRetryWindow(pending) ? "recoveryTitle" : "retryAgeHold");
+      if (draftIntent) {
+        setRecoveryIntent(draftIntent); setUncertain(true);
+        setError(rewardCreateWithinRetryWindow(draftIntent) ? "recoveryTitle" : "retryAgeHold");
       }
     }
     setStorageHeld(rewardCreateStorageHeld(scopedOwner));
-    setHydrated(true);
-  }, [scopedOwner, refreshPendingSaves]);
+  }
+  useEffect(() => {
+    if (!restored) return;
+    // Restored saves keep their request keys and stay uncertain until checked.
+    for (const { signature, intent } of restored.intents) {
+      requestKeys.current.set(signature, intent);
+      uncertainRequests.current.add(signature);
+    }
+    if (restored.draftSignature && restored.draftIntent) {
+      requestKeys.current.set(restored.draftSignature, restored.draftIntent);
+      uncertainRequests.current.add(restored.draftSignature);
+    }
+  }, [restored]);
 
   useEffect(() => {
     if (!hydrated) return;

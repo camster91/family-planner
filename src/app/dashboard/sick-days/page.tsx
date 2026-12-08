@@ -298,9 +298,8 @@ function SickDaysPageInner() {
     return response.json()
   }, [])
 
-  const load = React.useCallback(async () => {
-    const requestId = ++loadSequenceRef.current
-    setLoading(true)
+  // The caller shows the loading state; the page opens already loading.
+  const readSickDays = React.useCallback(async (requestId: number) => {
     try {
       const [sickDaysResult, membersResult, medicationsResult] = await Promise.allSettled([
         jsonOrThrow('/api/sick-days'),
@@ -372,13 +371,13 @@ function SickDaysPageInner() {
       }
     }
   }, [jsonOrThrow])
+  const load = React.useCallback(() => {
+    setLoading(true)
+    return readSickDays(++loadSequenceRef.current)
+  }, [readSickDays])
 
-  const loadAuth = React.useCallback(async () => {
-    const requestId = ++authSequenceRef.current
-    setAuthLoading(true)
-    setAuthLoadFailed(false)
-    setUserRole(null)
-    setUserId(null)
+  // Authority starts unknown and loading; a retry resets to that first.
+  const readAuth = React.useCallback(async (requestId: number) => {
     try {
       const response = await fetch('/api/auth/me', { cache: 'no-store' })
       if (!response.ok) throw new Error(`/api/auth/me returned ${response.status}`)
@@ -401,6 +400,13 @@ function SickDaysPageInner() {
       if (requestId === authSequenceRef.current) setAuthLoading(false)
     }
   }, [])
+  const loadAuth = () => {
+    setAuthLoading(true)
+    setAuthLoadFailed(false)
+    setUserRole(null)
+    setUserId(null)
+    return readAuth(++authSequenceRef.current)
+  }
 
   const authorityReady = !authLoading && !authLoadFailed && userRole !== null && userId !== null
   const isParent = authorityReady && userRole === 'parent'
@@ -423,9 +429,9 @@ function SickDaysPageInner() {
   )
 
   React.useEffect(() => {
-    void load()
-    void loadAuth()
-  }, [load, loadAuth])
+    void readSickDays(++loadSequenceRef.current)
+    void readAuth(++authSequenceRef.current)
+  }, [readSickDays, readAuth])
 
   async function startSickDay(e: React.FormEvent) {
     e.preventDefault()

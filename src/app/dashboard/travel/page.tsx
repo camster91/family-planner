@@ -134,12 +134,8 @@ function TravelPageInner() {
     [notifyFailure]
   )
 
-  const fetchTravel = React.useCallback(async (options: { preserveDraft?: boolean; reconcile?: boolean } = {}) => {
-    const preserveDraft = options.preserveDraft ?? false
-    const reconcile = options.reconcile ?? false
-    const requestId = ++travelRequestRef.current
-    setLoading(true)
-    if (reconcile) setCheckingState(true)
+  // The caller shows the loading state; the page opens already loading.
+  const readTravel = React.useCallback(async (requestId: number, preserveDraft: boolean, reconcile: boolean) => {
     try {
       const res = await fetch('/api/family/travel')
       if (res.ok) {
@@ -168,6 +164,12 @@ function TravelPageInner() {
       if (reconcile && requestId === travelRequestRef.current) setCheckingState(false)
     }
   }, [])
+  const fetchTravel = React.useCallback((options: { preserveDraft?: boolean; reconcile?: boolean } = {}) => {
+    const reconcile = options.reconcile ?? false
+    setLoading(true)
+    if (reconcile) setCheckingState(true)
+    return readTravel(++travelRequestRef.current, options.preserveDraft ?? false, reconcile)
+  }, [readTravel])
 
   const checkCurrentState = React.useCallback(() => {
     void fetchTravel({ preserveDraft: true, reconcile: true })
@@ -176,16 +178,16 @@ function TravelPageInner() {
   // Only the trip's chores: the due-date window, not every household chore.
   const tripStart = travel?.travel_mode_active ? travel.travel_start_date : null
   const tripEnd = travel?.travel_mode_active ? travel.travel_end_date : null
-  const fetchChores = React.useCallback(async () => {
-    const requestId = ++choresRequestRef.current
-    if (!tripStart || !tripEnd) {
-      setPendingChores([])
-      setChoresError(false)
-      setChoresLoading(false)
-      return
-    }
-    setChoresLoading(true)
+  // A new trip window shows its starting state from this render; the effect
+  // below only reads (previous-value pattern).
+  const [shownTrip, setShownTrip] = React.useState({ tripStart, tripEnd })
+  if (shownTrip.tripStart !== tripStart || shownTrip.tripEnd !== tripEnd) {
+    setShownTrip({ tripStart, tripEnd })
+    if (!tripStart || !tripEnd) setPendingChores([])
+    setChoresLoading(Boolean(tripStart && tripEnd))
     setChoresError(false)
+  }
+  const readChores = React.useCallback(async (requestId: number, tripStart: string, tripEnd: string) => {
     try {
       const range = new URLSearchParams({ from: toDateOnlyUTC(tripStart), to: toDateOnlyUTC(tripEnd) })
       const res = await fetch(`/api/chores?${range}`)
@@ -199,15 +201,23 @@ function TravelPageInner() {
     } finally {
       if (requestId === choresRequestRef.current) setChoresLoading(false)
     }
-  }, [tripStart, tripEnd])
+  }, [])
+  const fetchChores = () => {
+    const requestId = ++choresRequestRef.current
+    if (!tripStart || !tripEnd) return
+    setChoresLoading(true)
+    setChoresError(false)
+    return readChores(requestId, tripStart, tripEnd)
+  }
 
   React.useEffect(() => {
-    fetchTravel()
-  }, [fetchTravel])
+    void readTravel(++travelRequestRef.current, false, false)
+  }, [readTravel])
 
   React.useEffect(() => {
-    fetchChores()
-  }, [fetchChores])
+    const requestId = ++choresRequestRef.current
+    if (tripStart && tripEnd) void readChores(requestId, tripStart, tripEnd)
+  }, [readChores, tripStart, tripEnd])
 
   const handleToggle = async () => {
     if (!travel || loading || loadError || writeUnconfirmed || mutationRef.current) return
