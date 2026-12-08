@@ -41,7 +41,7 @@ const response = (body: unknown, ok = true, role = "parent") => ({
 function setup(role = "parent") {
   const calls: unknown[] = [];
   global.fetch = jest.fn(async (url, init) => {
-    if (String(url) === "/api/auth/me") return response({ user: { role } });
+    if (String(url) === "/api/auth/me") return response({ user: { role } }, true, role);
     if (String(url).startsWith("/api/recipes?"))
       return response({
         recipes: [
@@ -61,7 +61,7 @@ function setup(role = "parent") {
       return response({ recipe: { id: "new-fixture", title: body.title } });
     }
     if (String(url) === "/api/recipes/collections")
-      return response({ collections: [] });
+      return response({ collections: [] }, true, role);
     throw new Error("unexpected fixture request");
   }) as jest.Mock;
   return calls;
