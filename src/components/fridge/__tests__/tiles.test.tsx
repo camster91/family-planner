@@ -1132,7 +1132,9 @@ it("keeps tablet action ownership and the picker across a locale change", async 
       features: { chores: true, lists: true }, members: board.members,
       afterChange: () => undefined,
     });
-    current = result.actions;
+    React.useEffect(() => {
+      current = result.actions;
+    });
     return <>{result.picker}
       <button onClick={() => setLocale("es")}>Spanish copy</button>
       <button onClick={() => setLocale("en")}>English copy</button>
@@ -1177,13 +1179,17 @@ it("remembers who a chore was credited to across a board refresh", async () => {
   let rerenderWith: (members: TodayBoardData["members"]) => void = () => undefined;
   function RefreshHarness() {
     const [members, setMembers] = React.useState(board.members);
-    rerenderWith = setMembers;
+    React.useEffect(() => {
+      rerenderWith = setMembers;
+    });
     const result = useDeviceBoardActions({
       client: fc.client, enabled: true,
       features: { chores: true, lists: true }, members,
       afterChange: () => undefined,
     });
-    current = result.actions;
+    React.useEffect(() => {
+      current = result.actions;
+    });
     return <>{result.picker}</>;
   }
   render(<I18nProvider locale="en"><RefreshHarness /></I18nProvider>);

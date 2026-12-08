@@ -15,7 +15,10 @@ import { getPersonQueue } from "@/lib/person-queue-browser";
 
 let changeLocale: (locale: "en" | "es") => void;
 function LocaleControl() {
-  changeLocale = useTranslation().setLocale;
+  const { setLocale } = useTranslation();
+  React.useEffect(() => {
+    changeLocale = setLocale;
+  });
   return null;
 }
 function render(ui: React.ReactNode) {

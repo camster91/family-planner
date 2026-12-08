@@ -31,7 +31,9 @@ const ok = (body: unknown) =>
 let change: (language: "en" | "es") => void;
 function Control() {
   const { setLocale } = useTranslation();
-  change = setLocale;
+  React.useEffect(() => {
+    change = setLocale;
+  });
   return null;
 }
 function mounted(node: React.ReactNode, locale: "en" | "es" = "en") {
