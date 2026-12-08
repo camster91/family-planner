@@ -78,6 +78,56 @@ const es: typeof en = {
     pantry: "Despensa",
   },
 };
+type CookingReview = ReturnType<typeof cookingReview.parse>;
+
+/**
+ * The cooking review for the source and owner the sheet was opened for, or
+ * null when it cannot be read (or answers for another owner or source).
+ */
+async function requestCookingReview(
+  initial: { context: IntakeContext; source: CookingReviewSource },
+  originalScope: string,
+  request: AbortController,
+): Promise<CookingReview | null> {
+  const timer = setTimeout(() => request.abort(), 15000);
+  try {
+    const query = new URLSearchParams({
+      kind: initial.source.kind,
+      id: initial.source.id,
+    });
+    if (initial.source.kind === "recipe" && initial.source.servings)
+      query.set("servings", String(initial.source.servings));
+    const result = await inventoryWriteDeadline(async () => {
+      const response = await fetch(`/api/inventory/cooking-review?${query}`, {
+        cache: "no-store",
+        signal: request.signal,
+        headers: { [INVENTORY_READ_SCOPE_HEADER]: originalScope },
+      });
+      if (
+        !response.ok ||
+        response.headers.get(INVENTORY_READ_SCOPE_HEADER) !== originalScope
+      )
+        throw new Error();
+      const value = cookingReview.parse(
+        await readBoundedInventoryJson(response, request.signal, 128 * 1024),
+      );
+      if (
+        value.userId !== initial.context.userId ||
+        value.familyId !== initial.context.familyId ||
+        JSON.stringify(value.source) !== JSON.stringify(initial.source)
+      )
+        throw new Error();
+      return { kind: "ready" as const, value };
+    });
+    if (result.kind !== "ready") throw new Error();
+    return result.value;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function InventoryCookingSheet({
   source,
   context,
@@ -99,75 +149,55 @@ export function InventoryCookingSheet({
 }) {
   const { locale } = useTranslation(),
     c = locale === "es" ? es : en;
-  const initial = React.useRef({ context, source }).current;
+  // The sheet reviews what it was opened for; another source or scope only
+  // shows that the review changed.
+  const [initial] = React.useState({ context, source });
   const scope = inventoryReadScopeValue(context),
     originalScope = inventoryReadScopeValue(initial.context);
   const changed =
     scope !== originalScope ||
     JSON.stringify(source) !== JSON.stringify(initial.source);
-  const [data, setData] = React.useState<ReturnType<
-    typeof cookingReview.parse
-  > | null>(null);
-  const [busy, setBusy] = React.useState(false),
+  const [data, setData] = React.useState<CookingReview | null>(null);
+  const [busy, setBusy] = React.useState(!changed && !suspended),
     [failed, setFailed] = React.useState(false);
   const generation = React.useRef(0),
     controller = React.useRef<AbortController | null>(null);
   const key = JSON.stringify(source);
-  async function load() {
-    if (changed || suspended) return;
+  // Starts a read; only the latest one may update the sheet.
+  function start() {
     controller.current?.abort();
     const own = ++generation.current,
       request = new AbortController();
     controller.current = request;
+    void requestCookingReview(initial, originalScope, request).then((value) => {
+      if (own !== generation.current) return;
+      if (value) setData(value);
+      else setFailed(true);
+      setBusy(false);
+    });
+  }
+  function load() {
+    if (changed || suspended) return;
     setBusy(true);
     setFailed(false);
     setData(null);
-    const timer = setTimeout(() => request.abort(), 15000);
-    try {
-      const query = new URLSearchParams({
-        kind: initial.source.kind,
-        id: initial.source.id,
-      });
-      if (initial.source.kind === "recipe" && initial.source.servings)
-        query.set("servings", String(initial.source.servings));
-      const result = await inventoryWriteDeadline(async () => {
-        const response = await fetch(`/api/inventory/cooking-review?${query}`, {
-          cache: "no-store",
-          signal: request.signal,
-          headers: { [INVENTORY_READ_SCOPE_HEADER]: originalScope },
-        });
-        if (
-          !response.ok ||
-          response.headers.get(INVENTORY_READ_SCOPE_HEADER) !== originalScope
-        )
-          throw new Error();
-        const value = cookingReview.parse(
-          await readBoundedInventoryJson(response, request.signal, 128 * 1024),
-        );
-        if (
-          value.userId !== initial.context.userId ||
-          value.familyId !== initial.context.familyId ||
-          JSON.stringify(value.source) !== JSON.stringify(initial.source)
-        )
-          throw new Error();
-        return { kind: "ready" as const, value };
-      });
-      if (result.kind !== "ready") throw new Error();
-      if (own === generation.current) setData(result.value);
-    } catch {
-      if (own === generation.current) setFailed(true);
-    } finally {
-      clearTimeout(timer);
-      if (own === generation.current) setBusy(false);
-    }
+    start();
+  }
+  // Each new scope, source or pause clears the review; a usable one reads
+  // again straight away.
+  const reviewKey = [scope, key, suspended] as const;
+  const [reviewFor, setReviewFor] = React.useState(reviewKey);
+  if (reviewKey.some((value, i) => value !== reviewFor[i])) {
+    setReviewFor(reviewKey);
+    setData(null);
+    setBusy(!changed && !suspended);
+    if (!changed && !suspended) setFailed(false);
   }
   React.useEffect(() => {
-    if (changed || suspended) {
-      setData(null);
-      setBusy(false);
-    } else void load();
+    const generations = generation;
+    if (!changed && !suspended) start();
     return () => {
-      generation.current++;
+      generations.current++;
       controller.current?.abort();
     };
   }, [scope, key, suspended]);
