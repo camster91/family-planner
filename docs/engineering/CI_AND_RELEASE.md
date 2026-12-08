@@ -31,7 +31,12 @@ run, schema-diff, fixture-seed or Postgres Jest step.
   check, Jest unit suites, then the `*.d1.test.ts` suites on the in-memory
   D1 harness (`src/__tests__/helpers/d1-harness.ts`, the real
   `database/cloudflare/` migrations on `node:sqlite`), then the D1 schema
-  and identity smokes and the dependency audit.
+  and identity smokes and the dependency audit. Since 2026-12-08 these run
+  as parallel jobs (`Scan for secrets`, `Typecheck (app and e2e)`,
+  `Typecheck (tests)`, `Lint, format, D1 repositories and audit`,
+  `Unit tests (1/2)`, `Unit tests (2/2)`, `D1 tests (1/2)`,
+  `D1 tests (2/2)`); the final `Build & Test` job needs all of them and
+  fails unless every one succeeded.
 - `release.yml`, D1 read smoke (full): the D1 read smoke and the `dev:d1`
   smoke on fresh local state. The read smoke (and the list smoke,
   `scripts/cloudflare/list-smoke.mjs`, run by hand) bundle React (lucide
@@ -45,7 +50,7 @@ run, schema-diff, fixture-seed or Postgres Jest step.
 
 ### Secret scanning (#136)
 
-The first step after checkout in `Build & Test` runs gitleaks and fails the check on any finding:
+The `Scan for secrets` job (one of the jobs `Build & Test` requires) runs gitleaks and fails the check on any finding:
 
 - It scans the checked-out tree, then the commits the run adds (pull request: base..head; push: before..after), so a secret added and removed again inside a pull request still fails. The checkout uses `fetch-depth: 0` for this.
 - gitleaks is built from source with the runner's Go toolchain: version pinned (`v8.30.1`, tag commit `8d1f98c7`), module content hash compared with the pinned `GITLEAKS_MODULE_SUM` and checked by the Go checksum database. No third-party action, no token, no licence key, no SARIF/report artifact, no PR comment. Output uses `--redact`, so a finding shows the rule, file, line and commit but never the value.
