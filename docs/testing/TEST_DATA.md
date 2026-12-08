@@ -65,7 +65,6 @@ always produces the same rows (screenshots/snapshots stay deterministic).
 
 Code:
 - `src/lib/fixtures/dataset.ts`: ids, emails, fake password, `buildFixtureDataset(anchor)`.
-- `src/lib/fixtures/guard.ts`: `evaluateFixtureTarget(env)` / `assertFixtureTargetAllowed(env)` (pure, unit tested; still used by the capacity runner in `src/lib/capacity/`).
 - `src/lib/fixtures/index.ts`: import from `@/lib/fixtures` in tests.
 
 The Postgres target guard, seed/reset ownership rules and CI seed-twice check
@@ -73,9 +72,9 @@ below are history. They applied to the removed `fixtures:seed` command.
 
 ### Target guard (Postgres seed, retired)
 
-`guard.ts` still holds these rules for the capacity runner; the CLI that applied them is gone.
+`guard.ts` and the CLI that applied these rules were removed on 2026-12-08 (the last user, the dormant capacity runner in `src/lib/capacity/`, was deleted with it).
 
-The CLI refuses, before it opens a connection, unless **all** of these hold:
+The CLI refused, before it opens a connection, unless **all** of these hold:
 1. `FIXTURES_ALLOW` is exactly `1`.
 2. `NODE_ENV` is not `production`. The production image and `docker-compose.yml` set `NODE_ENV=production`, so a command run inside the production container is refused.
 3. `DATABASE_URL` is a `postgres://` / `postgresql://` URL with a host and a database name and no `host=` query override.
