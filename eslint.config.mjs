@@ -4,11 +4,8 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 const globLiteral = (path) => path.replace(/[[\]]/g, '\\$&')
 
 // React Compiler lint backlog: files not yet reviewed for these rules.
-// react-hooks/set-state-in-effect: 149 findings left in 107 files (count per file).
+// react-hooks/set-state-in-effect: 144 findings left in 104 files (count per file).
 const SET_STATE_IN_EFFECT_TODO = [
-  'src/app/dashboard/calendar/CalendarPlanner.tsx', // 3
-  'src/app/dashboard/calendar/create/CreateEventForm.tsx', // 1
-  'src/app/dashboard/calendar/edit/EditEventForm.tsx', // 1
   'src/app/dashboard/chores/chores-content/use-chores-board.ts', // 3
   'src/app/dashboard/chores/create/CreateChoreForm.tsx', // 4
   'src/app/dashboard/emergency/page.tsx', // 2
@@ -115,9 +112,8 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/lib/person-filter-preference.ts', // 1
 ]
 
-// react-hooks/refs: 441 findings left in 71 files (count per file).
+// react-hooks/refs: 429 findings left in 70 files (count per file).
 const REFS_TODO = [
-  'src/app/dashboard/calendar/edit/EditEventForm.tsx', // 12
   'src/app/dashboard/chores/chores-content/use-chores-board.ts', // 8
   'src/app/dashboard/chores/create/CreateChoreForm.tsx', // 10
   'src/app/dashboard/chores/edit/EditChoreForm.tsx', // 1

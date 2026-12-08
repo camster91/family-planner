@@ -15,6 +15,13 @@ import type { EventPersonRef } from '@/lib/event-participants'
 import { EventRepeatField, NO_REPEAT, repeatRequest, type EventRepeatValue } from '@/components/calendar/EventRepeatField'
 import { eventFormRange, parseDateOnly, toDateOnlyLocal } from '@/lib/dates'
 import { usePendingFormNavigation, usePendingFormNavigationController } from '@/components/layout/pending-form-navigation'
+import { useClientValue } from '@/components/ui/use-hydrated'
+
+/** The ?date= the person came from when it is a real day, else today. */
+function suggestedStartDate(): string {
+  const requested = new URLSearchParams(window.location.search).get('date')
+  return requested && parseDateOnly(requested) ? requested : toDateOnlyLocal(new Date())
+}
 
 export default function CreateEventForm({ inSheet = false, onBusyChange, peopleSupported = false, repeatSupported = false }: { inSheet?: boolean; onBusyChange?: (busy: boolean) => void; peopleSupported?: boolean; repeatSupported?: boolean } = {}) {
   const { t } = useTranslation()
@@ -43,11 +50,14 @@ export default function CreateEventForm({ inSheet = false, onBusyChange, peopleS
   const navigation = inSheet ? sheetNavigation : directNavigation
   useEffect(() => { onBusyChange?.(loading) }, [loading, onBusyChange])
   // Start on the day the person came from (?date=YYYY-MM-DD) or today, so a
-  // new event needs only a title (#499). Set after mount to keep SSR stable.
-  useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get('date')
-    setStartDate((current) => current || (requested && parseDateOnly(requested) ? requested : toDateOnlyLocal(new Date())))
-  }, [])
+  // new event needs only a title (#499). Read on the client only to keep SSR
+  // stable, and filled in once (an emptied field stays empty).
+  const suggestedStart = useClientValue(suggestedStartDate, null)
+  const [startSuggested, setStartSuggested] = useState(false)
+  if (suggestedStart !== null && !startSuggested) {
+    setStartSuggested(true)
+    setStartDate((current) => current || suggestedStart)
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
