@@ -59,7 +59,10 @@ async function begin(
   const user = JSON.parse(auth.body).user;
   expect(user.id).toBe(FIXTURE_IDS.familyA.parent);
   expect(user.role).toBe("parent");
+  // Count only Settings requests: the Today page's own sync-health GET can
+  // reach the route handler after this reset (see documentPath).
   requests.calls = [];
+  requests.documentPath = "/dashboard/settings";
   await page.goto("/dashboard/settings");
   if (ready) await expect(page.locator("#profileName")).toBeVisible();
   await identity(page, info, locale, "parentA");
