@@ -29,9 +29,8 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/components/meals/use-meal-week.ts', // 2
 ]
 
-// react-hooks/refs: 216 findings left in 24 files (count per file).
+// react-hooks/refs: 141 findings left in 23 files (count per file).
 const REFS_TODO = [
-  'src/components/capture/CaptureDraftBoundary.tsx', // 75
   'src/components/chores/IndependentRoutineManager.tsx', // 18
   'src/components/chores/OwnedChoreReview.tsx', // 1
   'src/components/chores/RoutineScheduleEditor.tsx', // 1
