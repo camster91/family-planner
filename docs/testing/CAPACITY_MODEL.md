@@ -2,7 +2,8 @@
 
 2026-10-24. **Defined model, not an executed test or capacity result.** This
 completes the planning requirement to cover household, event, grocery, inventory,
-task and AI traffic. A dormant mixed-load engine is now authored (see `CAPACITY_RUNNER.md`); no
+task and AI traffic. A dormant mixed-load engine was authored and then removed on
+2026-12-08 without ever running (see `CAPACITY_RUNNER.md`); no
 runner, fixture seed, query trace, load run, provider, scheduler, infrastructure
 or release is activated here. #137's reproducible-load
 and measured-bottleneck criteria remain open. Existing `perf-baseline.mjs` is a
@@ -26,7 +27,7 @@ negative checks; never count their intentional refusals as successful writes.
 ## Deterministic fabricated datasets
 
 Fixed seed `herewoven.capacity.v1`, a declared UTC clock and America/Toronto
-household zone. A partial pure constructor now exists in `src/lib/capacity/dataset.ts`; see
+household zone. A partial pure constructor existed in `src/lib/capacity/dataset.ts` (removed 2026-12-08); see
 `CAPACITY_RUNNER.md` for supported dimensions. These counts remain construction
 inputs, not assertions about already-seeded fixtures. Each household has 2 parents,
 1 teen, 1 child account, 2 email-free profiles and 1 paired shared tablet.

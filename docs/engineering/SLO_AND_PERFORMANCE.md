@@ -11,7 +11,8 @@ This page says how fast and how reliable the app should be during the beta, what
 [CAPACITY_MODEL.md](../testing/CAPACITY_MODEL.md) defines fabricated cardinalities,
 role/device mixes, weighted core traffic, bounded local stages, safety/correctness
 stops and the evidence record for #134/#137. It is a planning artifact. A dormant
-mixed-load engine is now authored in `src/lib/capacity`; see
+mixed-load engine was authored in `src/lib/capacity` and removed unrun on
+2026-12-08 (it only accepted a Postgres target); see
 [CAPACITY_RUNNER.md](../testing/CAPACITY_RUNNER.md). Canonical scenario adapters,
 fixture builder/adoption and actual reproducibility/capacity observations remain
 unfinished. Existing sequential `perf:baseline` does not run that model.

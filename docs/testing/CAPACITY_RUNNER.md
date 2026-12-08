@@ -1,5 +1,14 @@
 # Capacity engine implementation — #137
 
+> **Removed (2026-12-08).** `src/lib/capacity/` was deleted. It was never run,
+> had no CLI or script, and its target check (`src/lib/fixtures/guard.ts`,
+> also deleted) only accepted a Postgres `DATABASE_URL`, which no longer
+> exists. Porting it would have meant writing a new D1 load runner with no
+> caller. This page is history. A future load test should target the local
+> dev D1 server (`npm run dev`, `scripts/cloudflare/local-dev.mjs`) or the E2E
+> server (`e2e/support/serve.mjs`) and needs a new plan; #137's
+> reproducible-load criterion stays open.
+
 2026-10-24. **Authored source only; unrun.** No fixture, adapter, application,
 database, load, provider or resource measurement was executed. This does not
 complete the clean-environment reproducibility criterion.

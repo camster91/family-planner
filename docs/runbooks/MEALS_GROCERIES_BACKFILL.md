@@ -3,8 +3,8 @@
 > **Retired (2026-12-08).** This runbook is history. The backfill ran only on
 > PostgreSQL, which is retired. `scripts/backfill-meals-groceries.mjs`,
 > `npm run backfill:meals-groceries`, `src/lib/backfill/`, its rehearsal test,
-> `scripts/migrate.js`, `fixtures:seed` and the backup/restore scripts named
-> below are removed. Production runs on D1; do not follow these steps. Any
+> `scripts/migrate.js`, `fixtures:seed`, `src/lib/fixtures/guard.ts` and the
+> backup/restore scripts named below are removed. Production runs on D1; do not follow these steps. Any
 > future legacy meal/grocery clean-up on D1 needs a new plan and Cameron's
 > approval.
 

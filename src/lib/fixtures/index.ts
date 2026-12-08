@@ -8,4 +8,3 @@
  * the E2E server seeds them on every start. See docs/testing/TEST_DATA.md.
  */
 export * from './dataset'
-export * from './guard'
