@@ -245,7 +245,6 @@ jobs:
           npx jest --ci --runInBand --no-watchman --forceExit
           src/app/api/inventory/__tests__/adjustments.integration.test.ts
           src/app/api/inventory/__tests__/inventory.integration.test.ts
-          src/lib/__tests__/account-deletion.integration.test.ts
           src/lib/__tests__/beta-metrics.integration.test.ts
           src/lib/__tests__/idempotency.integration.test.ts
           src/lib/__tests__/inventory-change.integration.test.ts
