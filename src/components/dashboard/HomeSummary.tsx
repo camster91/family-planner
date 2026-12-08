@@ -10,7 +10,7 @@ import { ChevronRight } from 'lucide-react'
 import { CheckboxRow } from '@/components/ui/checkbox-row'
 import { useToast, useUndoToast } from '@/components/ui/toast'
 import { cn } from '@/lib/utils'
-import { toDateOnlyLocal } from '@/lib/dates'
+import { useTodayKey } from '@/components/ui/use-hydrated'
 import { setChoreDone } from '@/lib/chore-tick-client'
 import { useHomeSummaryText } from '@/i18n/home-summary'
 import {
@@ -54,19 +54,17 @@ export default function HomeSummary({ viewer, chores, members, toCheckCount, cho
   const showUndo = useUndoToast()
   const copy = useHomeSummaryText()
   // The viewer's local day. Unknown on the server, so the summary renders after mount.
-  const [todayKey, setTodayKey] = React.useState<string | null>(null)
+  const todayKey = useTodayKey()
   // Optimistic statuses by chore id, layered over the server's.
   const [overrides, setOverrides] = React.useState<Record<string, string>>({})
   const busy = React.useRef(new Set<string>())
 
-  React.useEffect(() => {
-    setTodayKey(toDateOnlyLocal(new Date()))
-  }, [])
-
-  React.useEffect(() => {
-    // A fresh server snapshot replaces the optimistic layer.
+  // A fresh server snapshot replaces the optimistic layer.
+  const [shownChores, setShownChores] = React.useState(chores)
+  if (shownChores !== chores) {
+    setShownChores(chores)
     setOverrides({})
-  }, [chores])
+  }
 
   const effective = React.useMemo(
     () => chores.map((c) => (overrides[c.id] ? { ...c, status: overrides[c.id] } : c)),

@@ -4,7 +4,7 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 const globLiteral = (path) => path.replace(/[[\]]/g, '\\$&')
 
 // React Compiler lint backlog: files not yet reviewed for these rules.
-// react-hooks/set-state-in-effect: 52 findings left in 37 files (count per file).
+// react-hooks/set-state-in-effect: 43 findings left in 29 files (count per file).
 const SET_STATE_IN_EFFECT_TODO = [
   'src/app/dashboard/inventory/InventoryClient.tsx', // 1
   'src/app/dashboard/settings/CalendarFeedReview.tsx', // 1
@@ -13,7 +13,6 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/app/dashboard/settings/SettingsClient.tsx', // 3
   'src/components/assistant/AssistantHost.tsx', // 2
   'src/components/budget/BudgetDashboard.tsx', // 1
-  'src/components/budget/TransactionForm.tsx', // 1
   'src/components/calendar/preparation/PreparationPicker.tsx', // 1
   'src/components/calendar/preparation/PreparationSheet.tsx', // 5
   'src/components/calendar/review/ScheduleReviewSheet.tsx', // 1
@@ -21,11 +20,6 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/components/capture/capture-box/use-capture-box-controller.ts', // 2
   'src/components/chores/RoutineStackEditor.tsx', // 2
   'src/components/chores/useChorePreparationContext.ts', // 1
-  'src/components/dashboard/HomeSummary.tsx', // 2
-  'src/components/dashboard/TodaySetup.tsx', // 1
-  'src/components/dashboard/WeeklyResetLauncher.tsx', // 1
-  'src/components/dashboard/WeeklyResetReview.tsx', // 1
-  'src/components/family/ProfileAccountLinkManager.tsx', // 1
   'src/components/inventory/InventoryCookingSheet.tsx', // 1
   'src/components/inventory/InventoryRecovery.tsx', // 1
   'src/components/inventory/InventoryRestockSheet.tsx', // 1
@@ -41,11 +35,9 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/components/meals/planning/FoodRecordPicker.tsx', // 1
   'src/components/meals/use-meal-creation.ts', // 1
   'src/components/meals/use-meal-week.ts', // 2
-  'src/components/onboarding/FirstChoresStep.tsx', // 1
-  'src/components/onboarding/OnboardingFlow.tsx', // 1
 ]
 
-// react-hooks/refs: 262 findings left in 37 files (count per file).
+// react-hooks/refs: 260 findings left in 36 files (count per file).
 const REFS_TODO = [
   'src/components/calendar/CalendarReadScope.tsx', // 9
   'src/components/calendar/preparation/PreparationSheet.tsx', // 10
@@ -63,7 +55,6 @@ const REFS_TODO = [
   'src/components/chores/RoutineStackEditor.tsx', // 2
   'src/components/chores/useChorePreparationContext.ts', // 13
   'src/components/chores/useRoutineLinkNavigation.ts', // 1
-  'src/components/dashboard/WeeklyResetReview.tsx', // 2
   'src/components/inventory/InventoryCookingSheet.tsx', // 2
   'src/components/inventory/InventoryRecovery.tsx', // 6
   'src/components/inventory/InventoryRestockSheet.tsx', // 6

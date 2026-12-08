@@ -29,6 +29,26 @@ function newToken() {
     .replace(/\//g, "_")
     .replace(/=+$/, "");
 }
+type LinksRead =
+  | { ok: true; rows: ProfileLinkReceipt[]; roster: HouseholdProfile[] }
+  | { ok: false; key: ReturnType<typeof linkErrorKey> };
+
+/** The household's profile links and roster, or why they could not be read. */
+async function readLinks(): Promise<LinksRead> {
+  try {
+    const rows = await requestProfileLink();
+    const response = await fetch("/api/family/profiles", {
+      cache: "no-store",
+    });
+    const body: unknown = await response.json();
+    const roster = readHouseholdProfiles(body);
+    if (!response.ok || !roster) throw new Error("Invalid profile roster");
+    return { ok: true, rows, roster };
+  } catch (cause) {
+    return { ok: false, key: linkErrorKey(cause) };
+  }
+}
+
 export default function ProfileAccountLinkManager({
   onLinked,
 }: {
@@ -43,7 +63,7 @@ export default function ProfileAccountLinkManager({
   const [selected, setSelected] = useState("");
   const [review, setReview] = useState<ProfileLinkReceipt | null>(null);
   const [share, setShare] = useState<{ id: string; url: string } | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ReturnType<typeof linkErrorKey> | null>(
     null,
@@ -56,19 +76,11 @@ export default function ProfileAccountLinkManager({
   // Retain the exact token/key on an ambiguous response, never persist it.
   const issueDraft = useRef<IssueDraft | null>(null);
   usePendingFormNavigationController(busy);
-  async function load() {
-    const sequence = ++loadSequence.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const rows = await requestProfileLink();
-      const response = await fetch("/api/family/profiles", {
-        cache: "no-store",
-      });
-      const body: unknown = await response.json();
-      const roster = readHouseholdProfiles(body);
-      if (!response.ok || !roster) throw new Error("Invalid profile roster");
-      if (sequence !== loadSequence.current) return;
+  // Applies a read to the screen if it is still the latest one.
+  function show(sequence: number, result: LinksRead) {
+    if (sequence !== loadSequence.current) return;
+    if (result.ok) {
+      const { rows, roster } = result;
       setSupported(true);
       setLinks(rows);
       setProfiles(roster.filter((row) => !row.archived_at));
@@ -81,22 +93,26 @@ export default function ProfileAccountLinkManager({
       setSelected((value) =>
         roster.some((row) => row.id === value && !row.archived_at) ? value : "",
       );
-    } catch (cause) {
-      if (sequence !== loadSequence.current) return;
-      const key = linkErrorKey(cause);
-      if (key === "unsupported") {
-        setSupported(false);
-        issueDraft.current = null;
-        setShare(null);
-      } else setError(key);
-    } finally {
-      if (sequence === loadSequence.current) setLoading(false);
-    }
+    } else if (result.key === "unsupported") {
+      setSupported(false);
+      issueDraft.current = null;
+      setShare(null);
+    } else setError(result.key);
+    setLoading(false);
   }
+  function load() {
+    const sequence = ++loadSequence.current;
+    setLoading(true);
+    setError(null);
+    void readLinks().then((result) => show(sequence, result));
+  }
+  // The first read: the screen starts in its loading state.
   useEffect(() => {
-    void load();
+    const sequences = loadSequence;
+    const sequence = ++sequences.current;
+    void readLinks().then((result) => show(sequence, result));
     return () => {
-      loadSequence.current++;
+      sequences.current++;
     };
   }, []);
   function replace(row: ProfileLinkReceipt) {
