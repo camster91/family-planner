@@ -8,7 +8,7 @@
 import { json, routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
 import { defaultFeatures } from "@/lib/features";
 import { GET as CANDIDATES } from "../candidates/route";
-import { POST as SAVE } from "../route";
+import { GET as READ, POST as SAVE } from "../route";
 
 const FAMILY = "stack-rt-family";
 const PARENT = "stack-rt-parent";
@@ -61,6 +61,24 @@ describe("routine stack candidates → save on D1", () => {
     if (saved.status !== 200) throw new Error(JSON.stringify(saved.body));
     expect(saved.body.stack_id).toEqual(expect.any(String));
     expect(d1.count("Chore", "family_id = ? AND routine_stack_id = ?", FAMILY, saved.body.stack_id)).toBe(2);
+
+    // The editor reopens the saved routine through the read route; its schema
+    // is strict, so the response carries exactly these keys.
+    const reread = await json(await READ(routeRequest(`/api/chores/stacks?stack_id=${saved.body.stack_id}&occurrence_date=${DAY}`, { as: PARENT })));
+    expect(reread.status).toBe(200);
+    expect(Object.keys(reread.body).sort()).toEqual(["compact", "fingerprint", "members", "occurrence_date", "stack", "steps"]);
+    expect(Object.keys(reread.body.stack).sort()).toEqual(["family_id", "id", "label", "version"]);
+    expect(reread.body.occurrence_date).toBe(DAY);
+    for (const step of reread.body.steps as Array<Record<string, unknown>>) {
+      expect(Object.keys(step).sort()).toEqual([
+        "assigned_member_id", "assigned_to", "completed_at", "description", "difficulty", "due_date", "frequency", "icon",
+        "id", "is_template", "member_subject_erased", "photo_url", "photo_verified", "points", "recurrence_id", "routine",
+        "routine_order", "status", "title", "verified_at", "verified_notes", "weekly_days",
+      ]);
+      expect(String(step.due_date).slice(0, 10)).toBe(DAY);
+    }
+    for (const member of reread.body.members as Array<Record<string, unknown>>)
+      expect(Object.keys(member).sort()).toEqual(["displayName", "id", "role", "subjectState"]);
 
     // A chore changed after the editor loaded it is still refused.
     d1.run('UPDATE "Chore" SET routine = ? WHERE id = ?', "Other", "stack-rt-teeth");
