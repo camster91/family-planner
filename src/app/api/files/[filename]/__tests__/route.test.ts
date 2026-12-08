@@ -15,7 +15,6 @@ jest.mock("fs", () => ({ existsSync: (...a: unknown[]) => mockExistsSync(...a) }
 jest.mock("next/server", () => require("@/__tests__/helpers/two-household").nextServerMock);
 jest.mock("next/headers", () => require("@/__tests__/helpers/two-household").nextHeadersMock);
 jest.mock("@/lib/session", () => require("@/__tests__/helpers/two-household").sessionMock);
-jest.mock("@/lib/prisma", () => ({ prisma: require("@/__tests__/helpers/two-household").fakePrisma }));
 
 import { GET } from "../route";
 import { db, req, params } from "@/__tests__/helpers/two-household";

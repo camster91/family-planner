@@ -1,13 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { authenticateWithFamily, requireParent } from '@/lib/api-auth'
-import { mutatePersonNote } from '@/lib/person-note-mutation'
 import { featureGate } from '@/lib/feature-gate-server'
 import { logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
 import { deleteNoteSchema, updateNoteSchema } from '@/lib/validations'
 import { refusePairedDevice } from '@/lib/device-route'
-import { storageBackend } from '@/lib/storage-backend'
 import { updateD1Note, deleteD1Note } from '@/lib/cloudflare/notes-projects'
 
 export const dynamic = 'force-dynamic'
@@ -34,13 +31,7 @@ export async function PATCH(request: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 })
     }
-    if (storageBackend() === 'd1') {
-      const result = await updateD1Note({ userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 }, parsed.data)
-      return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store' } })
-    }
-    const result = await mutatePersonNote(prisma!, {
-      userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0,
-    }, { kind: 'edit', input: parsed.data })
+    const result = await updateD1Note({ userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 }, parsed.data)
     return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store' } })
   } catch (err) {
     logRouteError('PATCH /api/notes/[id]', err, getRequestId(request))
@@ -74,13 +65,7 @@ export async function DELETE(request: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 })
     }
-    if (storageBackend() === 'd1') {
-      const result = await deleteD1Note({ userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 }, parsed.data.id)
-      return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store' } })
-    }
-    const result = await mutatePersonNote(prisma!, {
-      userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0,
-    }, { kind: 'delete', id: parsed.data.id })
+    const result = await deleteD1Note({ userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 }, parsed.data.id)
     return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store' } })
   } catch (err) {
     logRouteError('DELETE /api/notes/[id]', err, getRequestId(request))

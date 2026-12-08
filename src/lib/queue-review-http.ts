@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { authenticateDevice } from "@/lib/device-route";
 import { killSwitch } from "@/lib/device-http";
-import { prisma } from "@/lib/prisma";
 import { featureGate } from "@/lib/feature-gate-server";
 import {
   isQueueOwnerRecoveryEnabled,
@@ -10,7 +9,6 @@ import {
   deviceQueueOwner,
 } from "@/lib/queue-owner-server";
 import { queueReviewRequest } from "@/lib/queue-review-contract";
-import { reviewQueueTargets } from "@/lib/queue-review-server";
 import {
   boundedRequestText,
   RequestBodyTooLarge,
@@ -19,7 +17,6 @@ import { checkRateLimit } from "@/lib/rate-limit-db";
 import { apiError, logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
 import type { QueueOwner } from "@/lib/queue-owner-contract";
-import { storageBackend } from "@/lib/storage-backend";
 import { reviewD1DeviceQueue } from "@/lib/cloudflare/device-queue";
 import type { DeviceActor } from "@/lib/device-session";
 import type { AssistantProofActor } from "@/lib/assistant-source-proof";
@@ -68,13 +65,6 @@ async function reviewQueueHttpInternal(
     if (!owner) return fail(409, "QUEUE_SESSION_REQUIRED");
     const gated = await featureGate(familyId, "lists");
     if (gated) return gated;
-    if (kind === "device" && storageBackend() !== "d1") {
-      const family = await prisma!.family.findUnique({
-        where: { id: familyId },
-        select: { device_writes_enabled: true },
-      });
-      if (!family?.device_writes_enabled) return fail(403, "DEVICE_WRITES_OFF");
-    }
     const rate = await checkRateLimit(
       `queue-review:${kind}:${owner.ownerId}`,
       30,
@@ -100,7 +90,7 @@ async function reviewQueueHttpInternal(
     const parsed = queueReviewRequest.safeParse(body);
     if (!parsed.success) return fail(400, "INVALID_REQUEST");
     let rows: unknown;
-    if (kind === "device" && storageBackend() === "d1") {
+    if (kind === "device") {
       const native = await reviewD1DeviceQueue(
         deviceActor!,
         parsed.data.entries,
@@ -108,25 +98,18 @@ async function reviewQueueHttpInternal(
       if (native.status !== 200)
         return fail(native.status, native.code ?? "INTERNAL_ERROR");
       rows = native.body;
-    } else if (storageBackend() === "d1") {
-      const native = await reviewD1PersonQueue(
-        personActor!,
-        parsed.data.entries,
-      );
-      if (native.status !== 200)
-        return NextResponse.json(native.body, {
-          status: native.status,
-          headers,
-        });
-      rows = native.body;
     } else {
-      rows = await reviewQueueTargets(
-        prisma!,
-        familyId,
-        kind,
-        parsed.data.entries,
-      );
-    }
+              const native = await reviewD1PersonQueue(
+                personActor!,
+                parsed.data.entries,
+              );
+              if (native.status !== 200)
+                return NextResponse.json(native.body, {
+                  status: native.status,
+                  headers,
+                });
+              rows = native.body;
+            }
     return NextResponse.json(
       { contract: "herewoven.queue-review.v1", owner, rows },
       { headers },

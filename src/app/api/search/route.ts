@@ -1,13 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { authenticateWithFamily } from '@/lib/api-auth'
 import { refusePairedDevice } from '@/lib/device-route'
-import { normalizeFeatures } from '@/lib/features'
-import { parseSearchQuery, searchHousehold } from '@/lib/household-search'
+import { parseSearchQuery } from '@/lib/household-search'
 import { apiError, logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
 import { withRouteTelemetry } from '@/lib/route-telemetry'
-import { storageBackend } from '@/lib/storage-backend'
 import { readD1HouseholdSearch } from '@/lib/cloudflare/search'
 
 export const dynamic = 'force-dynamic'
@@ -40,31 +37,16 @@ async function getSearch(request: NextRequest) {
       return apiError(400, parsed.code, parsed.message, { requestId })
     }
 
-    if (storageBackend() === 'd1') {
-      const result = await readD1HouseholdSearch({
-        userId: auth.user.id,
-        familyId: auth.user.family_id,
-        role: auth.user.role,
-        generation: auth.payload.tv ?? 0,
-      }, parsed.q)
-      return NextResponse.json(result.body, {
-        status: result.status,
-        headers: { 'Cache-Control': 'private, no-store' },
-      })
-    }
-
-    const family = await prisma!.family.findUnique({
-      where: { id: auth.user.family_id },
-      select: { features: true },
-    })
-    const results = await searchHousehold(prisma!, {
+    const result = await readD1HouseholdSearch({
+      userId: auth.user.id,
       familyId: auth.user.family_id,
       role: auth.user.role,
-      features: normalizeFeatures(family?.features),
-      q: parsed.q,
+      generation: auth.payload.tv ?? 0,
+    }, parsed.q)
+    return NextResponse.json(result.body, {
+      status: result.status,
+      headers: { 'Cache-Control': 'private, no-store' },
     })
-
-    return NextResponse.json({ results }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (err) {
     // Content-minimal: never log the query text (logRouteError logs name/code only).
     logRouteError('GET /api/search', err, requestId)

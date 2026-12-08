@@ -1,6 +1,5 @@
 /** Additive notes paging; a position never supplies household authority. */
 import { z } from "zod";
-import type { Prisma } from "@prisma/client";
 type Position = { createdAt: Date; id: string };
 export const NOTE_PAGE_MAX = 100;
 const cursorSchema = z.tuple([
@@ -38,10 +37,4 @@ export function parseNotePaging(params: URLSearchParams, familyId: string): Note
     } catch { return { ok: false, error: "Invalid cursor for this household" }; }
   }
   return { ok: true, paged: true, limit: Number(limit), cursor: position };
-}
-export function afterNoteCursor(position: Position): Prisma.PinnedNoteWhereInput {
-  return { OR: [
-    { created_at: { lt: position.createdAt } },
-    { created_at: position.createdAt, id: { gt: position.id } },
-  ] };
 }

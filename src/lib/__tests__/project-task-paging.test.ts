@@ -1,5 +1,5 @@
 /** Authored/unrun. Cursor scope and exact tie continuation; no database effects. */
-import { parseProjectTaskPaging, encodeProjectTaskCursor, afterProjectTaskCursor } from "../project-task-paging";
+import { parseProjectTaskPaging, encodeProjectTaskCursor } from "../project-task-paging";
 const scope = { familyId: "family-a", projectId: "project-a", completed: null };
 const row = { id: "task-a", position: 2, created_at: new Date("2026-10-24T12:00:00Z") };
 it("preserves legacy unpaged requests and requires a limit for a cursor", () => {
@@ -25,10 +25,3 @@ it.each(["limit=0", "limit=101", "limit=1.5", "limit=2&limit=3", "limit=2&cursor
     expect(parseProjectTaskPaging(new URLSearchParams(query), scope).ok).toBe(false);
   },
 );
-it("continues within position and timestamp ties instead of skipping an entire group", () => {
-  expect(afterProjectTaskCursor({ position: 2, createdAt: row.created_at, id: "task-a" })).toEqual({ OR: [
-    { position: { gt: 2 } },
-    { position: 2, created_at: { gt: row.created_at } },
-    { position: 2, created_at: row.created_at, id: { gt: "task-a" } },
-  ] });
-});

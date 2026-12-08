@@ -1,6 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
-import { storageBackend } from '@/lib/storage-backend'
 import { readD1EmergencyContacts, createD1EmergencyContact } from '@/lib/cloudflare/health'
 import { authenticateWithFamily, requireParent } from '@/lib/api-auth'
 import { refusePairedDevice } from '@/lib/device-route'
@@ -23,17 +21,8 @@ export async function GET(request: NextRequest) {
     const gate = await featureGate(auth.user.family_id, 'emergency')
     if (gate) return gate
 
-    if (storageBackend() === 'd1') {
-      const result = await readD1EmergencyContacts({ userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 })
-      return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store' } })
-    }
-
-    const contacts = await prisma!.emergencyContact.findMany({
-      where: { family_id: auth.user.family_id },
-      orderBy: { created_at: 'desc' },
-    })
-
-    return NextResponse.json({ contacts })
+    const result = await readD1EmergencyContacts({ userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 })
+    return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store' } })
   } catch (err) {
     logRouteError('GET /api/emergency-contacts', err, getRequestId(request))
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -66,54 +55,9 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 })
     }
-    if (storageBackend() === 'd1') {
-      const result = await createD1EmergencyContact({ userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 }, parsed.data)
-      return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store' } })
-    }
-    const {
-      person_id, person_name, relationship,
-      blood_type, allergies, medications, medical_conditions,
-      doctor_name, doctor_phone, dentist_name, dentist_phone,
-      insurance_provider, insurance_id,
-      emergency_contact_name, emergency_contact_phone, emergency_contact_relation,
-      notes,
-    } = parsed.data
-
+    const result = await createD1EmergencyContact({ userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 }, parsed.data)
+    return NextResponse.json(result.body, { status: result.status, headers: { 'Cache-Control': 'private, no-store' } })
     // A linked person must be a member of the caller's family (#102).
-    if (person_id) {
-      const person = await prisma!.user.findFirst({
-        where: { id: person_id, family_id: auth.user.family_id },
-        select: { id: true },
-      })
-      if (!person) {
-        return NextResponse.json({ error: 'Person not in your family' }, { status: 400 })
-      }
-    }
-
-    const created = await prisma!.emergencyContact.create({
-      data: {
-        family_id: auth.user.family_id,
-        person_id: person_id || null,
-        person_name,
-        relationship,
-        blood_type: blood_type || null,
-        allergies: allergies || null,
-        medications: medications || null,
-        medical_conditions: medical_conditions || null,
-        doctor_name: doctor_name || null,
-        doctor_phone: doctor_phone || null,
-        dentist_name: dentist_name || null,
-        dentist_phone: dentist_phone || null,
-        insurance_provider: insurance_provider || null,
-        insurance_id: insurance_id || null,
-        emergency_contact_name: emergency_contact_name || null,
-        emergency_contact_phone: emergency_contact_phone || null,
-        emergency_contact_relation: emergency_contact_relation || null,
-        notes: notes || null,
-      },
-    })
-
-    return NextResponse.json({ contact: created }, { status: 201 })
   } catch (err) {
     logRouteError('POST /api/emergency-contacts', err, getRequestId(request))
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

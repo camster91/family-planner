@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { timingSafeEqualStr } from "@/lib/constant-time";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
 import { isValidTimeZone } from "@/lib/quiet-hours";
-import { runMorningSummary } from "@/lib/morning-summary-server";
-import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
 import { runD1MorningSummary } from "@/lib/cloudflare/morning-summary";
 
@@ -50,18 +47,13 @@ export async function POST(request: NextRequest) {
     }
 
     const result =
-      storageBackend() === "d1"
-        ? await runD1MorningSummary(
-            {
-              fallbackTimeZone,
-              requestId: getRequestId(request),
-            },
-            await getD1Database(),
-          )
-        : await runMorningSummary(prisma!, {
-            fallbackTimeZone,
-            requestId: getRequestId(request),
-          });
+      await runD1MorningSummary(
+                    {
+                      fallbackTimeZone,
+                      requestId: getRequestId(request),
+                    },
+                    await getD1Database(),
+                  );
     return NextResponse.json(result);
   } catch (error) {
     logRouteError(

@@ -17,7 +17,6 @@ jest.mock("next/server", () => {
     },
   };
 });
-jest.mock("@/lib/storage-backend", () => ({ storageBackend: () => "d1" }));
 const mockActor = jest.fn();
 jest.mock("@/lib/supabase/server", () => ({
   getServerActor: () => mockActor(),
@@ -25,7 +24,6 @@ jest.mock("@/lib/supabase/server", () => ({
 }));
 jest.mock("@/lib/device-route", () => ({ refusePairedDevice: async () => null }));
 jest.mock("@/lib/feature-gate-server", () => ({ featureGate: async () => null }));
-jest.mock("@/lib/prisma", () => ({ prisma: {} }));
 const mockCreate = jest.fn(async () => ({ status: 201, body: { sickDay: { id: "new" } } }));
 const mockRead = jest.fn(async () => ({ status: 200, body: { sickDays: [] } }));
 jest.mock("@/lib/cloudflare/health", () => ({

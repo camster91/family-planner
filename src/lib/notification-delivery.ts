@@ -1,5 +1,3 @@
-import { storageBackend } from '@/lib/storage-backend'
-import { notificationDeliverySelect, notificationDeliveryDecision } from '@/lib/notification-delivery-policy'
 // The ONE place the app creates a notification or sends account email
 // (#286, PR101 D-5). Policy: src/lib/notification-policy.ts.
 //
@@ -18,19 +16,14 @@ import { notificationDeliverySelect, notificationDeliveryDecision } from '@/lib/
 //
 // src/lib/__tests__/notification-policy.test.ts fails if any other source file
 // calls `notification.create` or imports `sendMail`.
-import { prisma } from '@/lib/prisma'
 import { isMailConfigured, sendMail } from '@/lib/mail'
 import {
   ACCOUNT_MAIL_POLICY,
   ALWAYS_SEND,
-  OPT_IN_COLUMN,
-  OPT_IN_MAIL_POLICY,
   type AccountMailKind,
-  type InAppNotificationType,
-  type OptInMailKind,
+  type InAppNotificationType
 } from '@/lib/notification-policy'
-import { QUIET_HOURS_SELECT, isInQuietHours, quietHoursFromRow } from '@/lib/quiet-hours'
-import { lockHousehold, lockUser } from '@/lib/household-lock'
+import { isInQuietHours, quietHoursFromRow } from '@/lib/quiet-hours'
 import type { D1Store } from '@/lib/cloudflare/database'
 
 export interface SummaryRecipientContext {
@@ -62,55 +55,8 @@ export interface NotificationInput {
  * `now` is for tests; it decides whether the recipient is in quiet hours.
  */
 export async function deliverNotification(input: NotificationInput, now: Date = new Date()) {
-  if (storageBackend() === 'd1') {
-    const { deliverD1Notification } = await import('@/lib/cloudflare/notification-delivery')
-    return deliverD1Notification(input, now)
-  }
-  const familyId = input.familyId
-  if (familyId) {
-    return prisma!.$transaction(async tx => {
-      for (const id of [...new Set([input.userId, ...(input.senderId ? [input.senderId] : [])])].sort()) {
-        await lockUser(tx, id)
-      }
-      await lockHousehold(tx, familyId)
-      const recipient = await tx.user.findUnique({ where: { id: input.userId }, select: { family_id: true, role: true, token_version: true } })
-      if (recipient?.family_id !== familyId) return { delivered: false, notification: null } as const
-      if (input.recipientContext && (recipient.role !== input.recipientContext.role ||
-        recipient.token_version !== input.recipientContext.tokenVersion)) {
-        return { delivered: false, notification: null } as const
-      }
-      if (input.senderId) {
-        const sender = await tx.user.findUnique({ where: { id: input.senderId }, select: { family_id: true, role: true, token_version: true } })
-        if (sender?.family_id !== familyId || sender?.role !== 'parent' ||
-          (input.senderContext && (sender.role !== input.senderContext.role || sender.token_version !== input.senderContext.tokenVersion))) {
-          return { delivered: false, notification: null } as const
-        }
-      }
-      return deliverNotificationInTx(tx, input, now)
-    })
-  }
-  return deliverNotificationInTx(prisma!, input, now)
-}
-
-/** Internal primitive only. Caller must hold ordered User/household locks and
- * freshly authorize sender/recipient/source; this does not authenticate callers.
- */
-export async function deliverNotificationInTx(db: Pick<NonNullable<typeof prisma>, 'user' | 'notification'>, input: NotificationInput, now: Date) {
-  const row = await db.user.findUnique({ where: { id: input.userId }, select: notificationDeliverySelect(input.type) })
-  const decision = notificationDeliveryDecision(row as Record<string, boolean | string | null> | null, input.type, now)
-  if (!decision.deliver) return { delivered: false, notification: null } as const
-  const quiet = decision.quiet
-  const notification = await db.notification.create({
-    data: {
-      user_id: input.userId,
-      title: input.title,
-      message: input.message,
-      type: input.type,
-      read: false,
-      ...(input.actionUrl ? { action_url: input.actionUrl } : {}),
-    },
-  })
-  return { delivered: true, notification, quiet } as const
+  const { deliverD1Notification } = await import('@/lib/cloudflare/notification-delivery')
+  return deliverD1Notification(input, now)
 }
 
 /** Account email. Always sent: no member preference applies (see the policy). */
@@ -140,44 +86,6 @@ export type OptInMailResult =
 const OPT_IN_MAIL_TRANSACTION_MS = 15_000
 const OPT_IN_MAIL_PROVIDER_MS = 10_000
 const OPT_IN_MAIL_MARGIN_MS = 2_000
-
-export async function sendOptInMail(
-  kind: OptInMailKind,
-  options: { userId: string; familyId: string; recipientContext: SummaryRecipientContext; subject: string; html: string; text: string },
-  now: Date = new Date()
-): Promise<OptInMailResult> {
-  const column = OPT_IN_COLUMN[OPT_IN_MAIL_POLICY[kind]]
-  const deadline = Date.now() + OPT_IN_MAIL_TRANSACTION_MS - OPT_IN_MAIL_MARGIN_MS
-  return prisma!.$transaction(async (tx): Promise<OptInMailResult> => {
-    // Same order as removal/reassignment. Keep authorization valid through the
-    // bounded transport await; account verification/reset mail stays separate.
-    await lockUser(tx, options.userId)
-    await lockHousehold(tx, options.familyId)
-    const row = (await tx.user.findUnique({
-      where: { id: options.userId },
-      select: { family_id: true, role: true, token_version: true, email: true, email_verified: true, [column]: true, ...QUIET_HOURS_SELECT },
-    })) as (Record<string, unknown> & { family_id?: string | null; email?: string | null; email_verified?: boolean | null }) | null
-    if (!row || row.family_id !== options.familyId) return { sent: false, reason: 'membership_changed' }
-    if (row.role !== options.recipientContext.role || row.token_version !== options.recipientContext.tokenVersion) {
-      return { sent: false, reason: 'membership_changed' }
-    }
-    if (row[column] !== true) return { sent: false, reason: 'opted_out' }
-    if (row.email_verified !== true || !row.email) return { sent: false, reason: 'unverified' }
-    if (isInQuietHours(now, quietHoursFromRow(row as Parameters<typeof quietHoursFromRow>[0]))) {
-      return { sent: false, reason: 'quiet_hours' }
-    }
-    if (!isMailConfigured()) return { sent: false, reason: 'mail_not_configured' }
-    const remaining = deadline - Date.now()
-    if (remaining <= 0) throw new Error('Opt-in mail authorization deadline expired')
-    // An aborted remote request may already have been accepted. The caller's
-    // daily claim must remain consumed rather than replaying unknown outcomes.
-    await sendMail({
-      to: row.email, subject: options.subject, html: options.html, text: options.text,
-      signal: AbortSignal.timeout(Math.min(OPT_IN_MAIL_PROVIDER_MS, remaining)),
-    })
-    return { sent: true }
-  }, { timeout: OPT_IN_MAIL_TRANSACTION_MS })
-}
 
 /**
  * Native D1 counterpart to sendOptInMail. D1 cannot hold an interactive SQL

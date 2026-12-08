@@ -1,6 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import { D1PersonReceiptError } from "@/lib/cloudflare/person-effect";
 import { idempotencyError } from "@/lib/idempotency";
 import { createD1BudgetTransaction, readD1BudgetTransactions } from "@/lib/cloudflare/budget";
@@ -10,13 +8,7 @@ import { createTransactionSchema } from "@/lib/validations";
 import { featureGate } from "@/lib/feature-gate-server";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
-import { readIdempotencyKey, withIdempotency } from "@/lib/idempotency";
-import {
-  authorizeBudgetTransactionReplay,
-  budgetTransactionAction,
-  createBudgetTransactionWithReceipt,
-} from "@/lib/budget-transaction-write";
-
+import { readIdempotencyKey } from "@/lib/idempotency";
 export const dynamic = "force-dynamic";
 
 // GET — List transactions for the user's family
@@ -63,70 +55,11 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    if (storageBackend() === "d1") {
-      const result = await readD1BudgetTransactions(
-        { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 },
-        { type, categoryId, start: startDate ? new Date(startDate) : null, end: endDate ? new Date(endDate) : null, limit, offset },
-      );
-      return NextResponse.json(result.body, { status: result.status, headers: { "Cache-Control": "private, no-store" } });
-    }
-
-    const where: Record<string, unknown> = {
-      family_id: auth.user.family_id,
-    };
-
-    if (type && ["income", "expense"].includes(type)) {
-      where.type = type;
-    }
-
-    if (categoryId) {
-      where.category_id = categoryId;
-    }
-
-    if (startDate || endDate) {
-      const dateFilter: Record<string, Date> = {};
-      if (startDate) {
-        const start = new Date(startDate);
-        if (Number.isNaN(start.getTime())) {
-          return NextResponse.json(
-            { error: "startDate must be a valid date" },
-            { status: 400 },
-          );
-        }
-        dateFilter.gte = start;
-      }
-      if (endDate) {
-        const end = new Date(endDate);
-        if (Number.isNaN(end.getTime())) {
-          return NextResponse.json(
-            { error: "endDate must be a valid date" },
-            { status: 400 },
-          );
-        }
-        dateFilter.lte = end;
-      }
-      where.date = dateFilter;
-    }
-
-    const [transactions, total] = await Promise.all([
-      prisma!.transaction.findMany({
-        where,
-        include: {
-          category: {
-            select: { id: true, name: true, icon: true, color: true },
-          },
-          user: {
-            select: { id: true, name: true, avatar_url: true },
-          },
-        },
-        orderBy: { date: "desc" },
-        take: limit,
-        skip: offset,
-      }),
-      prisma!.transaction.count({ where }),
-    ]);
-
-    return NextResponse.json({ transactions, total, limit, offset });
+    const result = await readD1BudgetTransactions(
+      { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 },
+      { type, categoryId, start: startDate ? new Date(startDate) : null, end: endDate ? new Date(endDate) : null, limit, offset },
+    );
+    return NextResponse.json(result.body, { status: result.status, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof D1PersonReceiptError) return idempotencyError(error.code);
     logRouteError("GET /api/budget/transactions", error, getRequestId(request));
@@ -169,45 +102,12 @@ export async function POST(request: NextRequest) {
     const { key, error: keyError } = readIdempotencyKey(request);
     if (keyError) return keyError;
 
-    if (storageBackend() === "d1") {
-      const result = await createD1BudgetTransaction(
-        { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 },
-        parsed.data,
-        key,
-      );
-      return NextResponse.json(result.body, { status: result.status, headers: result.replayed ? { "Idempotency-Replayed": "true", "Cache-Control": "private, no-store" } : { "Cache-Control": "private, no-store" } });
-    }
-
-    const response = await withIdempotency(
-      prisma!,
-      key,
-      {
-        scope: `user:${auth.user.id}`,
-        familyId: auth.user.family_id,
-        userId: auth.user.id,
-        action: budgetTransactionAction("create"),
-      },
+    const result = await createD1BudgetTransaction(
+      { userId: auth.user.id, familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload?.tv ?? 0 },
       parsed.data,
-      ({ recordId }) =>
-        createBudgetTransactionWithReceipt(
-          prisma!,
-          parsed.data,
-          { familyId: auth.user.family_id, userId: auth.user.id },
-          recordId,
-        ),
-      {
-        beforeReplay: () =>
-          authorizeBudgetTransactionReplay(
-            prisma!,
-            "create",
-            { familyId: auth.user.family_id, userId: auth.user.id },
-            undefined,
-            key ?? undefined,
-          ),
-      },
+      key,
     );
-    response.headers.set("Cache-Control", "private, no-store");
-    return response;
+    return NextResponse.json(result.body, { status: result.status, headers: result.replayed ? { "Idempotency-Replayed": "true", "Cache-Control": "private, no-store" } : { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof D1PersonReceiptError) return idempotencyError(error.code);
     logRouteError(

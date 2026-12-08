@@ -1,17 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { authenticateWithFamily } from '@/lib/api-auth'
 import { refusePairedDevice } from '@/lib/device-route'
 import { sendMessageSchema } from '@/lib/validations'
 import { featureGate } from '@/lib/feature-gate-server'
 import { logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
-import { readIdempotencyKey, withIdempotency } from '@/lib/idempotency'
+import { readIdempotencyKey } from '@/lib/idempotency'
 import { IDEMPOTENCY_REPLAYED_HEADER } from '@/lib/idempotency-key'
-import { authorizeMessageActorInTx, createMessageEffect } from '@/lib/message-mutations'
 import { messageExpectedOwnerMatches, messageSendWindowOpen, messageSendWindowRefusal } from '@/lib/message-owner-contract'
 import { boundedRequestText, RequestBodyTooLarge } from '@/lib/bounded-request-text'
-import { storageBackend } from '@/lib/storage-backend'
 import { sendD1Message } from '@/lib/cloudflare/messages'
 
 // POST - Send a message
@@ -55,34 +52,16 @@ export async function postMessage(request: NextRequest, requireOwner = false) {
       return NextResponse.json(refusal.body, { status: refusal.status, headers: { 'Cache-Control': 'private, no-store' } })
     }
 
-    const response = storageBackend() === 'd1'
-      ? await sendD1Message(
-          {
-            userId: auth.user.id,
-            familyId: auth.user.family_id,
-            role: auth.user.role,
-            generation: auth.payload.tv ?? 0,
-          },
-          parsed.data,
-          key,
-        )
-      : await withIdempotency(
-          prisma!,
-          key,
-          { scope: `user:${auth.user.id}`, familyId: auth.user.family_id, userId: auth.user.id, action: 'message.create' },
-          parsed.data,
-          ({ recordId }) => createMessageEffect(
-            prisma!,
-            { id: auth.user.id, familyId: auth.user.family_id, generation: auth.payload.tv ?? 0 },
-            parsed.data,
-            recordId,
-          ),
-          {
-            beforeReplay: () => prisma!.$transaction(async (tx) =>
-              authorizeMessageActorInTx(tx, { id: auth.user.id, familyId: auth.user.family_id, generation: auth.payload.tv ?? 0 }),
-            ),
-          },
-        )
+    const response = await sendD1Message(
+              {
+                userId: auth.user.id,
+                familyId: auth.user.family_id,
+                role: auth.user.role,
+                generation: auth.payload.tv ?? 0,
+              },
+              parsed.data,
+              key,
+            )
     if (response instanceof NextResponse) {
       response.headers.set('Cache-Control', 'private, no-store')
       return response

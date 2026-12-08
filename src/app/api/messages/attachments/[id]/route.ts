@@ -1,16 +1,9 @@
-import { createHash } from 'crypto'
-import { existsSync } from 'fs'
-import { readFile } from 'fs/promises'
 import { NextRequest, NextResponse } from 'next/server'
 import { authenticateWithFamily } from '@/lib/api-auth'
 import { refusePairedDevice } from '@/lib/device-route'
 import { featureGate } from '@/lib/feature-gate-server'
 import { logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
-import { prisma } from '@/lib/prisma'
-import { messageAttachmentFilePath } from '@/lib/message-attachments'
-import { storageBackend } from '@/lib/storage-backend'
-
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
@@ -28,45 +21,22 @@ export async function GET(
     if (gate) return gate
 
     const { id } = await params
-    if (storageBackend() === 'd1') {
-      const [{ getPrivateObjectStore, privateObjectGenerationKey, privateObjectKey }, { getD1MessageAttachment }] = await Promise.all([
-        import('@/lib/cloudflare/storage'),
-        import('@/lib/cloudflare/message-attachments'),
-      ])
-      const attachment = await getD1MessageAttachment(auth.user.family_id, id)
-      if (!attachment) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-      const bucket = await getPrivateObjectStore()
-      const object = await bucket.get(privateObjectGenerationKey(auth.user.family_id, 'messages', attachment.filename, attachment.id))
-        ?? await bucket.get(privateObjectKey(auth.user.family_id, 'messages', attachment.filename))
-      if (!object) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-      return new NextResponse(object.body as unknown as BodyInit, {
-        status: 200,
-        headers: {
-          'Content-Type': object.httpMetadata?.contentType ?? attachment.content_type,
-          'Cache-Control': 'private, max-age=300',
-          ...(object.etag ? { ETag: `"${object.etag}"` } : {}),
-        },
-      })
-    }
-    const attachment = await prisma!.messageAttachment.findFirst({
-      // Draft rows have no message yet. Do not make an uploaded-but-unclaimed
-      // file readable by every household member; serving starts after the
-      // message transaction claims it.
-      where: { id, family_id: auth.user.family_id, message_id: { not: null } },
-      select: { filename: true, content_type: true },
-    })
-    if (!attachment)
-      return NextResponse.json({ error: 'Not found' }, { status: 404 })
-    const filepath = messageAttachmentFilePath(attachment.filename)
-    if (!existsSync(filepath))
-      return NextResponse.json({ error: 'Not found' }, { status: 404 })
-    const bytes = await readFile(filepath)
-    return new NextResponse(bytes, {
+    const [{ getPrivateObjectStore, privateObjectGenerationKey, privateObjectKey }, { getD1MessageAttachment }] = await Promise.all([
+      import('@/lib/cloudflare/storage'),
+      import('@/lib/cloudflare/message-attachments'),
+    ])
+    const attachment = await getD1MessageAttachment(auth.user.family_id, id)
+    if (!attachment) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    const bucket = await getPrivateObjectStore()
+    const object = await bucket.get(privateObjectGenerationKey(auth.user.family_id, 'messages', attachment.filename, attachment.id))
+      ?? await bucket.get(privateObjectKey(auth.user.family_id, 'messages', attachment.filename))
+    if (!object) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    return new NextResponse(object.body as unknown as BodyInit, {
       status: 200,
       headers: {
-        'Content-Type': attachment.content_type,
+        'Content-Type': object.httpMetadata?.contentType ?? attachment.content_type,
         'Cache-Control': 'private, max-age=300',
-        ETag: `"${createHash('md5').update(bytes).digest('hex')}"`,
+        ...(object.etag ? { ETag: `"${object.etag}"` } : {}),
       },
     })
   } catch (error) {

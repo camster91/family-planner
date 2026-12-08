@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateWithFamily } from "@/lib/api-auth";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import { withD1ReadClient } from "@/lib/cloudflare/read-client";
 import { isValidIdempotencyKey } from "@/lib/idempotency-key";
 import {
@@ -83,31 +81,19 @@ export async function GET(request: NextRequest): Promise<NextResponse<any>> {
       );
   }
   const record =
-    storageBackend() === "d1"
-      ? await withD1ReadClient((db) =>
-          db.idempotencyRecord.findFirst({
-            where: { scope: `user:${auth.user.id}`, key },
-            select: {
-              family_id: true,
-              action: true,
-              request_hash: true,
-              response_status: true,
-              response_body: true,
-              expires_at: true,
-            },
-          }),
-        )
-      : await prisma!.idempotencyRecord.findFirst({
-          where: { scope: `user:${auth.user.id}`, key },
-          select: {
-            family_id: true,
-            action: true,
-            request_hash: true,
-            response_status: true,
-            response_body: true,
-            expires_at: true,
-          },
-        });
+    await withD1ReadClient((db) =>
+                db.idempotencyRecord.findFirst({
+                  where: { scope: `user:${auth.user.id}`, key },
+                  select: {
+                    family_id: true,
+                    action: true,
+                    request_hash: true,
+                    response_status: true,
+                    response_body: true,
+                    expires_at: true,
+                  },
+                }),
+              );
 
   // Same response for a missing record and a record in another household. The
   // query is already user-scoped, but the family check protects against stale
@@ -136,17 +122,12 @@ export async function GET(request: NextRequest): Promise<NextResponse<any>> {
 
   if (typedAction === "event.create") {
     const event =
-      storageBackend() === "d1"
-        ? await withD1ReadClient((db) =>
-            db.event.findUnique({
-              where: { id: resourceId },
-              select: { id: true, family_id: true },
-            }),
-          )
-        : await prisma!.event.findUnique({
-            where: { id: resourceId },
-            select: { id: true, family_id: true },
-          });
+      await withD1ReadClient((db) =>
+                    db.event.findUnique({
+                      where: { id: resourceId },
+                      select: { id: true, family_id: true },
+                    }),
+                  );
     return privateResponse({
       state: "committed",
       current: event?.family_id === auth.user.family_id ? "present" : "removed",
@@ -154,17 +135,12 @@ export async function GET(request: NextRequest): Promise<NextResponse<any>> {
   }
 
   const item =
-    storageBackend() === "d1"
-      ? await withD1ReadClient((db) =>
-          db.listItem.findUnique({
-            where: { id: resourceId },
-            select: { id: true, list: { select: { family_id: true } } },
-          }),
-        )
-      : await prisma!.listItem.findUnique({
-          where: { id: resourceId },
-          select: { id: true, list: { select: { family_id: true } } },
-        });
+    await withD1ReadClient((db) =>
+                db.listItem.findUnique({
+                  where: { id: resourceId },
+                  select: { id: true, list: { select: { family_id: true } } },
+                }),
+              );
   return privateResponse({
     state: "committed",
     current:

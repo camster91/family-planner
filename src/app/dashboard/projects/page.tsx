@@ -1,14 +1,10 @@
 import { Suspense } from "react";
-import { readProjectOverview } from "@/lib/project-overview";
 import { parseProjectPaging, PROJECT_OVERVIEW_PAGE_SIZE } from "@/lib/project-paging";
-import { getServerActor, getServerUser } from "@/lib/supabase/server";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
+import { getServerActor } from "@/lib/supabase/server";
 import { readD1Projects } from "@/lib/cloudflare/notes-projects";
 import { canRoleAccessPath } from "@/lib/kid-access";
 import type { ProjectCardData } from "@/components/projects/ProjectCard";
 import { FeatureOffState } from "@/components/ui/feature-gate";
-import { isFeatureEnabled, normalizeFeatures } from "@/lib/features";
 import {
   ProjectNoFamilyState,
   ProjectsEmptyState,
@@ -33,8 +29,7 @@ async function ProjectsContent({
   familyId: string;
   cursor?: string | string[];
 }) {
-  const backend = storageBackend();
-  const sessionUser = backend === "d1" ? await getServerActor() : await getServerUser();
+  const sessionUser = await getServerActor();
   if (!sessionUser || sessionUser.family_id !== familyId || !canReadProjectRoute(sessionUser.role)) return null;
   const params = new URLSearchParams({ limit: String(PROJECT_OVERVIEW_PAGE_SIZE) });
   if (Array.isArray(cursor)) return <ProjectPageState invalid />;
@@ -44,42 +39,25 @@ async function ProjectsContent({
 
   let projects: any[];
   let nextCursor: string | null = null;
-  if (backend === "d1") {
-    const actor = sessionUser as NonNullable<Awaited<ReturnType<typeof getServerActor>>>;
-    const native = await readD1Projects(
-      {
-        userId: actor.id,
-        familyId,
-        role: actor.role!,
-        generation: actor.tokenVersion,
-      },
-      { status: null },
-      paging,
-    );
-    if (native.status === 401) return null;
-    if (native.status === 403) {
-      return <FeatureOffState featureKey="projects" canManage={sessionUser.role === "parent"} />;
-    }
-    if (native.status !== 200) return <ProjectPageState invalid />;
-    const body = native.body as any;
-    projects = body.projects ?? [];
-    nextCursor = body.nextCursor ?? null;
-  } else {
-    // Streaming can begin after the outer auth/gate read. Recheck its
-    // household before any project data is read; an old cursor cannot choose
-    // a household.
-    const current = await prisma!.user.findUnique({
-      where: { id: sessionUser.id },
-      select: { family_id: true, family: { select: { features: true } } },
-    });
-    if (current?.family_id !== familyId) return null;
-    if (!isFeatureEnabled(normalizeFeatures(current.family?.features), "projects")) {
-      return <FeatureOffState featureKey="projects" canManage={sessionUser.role === "parent"} />;
-    }
-    const result = await readProjectOverview(prisma!, { familyId, status: null }, paging);
-    projects = result.projects;
-    nextCursor = result.nextCursor ?? null;
+  const actor = sessionUser as NonNullable<Awaited<ReturnType<typeof getServerActor>>>;
+  const native = await readD1Projects(
+    {
+      userId: actor.id,
+      familyId,
+      role: actor.role!,
+      generation: actor.tokenVersion,
+    },
+    { status: null },
+    paging,
+  );
+  if (native.status === 401) return null;
+  if (native.status === 403) {
+    return <FeatureOffState featureKey="projects" canManage={sessionUser.role === "parent"} />;
   }
+  if (native.status !== 200) return <ProjectPageState invalid />;
+  const body = native.body as any;
+  projects = body.projects ?? [];
+  nextCursor = body.nextCursor ?? null;
 
   const projectCards: ProjectCardData[] = projects.map(project => ({
     ...project,
@@ -122,8 +100,7 @@ export default async function ProjectsPage({ searchParams }: {
   searchParams?: Promise<{ cursor?: string | string[] }>;
 }) {
   const params = await searchParams;
-  const backend = storageBackend();
-  const sessionUser = backend === "d1" ? await getServerActor() : await getServerUser();
+  const sessionUser = await getServerActor();
   if (!sessionUser || !canReadProjectRoute(sessionUser.role)) return null;
 
   // Server-side gate (route inventory F-2): with Projects off, no project is
@@ -131,25 +108,6 @@ export default async function ProjectsPage({ searchParams }: {
   // check for D1; Postgres keeps the existing gate below.
   let familyId = sessionUser.family_id;
   const isParent = sessionUser.role === "parent";
-  if (backend !== "d1") {
-    const user = await prisma!.user.findUnique({
-      where: { id: sessionUser.id },
-      select: { family_id: true, family: { select: { features: true } } },
-    });
-    familyId = user?.family_id;
-    if (
-      familyId &&
-      !isFeatureEnabled(normalizeFeatures(user?.family?.features), "projects")
-    ) {
-      return (
-        <FeatureOffState
-          featureKey="projects"
-          canManage={sessionUser.role !== "teen" && sessionUser.role !== "child"}
-        />
-      );
-    }
-  }
-
   return (
     <div>
       <ProjectsHeader isParent={isParent} />

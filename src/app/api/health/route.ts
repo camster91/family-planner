@@ -1,6 +1,4 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
 
 export const dynamic = "force-dynamic";
@@ -14,28 +12,18 @@ const NO_STORE = { "Cache-Control": "no-store, max-age=0" } as const;
  */
 export async function GET() {
   try {
-    const backend = storageBackend();
     const databaseConfigured =
-      backend === "d1" || Boolean(process.env.DATABASE_URL);
+      true;
     const jwtSecretConfigured = Boolean(process.env.JWT_SECRET);
     let databaseReady = false;
 
-    if (backend === "d1") {
-      try {
-        await getD1Database().then((db) =>
-          db.withSession("first-primary").prepare("SELECT 1").first(),
-        );
-        databaseReady = true;
-      } catch {
-        databaseReady = false;
-      }
-    } else if (prisma) {
-      try {
-        await prisma.$queryRaw`SELECT 1`;
-        databaseReady = true;
-      } catch {
-        databaseReady = false;
-      }
+    try {
+      await getD1Database().then((db) =>
+        db.withSession("first-primary").prepare("SELECT 1").first(),
+      );
+      databaseReady = true;
+    } catch {
+      databaseReady = false;
     }
 
     const status =

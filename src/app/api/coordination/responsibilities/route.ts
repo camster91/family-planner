@@ -1,7 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
 import {
   readD1ResponsibilityView,
@@ -15,23 +13,16 @@ import {
 } from "@/lib/bounded-request-text";
 import {
   readIdempotencyKey,
-  idempotencyError,
-  withIdempotency,
+  idempotencyError
 } from "@/lib/idempotency";
 import {
   ResponsibilityError,
   responsibilityCommand,
 } from "@/lib/responsibility";
 import {
-  responsibilityQuery,
-  responsibilityReceipt,
-  responsibilityReceiptMatches,
-  RESPONSIBILITY_ACTION,
+  responsibilityQuery
 } from "@/lib/responsibility-http-contract";
-import { readResponsibilityView } from "@/lib/responsibility-runtime";
 import {
-  authorizeResponsibilityReceipt,
-  writeResponsibility,
   responsibilityFailure,
 } from "@/lib/responsibility-server";
 import {
@@ -72,22 +63,15 @@ async function handle(request: NextRequest, write: boolean) {
           { status: 400, headers },
         );
       const { q, ...target } = parsed.data;
-      if (storageBackend() === "d1") {
-        return NextResponse.json(
-          {
-            view: await readD1ResponsibilityView(
-              actor,
-              target,
-              q,
-              await getD1Database(),
-            ),
-          },
-          { headers },
-        );
-      }
-      if (!prisma) throw new ResponsibilityError("UNAVAILABLE");
       return NextResponse.json(
-        { view: await readResponsibilityView(prisma, actor, target, q) },
+        {
+          view: await readD1ResponsibilityView(
+            actor,
+            target,
+            q,
+            await getD1Database(),
+          ),
+        },
         { headers },
       );
     }
@@ -114,64 +98,19 @@ async function handle(request: NextRequest, write: boolean) {
       command.data.familyId !== actor.familyId
     )
       throw new ResponsibilityError("FORBIDDEN");
-    if (storageBackend() === "d1") {
-      const result = await writeD1Responsibility(
-        actor,
-        command.data,
-        key,
-        await getD1Database(),
-      );
-      return NextResponse.json(result.body, {
-        status: result.status,
-        headers: {
-          ...headers,
-          ...(result.replayed ? { "Idempotency-Replayed": "true" } : {}),
-        },
-      });
-    }
-    if (!prisma) throw new ResponsibilityError("UNAVAILABLE");
-    const response = await withIdempotency(
-      prisma,
-      key,
-      {
-        scope: `user:${actor.userId}`,
-        userId: actor.userId,
-        familyId: actor.familyId,
-        action: RESPONSIBILITY_ACTION,
-      },
+    const result = await writeD1Responsibility(
+      actor,
       command.data,
-      async ({ recordId }) => {
-        if (!recordId) throw new ResponsibilityError("CONFLICT");
-        try {
-          return await writeResponsibility(
-            prisma!,
-            actor,
-            command.data,
-            key,
-            recordId,
-          );
-        } catch (caught) {
-          return responsibilityFailure(caught);
-        }
-      },
-      {
-        beforeReplay: async () => {
-          try {
-            await authorizeResponsibilityReceipt(prisma!, actor);
-            return null;
-          } catch (caught) {
-            return responsibilityFailure(caught);
-          }
-        },
-        transformReplay: async (result) =>
-          result.status === 200 &&
-          responsibilityReceiptMatches(result.body, command.data, key)
-            ? { status: 200, body: responsibilityReceipt.parse(result.body) }
-            : responsibilityFailure(new ResponsibilityError("UNSUPPORTED")),
-      },
+      key,
+      await getD1Database(),
     );
-    response.headers.set("Cache-Control", "private, no-store");
-    return response;
+    return NextResponse.json(result.body, {
+      status: result.status,
+      headers: {
+        ...headers,
+        ...(result.replayed ? { "Idempotency-Replayed": "true" } : {}),
+      },
+    });
   } catch (error) {
     if (error instanceof D1PersonReceiptError)
       return idempotencyError(

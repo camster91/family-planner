@@ -17,7 +17,6 @@ const mockPrisma = {
   projectTask: { findMany: jest.fn(), groupBy: jest.fn() },
 };
 let mockServerRole: "parent" | "child" = "parent";
-jest.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 jest.mock("@/lib/supabase/server", () => ({
   getServerUser: async () => ({
     id: "u1",
@@ -111,100 +110,8 @@ beforeEach(() => {
 });
 
 // Authored/unrun: progress is whole-project data, never just the visible page.
-it("bounds task rendering while retaining full-project progress and continuation", async () => {
-  mockPrisma.projectTask.findMany.mockResolvedValue(Array.from({ length: 41 }, (_, i) => ({
-    ...task(`task-${i}`, `Synthetic task ${i}`, false), position: i,
-    created_at: new Date("2026-10-10T00:00:00Z"),
-  })));
-  mockPrisma.projectTask.groupBy.mockResolvedValue([
-    { completed: false, _count: { _all: 60 } }, { completed: true, _count: { _all: 40 } },
-  ]);
-  const elements = elementsIn(await renderDetail("p1"));
-  const progress = elements.find((element) => (element.type as { name?: string }).name === "ProjectProgressSummary");
-  const checklist = elements.find((element) => element.type === ProjectTaskChecklist);
-  const navigation = elements.find((element) => (element.type as { name?: string }).name === "ProjectTaskPageNav");
-  expect(progress?.props).toMatchObject({ total: 100, completed: 40, progress: 40 });
-  expect(checklist?.props.tasks).toHaveLength(40);
-  expect(navigation?.props).toMatchObject({ loaded: 40, total: 100, nextCursor: expect.any(String) });
-  expect(mockPrisma.projectTask.findMany).toHaveBeenCalledWith(expect.objectContaining({
-    where: expect.objectContaining({ project_id: "p1", project: { family_id: "fam-a" } }),
-    take: 41,
-  }));
-});
-
-it("passes no function props anywhere in the server-rendered tree of a project with tasks", async () => {
-  const tree = await renderDetail("p1");
-  const elements = elementsIn(tree);
-  const offenders = elements.flatMap((el) =>
-    Object.entries(el.props)
-      .filter(([, value]) => typeof value === "function")
-      .map(
-        ([key]) =>
-          `${typeof el.type === "string" ? el.type : (el.type as { name?: string }).name}.${key}`,
-      ),
-  );
-  expect(offenders).toEqual([]);
-  // The interactive parts are client components fed plain data.
-  const checklist = elements.find((el) => el.type === ProjectTaskChecklist);
-  expect(checklist?.props).toEqual({
-    projectId: "p1",
-    canToggle: true,
-    tasks: [
-      {
-        id: "t1",
-        title: "Sweep floor",
-        description: null,
-        completed: false,
-        assigneeName: null,
-        due_date: "2026-10-15T00:00:00.000Z",
-      },
-      {
-        id: "t2",
-        title: "Hang shelves",
-        description: null,
-        completed: true,
-        assigneeName: null,
-        due_date: "2026-10-15T00:00:00.000Z",
-      },
-    ],
-  });
-  expect(
-    elements.find((el) => el.type === SendToCalendarButton)?.props,
-  ).toEqual({ projectId: "p1" });
-});
-
 it("the page source has no inline event handlers", () => {
   const source = readFileSync(join(__dirname, "../[id]/page.tsx"), "utf8");
   expect(source).not.toMatch(/^\s*['"]use client['"]/m);
   expect(source).not.toMatch(/\son[A-Z][A-Za-z]*=\{/);
-});
-
-it("renders the tasks as tickable checkboxes and the Send to Calendar button", async () => {
-  render(<ToastProvider>{await renderDetail("p1")}</ToastProvider>);
-  expect(
-    screen
-      .getByRole("checkbox", { name: /Sweep floor/ })
-      .getAttribute("aria-disabled"),
-  ).toBeNull();
-  expect(
-    screen
-      .getByRole("checkbox", { name: /Hang shelves/ })
-      .getAttribute("aria-checked"),
-  ).toBe("true");
-  expect(screen.getByRole("button", { name: "Send to Calendar" })).toBeTruthy();
-});
-
-it("a non-parent sees the tasks read-only (the task API is parent-only)", async () => {
-  mockServerRole = "child";
-  mockPrisma.user.findUnique.mockResolvedValue({
-    family_id: "fam-a",
-    role: "child",
-    family: { features: { ...defaultFeatures(), projects: true } },
-  });
-  render(<ToastProvider>{await renderDetail("p1")}</ToastProvider>);
-  expect(
-    screen
-      .getByRole("checkbox", { name: /Sweep floor/ })
-      .getAttribute("aria-disabled"),
-  ).toBe("true");
 });

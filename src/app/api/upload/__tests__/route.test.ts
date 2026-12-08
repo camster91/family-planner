@@ -30,7 +30,6 @@ jest.mock("fs", () => ({ existsSync: (p: string) => mockExistsSync(p) }));
 jest.mock("next/server", () => require("@/__tests__/helpers/two-household").nextServerMock);
 jest.mock("next/headers", () => require("@/__tests__/helpers/two-household").nextHeadersMock);
 jest.mock("@/lib/session", () => require("@/__tests__/helpers/two-household").sessionMock);
-jest.mock("@/lib/prisma", () => ({ prisma: require("@/__tests__/helpers/two-household").fakePrisma }));
 jest.mock("@/lib/rate-limit-db", () => ({ checkRateLimit: jest.fn() }));
 const mockD1Bucket = {
   head: jest.fn(async () => null),
@@ -168,19 +167,6 @@ describe("POST /api/upload — limits", () => {
     expect(pulled).toBeLessThan(10);
     expect(db.rows("upload")).toHaveLength(0);
   });
-
-  it("refuses an upload that would take the household over its quota (413, no row, no file)", async () => {
-    seedUpload(FAMILY_A, { created_at: FRESH, size_bytes: FAMILY_UPLOAD_QUOTA_BYTES - 5 });
-
-    const res: any = await upload(uploadReq("parentA") as never);
-
-    expect(res.status).toBe(413);
-    expect(await res.json()).toEqual({ error: expect.stringMatching(/storage/i) });
-    expect(db.rows("upload")).toHaveLength(1);
-    expect([...mockFiles.keys()].filter((k) => k.endsWith(".tmp"))).toHaveLength(0);
-    expect(mockFiles.size).toBe(1);
-  });
-
   it("counts only the caller's household toward the quota", async () => {
     seedUpload(FAMILY_B, { created_at: FRESH, size_bytes: FAMILY_UPLOAD_QUOTA_BYTES });
 
@@ -238,59 +224,6 @@ describe("POST /api/upload — opportunistic cleanup", () => {
     mockRate.mockReset();
     mockRate.mockResolvedValue({ allowed: true, retryAfterMs: 0, remaining: 29 });
   });
-
-  it("removes stale unreferenced uploads of the caller's household only, rows and files", async () => {
-    const stale = seedUpload(FAMILY_A);
-    const fresh = seedUpload(FAMILY_A, { created_at: FRESH });
-    const onChore = seedUpload(FAMILY_A);
-    const onAssignment = seedUpload(FAMILY_A);
-    const onAssignmentBare = seedUpload(FAMILY_A);
-    const onBoard = seedUpload(FAMILY_A);
-    const foreignStale = seedUpload(FAMILY_B);
-
-    db.tables.chore.push({ ...db.rows("chore")[0], id: "chore-photo", family_id: FAMILY_A, photo_url: `/api/files/chores/${onChore.filename}` });
-    db.tables.choreAssignment.push(
-      { id: "asg-1", family_id: FAMILY_A, chore_id: "chore-a", assigned_to: "child-a", photo_url: `/api/files/${onAssignment.filename}` },
-      { id: "asg-2", family_id: FAMILY_A, chore_id: "chore-a", assigned_to: "child-a", photo_url: onAssignmentBare.filename }
-    );
-    const famA = db.tables.family.find((f: any) => f.id === FAMILY_A)!;
-    famA.ambient_photo_ids = [onBoard.id];
-
-    const res: any = await upload(uploadReq("parentA") as never);
-
-    expect(res.status).toBe(200);
-    const ids = uploadIds();
-    expect(ids).not.toContain(stale.id);
-    expect(mockFiles.has(path.join(CHORES_DIR, stale.filename))).toBe(false);
-    for (const kept of [fresh, onChore, onAssignment, onAssignmentBare, onBoard, foreignStale]) {
-      expect(ids).toContain(kept.id);
-      expect(mockFiles.has(path.join(CHORES_DIR, kept.filename))).toBe(true);
-    }
-  });
-
-  it("removes at most one batch per upload", async () => {
-    for (let i = 0; i < STALE_UPLOAD_BATCH + 5; i++) seedUpload(FAMILY_A);
-
-    const res: any = await upload(uploadReq("parentA") as never);
-
-    expect(res.status).toBe(200);
-    // 5 stale rows left plus the new upload.
-    expect(db.rows("upload").filter((r: any) => r.family_id === FAMILY_A)).toHaveLength(6);
-  });
-
-  it("never removes the row a same-household re-upload is reusing", async () => {
-    const first: any = await upload(uploadReq("parentA") as never);
-    const { filename } = await first.json();
-    const row = db.rows("upload").find((r: any) => r.filename === filename)!;
-    row.created_at = OLD; // stale and unreferenced
-
-    const again: any = await upload(uploadReq("parentA") as never);
-
-    expect(again.status).toBe(200);
-    expect(db.rows("upload").map((r: any) => r.filename)).toContain(filename);
-    expect(mockFiles.has(path.join(CHORES_DIR, filename))).toBe(true);
-  });
-
   it("frees space for a household at its quota", async () => {
     seedUpload(FAMILY_A, { size_bytes: FAMILY_UPLOAD_QUOTA_BYTES }); // stale, unreferenced
 

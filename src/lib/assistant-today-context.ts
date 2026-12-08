@@ -1,4 +1,3 @@
-import { storageBackend } from "./storage-backend";
 import type { AssistantSourceRow } from "./assistant-references";
 /**
  * Dormant, server-only Today context for Family AI.
@@ -19,8 +18,6 @@ import {
   loadAssistantTodayRows,
   type AssistantTodayLoaderDb,
 } from "@/lib/assistant-today-loader";
-import { topUpHouseholdSeries } from "@/lib/recurringChores";
-
 export const ASSISTANT_TODAY_PROTOCOL = "herewoven.assistant-today.v1" as const;
 export const ASSISTANT_TODAY_TTL_MS = 60_000;
 export const ASSISTANT_TODAY_MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
@@ -196,14 +193,10 @@ function currentFeatureSet(raw: unknown) {
  * empty household. Database errors intentionally fail closed.
  */
 export async function loadAssistantTodayContext(
-  db: AssistantTodayDb,
   input: LoadAssistantTodayContextInput,
 ): Promise<AssistantTodayContext | null> {
-  if (storageBackend() === "d1") {
-    const { loadD1AssistantTodayContext } = await import("./cloudflare/assistant-context");
-    return loadD1AssistantTodayContext(input);
-  }
-  return loadAssistantTodayFromReads(db, input, topUpHouseholdSeries);
+  const { loadD1AssistantTodayContext } = await import("./cloudflare/assistant-context");
+  return loadD1AssistantTodayContext(input);
 }
 
 /** Shared projection; storage adapters never gain write/transaction methods. */

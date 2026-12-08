@@ -1,9 +1,7 @@
 import { redirect } from "next/navigation";
 import { getServerActor } from "@/lib/supabase/server";
-import { prisma } from "@/lib/prisma";
-import { inboxQuery, readReviewInbox } from "@/lib/review-inbox/read";
+import { inboxQuery } from "@/lib/review-inbox/read";
 import ReviewInbox from "@/components/review/ReviewInbox";
-import { storageBackend } from "@/lib/storage-backend";
 import { readD1ReviewInbox } from "@/lib/cloudflare/review-inbox";
 export const dynamic = "force-dynamic";
 export default async function Page({
@@ -33,9 +31,7 @@ export default async function Page({
     tokenVersion: session.tokenVersion,
   };
   const page =
-    storageBackend() === "d1"
-      ? await readD1ReviewInbox(actor, query.data)
-      : await readReviewInbox(prisma!, actor, query.data);
+    await readD1ReviewInbox(actor, query.data);
   // Renewed authority can change while search params/storage resolve. Do not
   // serialize the former owner's page/identity or leave a blank review screen.
   if (page.state === "forbidden") redirect("/dashboard");

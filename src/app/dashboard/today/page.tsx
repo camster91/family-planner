@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { HouseholdPageState } from "@/components/layout/DashboardRecoveryCopy";
 import { after } from "next/server";
 import { getServerActor } from "@/lib/supabase/server";
-import { prisma } from "@/lib/prisma";
 import { refreshStaleSubscriptions } from "@/lib/calendar-import/sync";
 import TodayBoard from "@/components/fridge/TodayBoard";
 import HomeSummary from "@/components/dashboard/HomeSummary";
@@ -10,8 +9,6 @@ import { GetStartedArt } from "@/components/dashboard/GetStartedArt";
 import { loadTodayBoard } from "./board-snapshot";
 import { topUpHouseholdSeries } from "@/lib/recurringChores";
 import { topUpHouseholdEventSeries } from "@/lib/event-series-top-up";
-import { loadHomeSummary } from "./home-summary-data";
-import { loadGetStarted, loadTodayStarts } from "./get-started-data";
 import { isDoneStatus, isOpenStatus } from "@/lib/home-summary";
 import { isProfileChoreEnabled } from "@/lib/chore-profile";
 import { Suspense } from "react";
@@ -26,7 +23,6 @@ import {
 } from "@/components/dashboard/TodayDeferred";
 import { weeklyResetReady } from "@/lib/weekly-reset";
 import { readPreparationBacklinks } from "@/lib/event-preparation/discovery";
-import { storageBackend } from "@/lib/storage-backend";
 import {
   readD1GetStarted,
   readD1HomeSummary,
@@ -68,12 +64,7 @@ export default async function TodayBoardPage({
   if (!sessionUser) return null;
 
   // Role and household are read fresh from the database (D6, #102).
-  const user = storageBackend() === "d1"
-    ? { role: sessionUser.role ?? "parent", family_id: sessionUser.family_id ?? null }
-    : await prisma!.user.findUnique({
-        where: { id: sessionUser.id },
-        select: { role: true, family_id: true },
-      });
+  const user = { role: sessionUser.role ?? "parent", family_id: sessionUser.family_id ?? null };
 
   const params = await searchParams;
   const fridgeMode = params.mode === "fridge";
@@ -95,7 +86,7 @@ export default async function TodayBoardPage({
   // version (#271).
   const memberProtocol = isProfileChoreEnabled() ? 2 : 1;
   const [data, home, getStarted, starts] = await Promise.all([
-    loadTodayBoard(prisma!, {
+    loadTodayBoard({
       familyId,
       role: user.role,
       memberProtocol,
@@ -104,19 +95,13 @@ export default async function TodayBoardPage({
     }),
     fridgeMode
       ? Promise.resolve(null)
-      : storageBackend() === "d1"
-        ? readD1HomeSummary(familyId, user.role ?? "", now, memberProtocol)
-        : loadHomeSummary(prisma!, { familyId, role: user.role ?? "", memberProtocol }),
+      : readD1HomeSummary(familyId, user.role ?? "", now, memberProtocol),
     fridgeMode
       ? Promise.resolve(null)
-      : storageBackend() === "d1"
-        ? readD1GetStarted(familyId, user.role ?? "", now)
-        : loadGetStarted(prisma!, { familyId, role: user.role ?? "", now }),
+      : readD1GetStarted(familyId, user.role ?? "", now),
     fridgeMode
       ? Promise.resolve(null)
-      : storageBackend() === "d1"
-        ? readD1TodayStarts(familyId)
-        : loadTodayStarts(prisma!, { familyId }),
+      : readD1TodayStarts(familyId),
   ]);
 
   // Tiles act directly for the signed-in person (#274): their chores (any for
@@ -139,7 +124,7 @@ export default async function TodayBoardPage({
 
   const preparationBacklinks =
     user.role === "parent" && data.links.calendar && data.links.chores
-      ? await readPreparationBacklinks(prisma!, {
+      ? await readPreparationBacklinks({
           userId: sessionUser.id,
           tokenVersion: sessionUser.tokenVersion,
           familyId,
