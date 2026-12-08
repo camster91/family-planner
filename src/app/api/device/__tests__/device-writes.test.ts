@@ -118,9 +118,6 @@ describe('shared-tablet writes (#274)', () => {
     return deviceReq({ method: 'POST', cookies: opts.cookies ?? fx.d1.cookies, headers, body })
   }
 
-  describe('canonical profile identity transport', () => {
-  })
-
   describe('the gate every write passes', () => {
     it('kill switch off: 404 and the device cookies expire, with nothing written', async () => {
       allowWrites()
@@ -147,66 +144,4 @@ describe('shared-tablet writes (#274)', () => {
       expect(db.find('listItem', 'item-a')!.checked).toBe(false)
     })
   })
-
-  describe('PATCH /api/device/lists/items/:id (grocery tick/untick)', () => {
-    beforeEach(() => allowWrites())
-  })
-
-  describe('POST /api/device/lists/:id/items (grocery quick add)', () => {
-    beforeEach(() => allowWrites())
-  })
-
-  describe('POST /api/device/chores/:id/complete', () => {
-    beforeEach(() => allowWrites())
-  })
-
-  describe('POST /api/device/chores/:id/uncomplete (the tablet Undo)', () => {
-    beforeEach(() => allowWrites())
-  })
-})
-
-describe('board setup on the tablet under elevation (#274)', () => {
-  let fx: ReturnType<typeof seedDevices>
-  const ORIGINAL_WEATHER = process.env.WEATHER_ENABLED
-
-  beforeAll(() => {
-    for (const level of ['log', 'warn', 'error'] as const) jest.spyOn(console, level).mockImplementation(() => undefined)
-  })
-  beforeEach(() => {
-    db.reset()
-    enableSharedDevice()
-    setNow(T0)
-    process.env.WEATHER_ENABLED = '1'
-    fx = seedDevices()
-    setPin('parentA', PIN)
-    setPin('parentB', '739251')
-    Object.assign(family(FAMILY_A), {
-      weather_enabled: true,
-      weather_latitude: 43.65,
-      weather_longitude: -79.38,
-      weather_label: 'Home town',
-      weather_unit: 'celsius',
-      ambient_photo_ids: ['up-secret'],
-    })
-  })
-  afterAll(() => {
-    disableSharedDevice()
-    resetClock()
-    if (ORIGINAL_WEATHER === undefined) delete process.env.WEATHER_ENABLED
-    else process.env.WEATHER_ENABLED = ORIGINAL_WEATHER
-  })
-
-  async function token(cookies = fx.d1.cookies, userId = 'parent-a', secret = PIN): Promise<string> {
-    const res = await elevation.POST(deviceReq({ method: 'POST', cookies, body: { userId, method: 'pin', secret } }))
-    expect(res.status).toBe(200)
-    return (await res.json()).elevationToken
-  }
-  const elevatedReq = (t: string | null, opts: { method?: string; body?: unknown; cookies?: Record<string, string>; query?: Record<string, string> } = {}) =>
-    deviceReq({
-      method: opts.method ?? 'GET',
-      cookies: opts.cookies ?? fx.d1.cookies,
-      headers: t ? { 'x-device-elevation': t } : {},
-      body: opts.body,
-      query: opts.query,
-    })
 })

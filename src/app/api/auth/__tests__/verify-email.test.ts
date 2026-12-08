@@ -48,7 +48,3 @@ describe('GET /api/auth/verify-email (links in already-sent emails)', () => {
     expect(res.headers.get('location')).toContain('/login?error=missing_token')
   })
 })
-
-describe('POST /api/auth/verify-email (the confirm button)', () => {
-  beforeEach(() => db.reset())
-})

@@ -97,18 +97,6 @@ describe('DELETE /api/family (whole household)', () => {
     expect(db.writes).toHaveLength(0)
   })
 })
-
-describe('paired shared device', () => {
-  beforeEach(() => {
-    enableSharedDevice()
-    setNow(new Date())
-  })
-  afterAll(() => {
-    disableSharedDevice()
-    resetClock()
-  })
-})
-
 describe('GET /api/users/deletion', () => {
   it('401 without a session', async () => {
     expect((await deletionOptions(req())).status).toBe(401)

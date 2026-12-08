@@ -55,20 +55,7 @@ describe('recipes — two households, roles and gate', () => {
 })
 
 // Request budget source cases authored UNRUN; no database/provider action ran.
-describe('recipe write body budget', () => {
-  beforeEach(() => { db.reset(); mockGate.mockReset(); mockGate.mockResolvedValue(null); });
-});
-
 // Original-scope renewal cases authored UNRUN. No API/DB/runtime was invoked.
 // Supplied owner intent is checked before source decoding or domain mutation.
 // Authored UNRUN: original imported-create authority is checked before effects.
-describe('recipe original create owner', () => {
-  beforeEach(() => { db.reset(); mockGate.mockReset(); mockGate.mockResolvedValue(null) })
-  const original = { protocol: 'herewoven.recipe-owner.v1', actorId: 'parent-a', familyId: 'family-A', role: 'parent', generation: 0 }
-  // Authored UNRUN: an old command must not restart after receipt expiry/cleanup.
-})
-
 // Authored source cases, UNRUN: optional detail-owner continuity admission.
-describe('recipe detail original owner', () => {
-  beforeEach(() => { db.reset(); mockGate.mockReset(); mockGate.mockImplementation(async () => null) })
-})

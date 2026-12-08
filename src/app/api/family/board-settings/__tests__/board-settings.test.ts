@@ -62,25 +62,5 @@ describe('board settings (#262)', () => {
       expect((await places.GET(req({ as: null, query: { q: 'Toronto' } }))).status).toBe(401)
     })
   })
-
-  describe('GET', () => {
-  })
-
-  describe('member colours', () => {
-  })
-
-  describe('weather', () => {
-  })
-
-  describe('place search', () => {
-  })
-
   // #274: the per-household switch for shared-tablet writes (SHARED_DEVICE.md §9.2), default off.
-  describe('tablet writes switch', () => {
-    const ORIGINAL_DEVICE = process.env.SHARED_DEVICE_ENABLED
-    afterEach(() => {
-      if (ORIGINAL_DEVICE === undefined) delete process.env.SHARED_DEVICE_ENABLED
-      else process.env.SHARED_DEVICE_ENABLED = ORIGINAL_DEVICE
-    })
-  })
 })

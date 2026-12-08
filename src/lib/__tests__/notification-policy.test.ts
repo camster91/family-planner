@@ -177,11 +177,11 @@ describe('every notification in the source goes through the policy', () => {
     for (const kind of kinds) expect(Object.keys(ACCOUNT_MAIL_POLICY)).toContain(kind)
   })
 
-  it('creates Notification rows only in src/lib/notification-delivery.ts', () => {
-    const creators = FILES.filter(({ text }) => /\bnotification\.(create|createMany|upsert)\s*\(/.test(text)).map(
-      (f) => f.file
-    )
-    expect(creators).toEqual([DELIVERY])
+  it('creates Notification rows only in src/lib/cloudflare/notification-delivery.ts', () => {
+    const creators = FILES.filter(
+      ({ text }) => /\bnotification\.(create|createMany|upsert)\s*\(|INSERT\s+INTO\s+"Notification"/i.test(text)
+    ).map((f) => f.file)
+    expect(creators).toEqual([path.join(SRC, 'lib', 'cloudflare', 'notification-delivery.ts')])
   })
 
   it('calls sendMail only from src/lib/notification-delivery.ts', () => {

@@ -80,18 +80,3 @@ describe('grocery store sections (#273)', () => {
     expect(db.writes).toHaveLength(0)
   })
 })
-
-describe('walking order: ticks record shopping trips (#273)', () => {
-  function tick(as: UserKey, itemId: string, checked = true) {
-    return updateItem(req({ as, method: 'PATCH', body: { itemId, checked } }))
-  }
-  const trips = (familyId = FAMILY_A) => db.rows('groceryShoppingSession').filter((s) => s.family_id === familyId)
-
-  beforeEach(() => {
-    db.reset()
-    mockGate.mockImplementation(async () => null)
-    addRow('bananas', 'list-a', 'Bananas')
-    addRow('soap', 'list-a', 'Dish soap')
-    addRow('bananas-2', 'list-a', 'Apples')
-  })
-})

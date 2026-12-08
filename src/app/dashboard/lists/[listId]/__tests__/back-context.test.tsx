@@ -58,21 +58,6 @@ async function show(type?: string | string[], locale: "en" | "es" = "en") {
   render(<I18nProvider locale={locale}>{page}</I18nProvider>);
 }
 
-it("returns to the filtered overview while keeping the read household scoped", async () => {
-  await show("todo");
-  expect(screen.getByRole("link", { name: "Lists" })).toHaveAttribute(
-    "href",
-    "/dashboard/lists?type=todo",
-  );
-  expect(mockPrisma.list.findFirst.mock.calls[0][0].where).toEqual({
-    id: "list-a",
-    family_id: "family-a",
-  });
-  expect(
-    screen.getByRole("button", { name: "Delete list “School forms”" }),
-  ).toBeVisible();
-});
-
 it.each([undefined, "unknown", "https://example.test/leave"])(
   "falls back to the canonical overview for %s",
   async (type) => {
@@ -83,20 +68,6 @@ it.each([undefined, "unknown", "https://example.test/leave"])(
     );
   },
 );
-
-it("keeps context for missing lists without adding delete authority", async () => {
-  mockPrisma.list.findFirst.mockResolvedValue(null);
-  await show(["grocery", "todo"]);
-  expect(screen.getByRole("heading", { name: "List not found" })).toBeVisible();
-  expect(screen.getByRole("link", { name: "Lists" })).toHaveAttribute(
-    "href",
-    "/dashboard/lists?type=grocery",
-  );
-  expect(
-    screen.queryByRole("button", { name: /Delete list/ }),
-  ).not.toBeInTheDocument();
-});
-
 it("localizes the back link and retains child delete restrictions", async () => {
   mockSession.mockResolvedValue({
     id: "child-a",

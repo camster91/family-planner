@@ -20,13 +20,4 @@ describe("medications — two households", () => {
     expect((await medication.DELETE(req(), params({ id: "med-a" }))).status).toBe(401);
     expect(db.writes).toHaveLength(0);
   });
-  describe("D1: teen/child see and dose only their own medications", () => {
-    beforeEach(() => {
-      db.rows("medication").push({
-        id: "med-a-teen", family_id: "family-A", sick_day_id: null, person_id: "teen-a",
-        name: "Teen inhaler", dosage: "2 puffs", schedule: "as needed", next_dose_at: null,
-        last_dose_at: null, active: true, notes: null, created_by: "parent-a", created_at: new Date("2026-09-02T00:00:00Z"),
-      });
-    });
-  });
 });

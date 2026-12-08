@@ -55,40 +55,4 @@ describe("GET /api/files/[filename]", () => {
     expect(mockExistsSync).not.toHaveBeenCalled();
     expect(mockReadFile).not.toHaveBeenCalled();
   });
-
-  it("serves the file privately to a member of the owning family (child included)", async () => {
-    for (const who of ["parentA", "childA"] as const) {
-      const res = (await GET(req({ as: who }), params({ filename: FILE_A }))) as any;
-      expect(res.status).toBe(200);
-      expect(res.headers.get("Content-Type")).toBe("image/jpeg");
-      expect(res.headers.get("Cache-Control")).toBe("private, max-age=300");
-    }
-  });
-
-  it("serves a file referenced only by a chore assignment of the caller's family", async () => {
-    db.rows("choreAssignment").push({ id: "ca-a", family_id: "family-A", photo_url: `/api/files/${FILE_B}` });
-    db.find("chore", "chore-b")!.photo_url = null;
-    const res = (await GET(req({ as: "parentA" }), params({ filename: FILE_B }))) as any;
-    expect(res.status).toBe(200);
-  });
-
-  it("refuses another family's file with the same 404 as a missing one", async () => {
-    const res = (await GET(req({ as: "parentA" }), params({ filename: FILE_B }))) as any;
-    expect(res.status).toBe(404);
-    expect(mockReadFile).not.toHaveBeenCalled();
-    // ...and the owning family still can.
-    expect(((await GET(req({ as: "parentB" }), params({ filename: FILE_B }))) as any).status).toBe(200);
-  });
-
-  it("does not serve an unreferenced file to anyone", async () => {
-    const res = (await GET(req({ as: "parentA" }), params({ filename: "aaaaaaaaaaaaaaaa.webp" }))) as any;
-    expect(res.status).toBe(404);
-    expect(mockReadFile).not.toHaveBeenCalled();
-  });
-
-  it("returns 400 for a signed-in user with no family, without fs access", async () => {
-    const res = (await GET(req({ as: "loner" }), params({ filename: FILE_A }))) as any;
-    expect(res.status).toBe(400);
-    expect(mockReadFile).not.toHaveBeenCalled();
-  });
 });

@@ -24,33 +24,6 @@ function mute(userId: string, cols: Partial<Record<'notify_chores' | 'notify_eve
 const rowsFor = (userId: string) => db.rows('notification').filter((n) => n.user_id === userId)
 
 const ALL_OFF = { notify_chores: false, notify_events: false, notify_messages: false }
-
-describe('deliverNotification', () => {
-  beforeAll(() => {
-    jest.spyOn(console, 'error').mockImplementation(() => undefined)
-  })
-  beforeEach(() => {
-    db.reset()
-    ;(sendMail as jest.Mock).mockClear()
-  })
-})
-
-describe('deliverNotification and quiet hours (#141, O-32)', () => {
-  // 23:30 in Toronto (summer) is 03:30 UTC the next day.
-  const NIGHT = new Date('2026-06-02T03:30:00Z')
-  const NOON = new Date('2026-06-01T16:00:00Z')
-
-  function setQuiet(userId: string, enabled = true) {
-    Object.assign(db.find('user', userId)!, {
-      quiet_hours_enabled: enabled,
-      quiet_hours_start: '22:00',
-      quiet_hours_end: '07:00',
-      quiet_hours_time_zone: 'America/Toronto',
-    })
-  }
-
-  beforeEach(() => db.reset())
-})
 describe('sendAccountMail', () => {
   beforeEach(() => {
     db.reset()
@@ -83,13 +56,4 @@ describe('notificationServiceServer (route wrapper)', () => {
     )
     expect(rowsFor(CHILD)).toHaveLength(0)
   })
-})
-
-describe('POST /api/notifications goes through the helper', () => {
-  beforeAll(() => {
-    jest.spyOn(console, 'error').mockImplementation(() => undefined)
-  })
-  beforeEach(() => db.reset())
-
-  const post = (body: unknown) => POST(req({ as: 'parentA', path: '/api/notifications', method: 'POST', body }))
 })
