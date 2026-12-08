@@ -7,7 +7,7 @@
  * household isolation, keyed create replay and literal search.
  */
 import { json, params, routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import { GET as listGET, POST as createPOST } from "../route";
 import { DELETE as itemDELETE, GET as itemGET, PATCH as itemPATCH } from "../[id]/route";
 import { GET as useSoonGET } from "../use-soon/route";
@@ -51,7 +51,7 @@ describe("inventory API on D1", () => {
     d1.insert("InventoryItem", { id: "invint-anon", family_id: FAM, name: "Tomato", amount: 3 });
     const P = params({ id: "invint-anon" });
     const anonymous = (path: string, method = "GET", body?: unknown) => routeRequest(path, { method, body });
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     const statuses = [
       (await listGET(anonymous("/api/inventory"))).status,
       (await createPOST(anonymous("/api/inventory", "POST", { name: "x" }))).status,
@@ -62,7 +62,7 @@ describe("inventory API on D1", () => {
       (await cookGET(anonymous("/api/inventory/cook"))).status,
     ];
     expect(new Set(statuses)).toEqual(new Set([401]));
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it("create, read, update, delete: household-scoped, date-only expiry, ingredient link by name", async () => {

@@ -2,7 +2,7 @@
 // locations feature is on for both households through the real gate (the
 // write transaction re-checks it), so a 401 here is the session check.
 import { routeRequest, params, useD1 } from "@/__tests__/helpers/d1-harness";
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import * as locations from "../route";
 import * as location from "../[id]/route";
 
@@ -25,13 +25,13 @@ describe("locations — two households on D1, parent only", () => {
   });
 
   it("returns 401 to an unauthenticated caller on every handler and writes nothing", async () => {
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     const path = `/api/locations/${LOC}`;
     expect((await locations.GET(routeRequest("/api/locations"))).status).toBe(401);
     expect((await locations.POST(routeRequest("/api/locations", { body: { label: "Gym" } }))).status).toBe(401);
     expect((await location.PATCH(routeRequest(path, { method: "PATCH", body: { label: "Gym" } }), params({ id: LOC }))).status).toBe(401);
     expect((await location.DELETE(routeRequest(path, { method: "DELETE" }), params({ id: LOC }))).status).toBe(401);
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it("a signed-in parent reads only their own household's places", async () => {

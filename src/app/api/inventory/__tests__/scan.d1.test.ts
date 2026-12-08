@@ -20,7 +20,7 @@ jest.mock("@/lib/safe-fetch", () => ({ safeFetch: (...args: Parameters<typeof fe
 
 import { NextRequest } from "next/server";
 import { sessionToken, useD1 } from "@/__tests__/helpers/d1-harness";
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import { encryptSecret } from "@/lib/secret-box";
 import { POST } from "../scan/route";
 
@@ -90,13 +90,13 @@ describe("POST /api/inventory/scan on D1", () => {
   });
 
   it("requires a session (401) before revealing whether the feature is configured, writing nothing", async () => {
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     delete process.env.INVENTORY_SCAN_ANTHROPIC_API_KEY;
     expect((await POST(scanReq(null))).status).toBe(401);
     process.env.INVENTORY_SCAN_ANTHROPIC_API_KEY = KEY;
     expect((await POST(scanReq(null))).status).toBe(401);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it("logs only content-minimal metadata: no image bytes, key or item names", async () => {
@@ -125,10 +125,10 @@ describe("POST /api/inventory/scan on D1", () => {
       FAM,
     );
     delete process.env.INVENTORY_SCAN_ANTHROPIC_API_KEY;
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     const result = await POST(scanReq(PARENT));
     expect(result.status).not.toBe(200);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 });

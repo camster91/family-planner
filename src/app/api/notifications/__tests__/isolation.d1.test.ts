@@ -2,7 +2,7 @@
 // unauthenticated call on every handler is a 401 and leaves every table
 // unchanged (no notification created, read or cleared).
 import { routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import * as notifications from "../route";
 
 const FAM = "notd1-family";
@@ -26,12 +26,12 @@ describe("notifications — two households on D1", () => {
   });
 
   it("returns 401 to an unauthenticated caller on every handler and writes nothing", async () => {
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     expect((await notifications.GET(routeRequest("/api/notifications"))).status).toBe(401);
     expect((await notifications.POST(routeRequest("/api/notifications", { body: note }))).status).toBe(401);
     expect((await notifications.PATCH(routeRequest("/api/notifications", { method: "PATCH", body: { markAll: true } }))).status).toBe(401);
     expect((await notifications.DELETE(routeRequest("/api/notifications", { method: "DELETE", body: { clearAll: true } }))).status).toBe(401);
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it("a signed-in member reads only their own notifications", async () => {

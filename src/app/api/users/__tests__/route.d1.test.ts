@@ -1,7 +1,7 @@
 // /api/users — own account only, on D1. Without a session every handler is
 // a 401 and the database is unchanged.
 import { routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import * as users from "../route";
 
 const FAM = "usrd1-family";
@@ -18,11 +18,11 @@ describe("/api/users — own account only, on D1", () => {
   });
 
   it("returns 401 without a session, writing nothing", async () => {
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     expect((await users.GET(routeRequest("/api/users"))).status).toBe(401);
     expect((await users.PATCH(routeRequest("/api/users", { method: "PATCH", body: { name: "x" } }))).status).toBe(401);
     expect((await users.DELETE(routeRequest("/api/users", { method: "DELETE" }))).status).toBe(401);
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it("a signed-in member reads their own account and no one else's", async () => {

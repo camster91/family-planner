@@ -2,7 +2,7 @@
 // D1. Rewards (and Points & streaks, which it requires) are on for both
 // households through the real gate, so a 401 here is the session check.
 import { routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import * as rewards from "../route";
 import { POST as claim } from "../claim/route";
 import { POST as approve } from "../approve/route";
@@ -53,7 +53,7 @@ describe("rewards — two households on D1", () => {
   });
 
   it("returns 401 to an unauthenticated caller on every handler and writes nothing", async () => {
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     const statuses = [
       (await rewards.GET(routeRequest("/api/rewards"))).status,
       (await rewards.POST(routeRequest("/api/rewards", { body: { name: "x", cost: 5 } }))).status,
@@ -62,7 +62,7 @@ describe("rewards — two households on D1", () => {
       (await approve(routeRequest("/api/rewards/approve", { body: { rewardId: REWARD } }))).status,
     ];
     expect(new Set(statuses)).toEqual(new Set([401]));
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it("a signed-in parent reads only their own household's rewards", async () => {

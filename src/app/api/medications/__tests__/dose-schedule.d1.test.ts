@@ -21,7 +21,7 @@ jest.mock("next/headers", () => ({
   headers: async () => new Headers(),
 }));
 
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import { PATCH } from "../[id]/route";
 
 const HOUR = 60 * 60 * 1000;
@@ -62,14 +62,14 @@ describe("PATCH /api/medications/[id] — dose log on D1", () => {
     [null],
     ["text"],
   ])("refuses %p with 400 { error } and writes nothing", async (body) => {
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     const res = await PATCH(
       routeRequest(`/api/medications/${MED}`, { as: PARENT, method: "PATCH", body: typeof body === "string" ? JSON.stringify(body) : body }),
       params({ id: MED }),
     );
     expect(res.status).toBe(400);
     expect(typeof (await res.json()).error).toBe("string");
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it("a plain logged dose clears the leftover next dose instead of inventing one", async () => {

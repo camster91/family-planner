@@ -16,7 +16,7 @@ jest.mock("next/headers", () => ({
   headers: async () => new Headers(),
 }));
 
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import { GET, POST } from "../route";
 import * as sickDay from "../[id]/route";
 
@@ -52,13 +52,13 @@ describe("sick days — two households on D1", () => {
   });
 
   it("returns 401 to an unauthenticated caller on every handler and writes nothing", async () => {
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     const path = `/api/sick-days/${SICK}`;
     expect((await GET(routeRequest("/api/sick-days"))).status).toBe(401);
     expect((await POST(routeRequest("/api/sick-days", { body: { person_id: CHILD, severity: "mild" } }))).status).toBe(401);
     expect((await sickDay.PATCH(routeRequest(path, { method: "PATCH", body: { notes: "x" } }), params({ id: SICK }))).status).toBe(401);
     expect((await sickDay.DELETE(routeRequest(path, { method: "DELETE" }), params({ id: SICK }))).status).toBe(401);
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it.each<[string, string, string]>([
@@ -67,10 +67,10 @@ describe("sick days — two households on D1", () => {
     ["another household's child", OTHER_CHILD, CHILD],
   ])("owner decision 2026-11-19: %s (%s) cannot start a sick day (for %s), and nothing is written", async (_label, who, person) => {
     mockSessionAs = who;
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     const res = await POST(routeRequest("/api/sick-days", { as: who, body: { person_id: person, severity: "mild" } }));
     expect(res.status).toBe(403);
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it("a parent can start one for their own child (the 403s above are the role rule)", async () => {

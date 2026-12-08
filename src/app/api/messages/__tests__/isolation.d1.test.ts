@@ -2,7 +2,7 @@
 // feature is enabled on both seeded households (the mutation effect repeats
 // the feature check), so a 401 here is the session check, not the gate.
 import { routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
-import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
+import { snapshotRows } from "@/__tests__/helpers/d1-harness";
 import * as messages from "../route";
 
 const FAM = "msgd1-family";
@@ -23,11 +23,11 @@ describe("messages — two households on D1", () => {
   });
 
   it("returns 401 to an unauthenticated caller on every handler and writes nothing", async () => {
-    const before = d1Snapshot(d1);
+    const before = snapshotRows(d1);
     expect((await messages.GET(routeRequest("/api/messages"))).status).toBe(401);
     expect((await messages.POST(routeRequest("/api/messages", { body: { content: "hi" } }))).status).toBe(401);
     expect((await messages.PATCH(routeRequest("/api/messages", { method: "PATCH", body: { markAll: true } }))).status).toBe(401);
-    expect(d1Snapshot(d1)).toEqual(before);
+    expect(snapshotRows(d1)).toEqual(before);
   });
 
   it("a signed-in parent reads only their own household's messages", async () => {
