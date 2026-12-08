@@ -81,13 +81,6 @@ export function seedImportedEventA(id = "event-imported-a") {
   });
 }
 
-/**
- * No-op kept for callers written against the fake Prisma, which had no
- * createMany. On D1 the real (subscription, uid, occurrence) unique index
- * applies.
- */
-export function installCreateMany() {}
-
 export function ics(...events: string[]): string {
   return [
     "BEGIN:VCALENDAR",
