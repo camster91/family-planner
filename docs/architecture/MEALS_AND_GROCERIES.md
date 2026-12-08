@@ -1,6 +1,8 @@
 # Meals, recipes and groceries: canonical models and migration
 
-Supporting detail for [ADR-0007](adr/0007-canonical-meal-recipe-grocery-models.md) (**Accepted 2026-09-27**, issue #149). If this file and the ADR disagree, the ADR wins. `prisma/schema.prisma` and the route source remain authoritative for what exists today.
+Supporting detail for [ADR-0007](adr/0007-canonical-meal-recipe-grocery-models.md) (**Accepted 2026-09-27**, issue #149). If this file and the ADR disagree, the ADR wins. The D1 migrations in `database/cloudflare/` and the route source are authoritative for what exists today; `prisma/schema.prisma` is only the type source for the D1 read client.
+
+> PostgreSQL was retired on 2026-12-08; dated notes below that mention Postgres, migrate.js or PG suites are history. Schema now lives in `database/cloudflare/` (dates are integer Unix milliseconds, booleans 0/1, arrays JSON `TEXT`; see the header of `0005_domain_tables.sql`).
 
 Inventory replacement source addendum (2026-10-20, #125): explicit restocking
 uses existing canonical ListItem with `source='manual'`, immutable
@@ -126,7 +128,7 @@ Command: `grep -rnoE "(prisma!?|\(prisma as any\)|tx|db|client)\.(<model>)\b" sr
 
 ## 5. Schema expand sketch (child A)
 
-This is additive only. Prisma cannot express the partial unique index, so `scripts/migrate.js` `POST_FEATURE_SQL` owns it, and a schema comment points to it.
+This is additive only. On D1 the columns are in `database/cloudflare/0005_domain_tables.sql` and the partial unique index is `ListItem_open_recipe_source_key` in `database/cloudflare/0012_list_guards.sql` (`WHERE checked=0 AND …`). The SQL below is the original PostgreSQL sketch, kept as history.
 
 ```sql
 -- FamilyMeal: recipe link (ADR-0007)
@@ -217,7 +219,7 @@ Expected results:
 - `withIdempotency` hands the effect its `IdempotencyRecord.id` (`EffectRun.recordId`); that id is the `requestId` in the response and each row's `source_request_id`. A missing key is 400 `IDEMPOTENCY_KEY_REQUIRED`. `ingredientIds` is de-duplicated and sorted before hashing, so order does not make the same request look different.
 - Errors use the target envelope `{ error: { code, message, retryable } }`: 404 `RECIPE_NOT_FOUND` / `MEAL_NOT_FOUND` / `LIST_NOT_FOUND` (foreign and missing alike), 400 `MEAL_RECIPE_MISMATCH` / `LIST_NOT_GROCERY` / `INGREDIENT_NOT_IN_RECIPE` / `RECIPE_HAS_NO_INGREDIENTS`. None is stored for replay.
 - `createdCount` is read back from the rows carrying the request id (not from `createMany`'s count), so a takeover after a crash reports the rows the first attempt wrote. The response also carries `listName` for the toast. `possibleDuplicates` compares the created ingredients' names with open free-text rows on that list (`normalizeName`: NFC, trimmed, whitespace collapsed, case-insensitive).
-- `resolveDefaultGroceryList` picks the most recently updated `grocery` list, else the most recently updated `shopping` list (both are grocery lists, ADR decision 3), else creates "Groceries", under `pg_advisory_xact_lock(hashtext('default-grocery-list:' || family_id))`. A child's first `from-recipe` may therefore create the list (ADR: every role may add from a recipe). `CaptureBox` calls it through `POST /api/lists/default-grocery` (parent and teen, like list creation); it previously fell back to the household's first list of any type and created a list named "Shopping".
+- `resolveDefaultGroceryList` picks the most recently updated `grocery` list, else the most recently updated `shopping` list (both are grocery lists, ADR decision 3), else creates "Groceries". On D1 the lookup and the insert are one batch that re-checks the lookup (read witness, `executeD1PersonEffect`) and retries on conflict (`resolveD1DefaultGrocery`, `src/lib/cloudflare/list-write.ts`); the Postgres version took `pg_advisory_xact_lock`. A child's first `from-recipe` may therefore create the list (ADR: every role may add from a recipe). `CaptureBox` calls it through `POST /api/lists/default-grocery` (parent and teen, like list creation); it previously fell back to the household's first list of any type and created a list named "Shopping".
 - Undo checks the `IdempotencyRecord` (same household and action → else 404; same user → else 403; finished → else 409 `UNDO_IN_PROGRESS`; `created_at` within 10 minutes → else 409 `UNDO_WINDOW_EXPIRED`), then deletes rows with that `source_request_id`, `added_by` the caller, unchecked, created within the window, on a list of the household. 200 `{ requestId, removedCount, keptCheckedCount }`; a repeated undo removes 0.
 - No schema change was needed.
 
@@ -225,7 +227,7 @@ Expected results:
 - Auth: `authenticateWithFamily`; `featureGate('meals')` and `featureGate('lists')`; roles parent, teen and child; device sessions refused (403) until #157 device writes exist.
 - Header `Idempotency-Key` is **required** (400 `IDEMPOTENCY_KEY_REQUIRED` if missing). Wrapped in `withIdempotency` (PR #247) with action `grocery.add-from-recipe` and scope `user:<id>`.
 - Body (Zod): `{ recipeId: string; mealId?: string; listId?: string; servings?: int 1..50; ingredientIds?: string[] (max 100, subset of the recipe's) }`.
-- Validation: the recipe is in the household. The meal, if given, is in the household and has `recipe_id === recipeId` (otherwise 400). The list, if given, is in the household and has type `grocery` or `shopping` (otherwise 400/404 without revealing foreign existence). Without `listId`, the server resolves the default list per O-4 using `resolveDefaultGroceryList(familyId)`, under `pg_advisory_xact_lock(hashtext(family_id))`, so concurrent first adds create a single "Groceries" list. `CaptureBox` moves to the same helper.
+- Validation: the recipe is in the household. The meal, if given, is in the household and has `recipe_id === recipeId` (otherwise 400). The list, if given, is in the household and has type `grocery` or `shopping` (otherwise 400/404 without revealing foreign existence). Without `listId`, the server resolves the default list per O-4 using `resolveDefaultGroceryList(familyId)`, so concurrent first adds create a single "Groceries" list (on D1: a read-witnessed batch that retries on conflict, proved in `from-recipe.d1.test.ts`). `CaptureBox` moves to the same helper.
 - Scaling: `amount = RecipeIngredient.amount × (servings ?? meal.servings ?? recipe.servings) / recipe.servings`, rounded to 2 decimal places. `unit = RecipeIngredient.unit ?? Ingredient.unit`.
 - Write: one `createMany({ skipDuplicates: true })` of rows with `source='recipe'`, `source_key = mealId ? 'meal:'+mealId : 'recipe:'+recipeId`, `source_request_id` = the request's `IdempotencyRecord.id`, `ingredient_id`, `recipe_id`, `meal_id`, `content = Ingredient.name`, `quantity=1`, `amount`, `unit`, `added_by`. The partial unique index turns a race into a skip.
 - Response 201 is **compact and bounded** so it always fits the #247 replay cap (`IDEMPOTENCY_MAX_BODY_CHARS`, 8 KiB) even at the 100-ingredient maximum: `{ listId, requestId, createdCount, alreadyOnListCount, possibleDuplicates: [{ ingredientId, matchedItemId }] (at most 20, plus possibleDuplicatesTruncated) }`. No per-row id arrays; the client refetches the list to render. A test asserts the serialized body stays under the cap for 100 ingredients with maximal-length ids. The same body is replayed with `Idempotency-Replayed: true`.
@@ -244,6 +246,8 @@ Expected results:
 | E contract | none (legacy never read by clients) | **unsafe after drop** | backup restore only |
 
 ## 9. Child issues (ready to file)
+
+These are the original issue texts as filed; their `scripts/migrate.js` and Postgres test steps are history.
 
 ### A. [Data] Expand meal/grocery canonical schema and add a dry-run backfill (ADR-0007)
 
@@ -327,7 +331,7 @@ Expected results:
 
 ### D. [Meals→Groceries] Add recipe ingredients to groceries idempotently (ADR-0007, #122)
 
-**Status (2026-09-28):** implemented in #253 (API, undo, default-list helper, meal-modal action; with #252 the same `AddToGroceriesButton` is also mounted on the recipe detail route). Contracts: §7 and `API_CONTRACTS.md` "Meals, recipes and groceries"; roles: `ROLE_AND_ISOLATION_MATRIX.md` "Meals and recipes". Tests: `src/app/api/lists/__tests__/from-recipe.test.ts` (fake DB), `from-recipe.d1.test.ts` (Postgres races, advisory lock, undo window; in the release workflow), `e2e/groceries.spec.ts` (add → replay → undo).
+**Status (2026-09-28):** implemented in #253 (API, undo, default-list helper, meal-modal action; with #252 the same `AddToGroceriesButton` is also mounted on the recipe detail route). Contracts: §7 and `API_CONTRACTS.md` "Meals, recipes and groceries"; roles: `ROLE_AND_ISOLATION_MATRIX.md` "Meals and recipes". Tests: `src/app/api/lists/__tests__/from-recipe.test.ts` (fake DB), `from-recipe.d1.test.ts` (D1 harness: same-key and different-key races, concurrent first adds make one list, undo window; in the release workflow), `e2e/groceries.spec.ts` (add → replay → undo).
 
 **Outcome:** From a meal or recipe, a family member can add all or selected ingredients to the grocery list once, even with retries, double taps or two devices, and can undo it.
 
@@ -376,7 +380,7 @@ offline and stale states). FridgeCal-style inventory without AI: what the househ
 
 ### Model (additive)
 
-`InventoryItem` (`prisma/schema.prisma`; idempotent DDL in `database/migration-meal-planner-inventory.sql`, applied by `scripts/migrate.js` immediately after the Ingredient domain foundation and before later food product/source-version migrations):
+`InventoryItem` (D1: `database/cloudflare/0005_domain_tables.sql`, where `DATE` columns are integer Unix milliseconds; the Postgres DDL was `database/migration-meal-planner-inventory.sql`):
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -472,7 +476,7 @@ drops rows that are not yet due or already past use-by for its own day.
 
 - Parent and teen create, edit, move, use up, throw away, undo and delete; child reads (403 `INVENTORY_WRITE_FORBIDDEN`). `/dashboard/inventory` is on the kid allowlist; the page hides write controls for a child.
 - Navigation: the user menu (top bar, every viewport and role) has a "Food inventory" link while the feature is on, so the page is reachable by touch; the command palette entry stays for keyboards, and `/dashboard/meals` links to it ("What's in the fridge"). The page follows the list's `nextOffset` (500 per request) for up to 20 pages and says "Showing the first 10,000 items" beyond that.
-- Feature `inventory` (`src/lib/features.ts`, group "planning", `defaultEnabled: false`, no `legacyDefault`): off for new and existing households, because the feature needs data entry to be useful and adds a nav entry. A stored blob without the key reads as off, so `scripts/migrate.js` stamps nothing (compare `gamification`, which needed a stamp). The column default in `database/migration-features.sql` and `schema.prisma` carries `"inventory":false`. A parent turns it on in Features.
+- Feature `inventory` (`src/lib/features.ts`, group "planning", `defaultEnabled: false`, no `legacyDefault`): off for new and existing households, because the feature needs data entry to be useful and adds a nav entry. A stored blob without the key reads as off, so nothing needs stamping (compare `gamification`). The D1 `Family.features` default in `database/cloudflare/0001_identity.sql` carries `"inventory":false`. A parent turns it on in Features.
 - Paired shared device: writes refused (403 `DEVICE_WRITE_NOT_ALLOWED`, `refusePairedDevice`, listed in the route-allowlist test), including consume, discard and undo; no device read route yet. The board tile (#262) is the intended device read path, through `getUseSoonItems` fields only.
 - Export: `GET /api/users/export` adds `inventory` (every member; no `family_id`; every status) and, since #158,
   `inventoryAdjustments` (every member; no `family_id`, no `request_id`). Both are deleted with the household (FK
@@ -534,7 +538,7 @@ drops rows that are not yet due or already past use-by for its own day.
 - **Order of checks:** paired shared device refused (403 `DEVICE_WRITE_NOT_ALLOWED`) → person session (401) → kill switch (404 `INVENTORY_SCAN_DISABLED` when no key is configured) → `featureGate('inventory')` (403) → parent only (403 `INVENTORY_SCAN_FORBIDDEN`) → body checks → rate limits → provider.
 - **Roles — parent only (decision).** Teens may add, edit and delete inventory items by hand, but a scan spends the deployment's paid provider quota, which is shared by the whole household under one daily cap, so it follows the other spend-bearing controls and stays with parents. Children and paired tablets are refused. The page shows "Scan fridge" only to a parent and only when the deployment has a key.
 - **Upload limits:** `Content-Length` is required (411) and must fit 8 MB plus 64 KB of multipart framing (413) before the body is read; the file itself must be 1 byte to 8 MB (413). The type comes from the magic bytes (`sniffImageType`, shared with `/api/upload`), never the declared MIME: JPEG, PNG and WebP only (415). HEIC/HEIF and GIF are refused because the provider does not accept them; iOS converts camera captures from `<input type="file">` to JPEG, and the page re-encodes to JPEG whenever the browser can decode the photo. Downscaling happens in the browser (canvas, longest edge 1568 px), so the server needs no image library.
-- **Rate limits and spend cap** (`checkRateLimit`, Postgres-backed): 5 scans per user per hour, 10 per household per hour, and `INVENTORY_SCAN_DAILY_LIMIT` (default 20, 0–500; `0` blocks every scan) per household per UTC calendar day. 429 `RATE_LIMITED` or `SCAN_DAILY_LIMIT` with `Retry-After`. Body checks run first so a wrong file does not use up quota; every request that passes the limits is one provider call.
+- **Rate limits and spend cap** (`checkRateLimit`, D1-backed: one `INSERT … ON CONFLICT(key) DO UPDATE` on `RateLimitEntry` in `src/lib/cloudflare/rate-limit.ts`; refuses when D1 is unavailable): 5 scans per user per hour, 10 per household per hour, and `INVENTORY_SCAN_DAILY_LIMIT` (default 20, 0–500; `0` blocks every scan) per household per UTC calendar day. 429 `RATE_LIMITED` or `SCAN_DAILY_LIMIT` with `Retry-After`. Body checks run first so a wrong file does not use up quota; every request that passes the limits is one provider call.
 - **Provider:** Anthropic Messages API at the fixed `https://api.anthropic.com/v1/messages` (redirects not followed, 45 s timeout), key `INVENTORY_SCAN_ANTHROPIC_API_KEY` from the server environment only, model `INVENTORY_SCAN_MODEL` (default `claude-sonnet-5`; must look like a model id, otherwise the default is used). One user message with a base64 image block and a JSON-schema structured output (`output_config.format`), effort `low`. There is no per-household key, URL or model, so the text-capture configuration (`src/lib/capture.ts`, per-family OpenAI-compatible endpoint) is deliberately not reused. Raw `fetch` rather than the Anthropic SDK keeps the dependency set unchanged and the host fixed.
 - **Untrusted output:** the model's JSON is validated with zod and cleaned item by item (NFC, control/bidi/zero-width characters and angle brackets removed, whitespace collapsed, lengths bounded, amounts clamped, unknown locations → null, confidence clamped to 0–1, names without a letter dropped, duplicates by name and location merged). A top level that is not `{ items: [...] }`, non-JSON text or a refusal is 502 `SCAN_UNREADABLE`; an upstream error, timeout or network failure is 502 `SCAN_PROVIDER_UNAVAILABLE` (both `retryable: true`); upstream bodies are never read into responses or logs. The page renders suggestions only as React text and input values, never HTML, and the edited values go through the create route's own validation.
 - **Privacy:** when enabled, the photo is sent to Anthropic for this one request. It is held in memory only: never written to disk, the database or logs, and nothing about it is stored after the response. Logs carry the byte size, sniffed type, item and dropped counts, duration and upstream status, never the image, the model text or item names. The dialog tells the parent before they pick a photo that it is sent to the AI provider and not saved. Anthropic's handling of API inputs is governed by the deployment's Anthropic account terms (see the runbook).
@@ -569,7 +573,7 @@ Every row of a grocery/shopping list gets a section, ticked rows included, so ti
 
 ### Model (additive)
 
-`scripts/migrate.js` `POST_FEATURE_SQL` (idempotent; `Ingredient` comes from `database/migration-meal-planner-domains.sql`) and `prisma/schema.prisma`:
+D1: `database/cloudflare/0005_domain_tables.sql` (`GrocerySectionPreference`, `GroceryShoppingSession`, `Ingredient.section`, `List.sort_by_section`; arrays are JSON `TEXT`):
 
 | Change | Notes |
 | --- | --- |
@@ -596,13 +600,13 @@ The list page resolves sections on the server and passes them with the rows, tog
 
 ### Walking order
 
-When a person's `PATCH /api/lists/items/update` changes a grocery/shopping row from open to ticked (not a no-op re-tick that keeps an older attribution), the row's section is appended to the list's current trip: the most recent `GroceryShoppingSession` of that list whose last tick is within 2 hours, else a new one. The write runs inside the idempotency effect (a replay records nothing), under `pg_advisory_xact_lock(hashtext('grocery-walk:' || list_id))` so parallel ticks cannot start two trips, and is best effort: a failure is logged without content and never fails the tick. Trips older than 180 days are deleted when a new trip starts (no scheduler). A queued offline tick is recorded when it reaches the server, in queue order, so the order is kept even though the time is the sync time.
+When a person's `PATCH /api/lists/items/update` changes a grocery/shopping row from open to ticked (not a no-op re-tick that keeps an older attribution), the row's section is appended to the list's current trip: the most recent `GroceryShoppingSession` of that list whose last tick is within 2 hours, else a new one. The write runs inside the idempotency effect (a replay records nothing). On D1 it is part of the tick's own batch (`prepareD1SectionTick`, `src/lib/cloudflare/list-section-tick.ts`): the batch re-checks the trip it read and retries on conflict, so parallel ticks cannot start two trips, and the trip commits or fails together with the tick. (The Postgres version took `pg_advisory_xact_lock` and was best effort.) Trips older than 180 days are deleted when a new trip starts (no scheduler). A queued offline tick is recorded when it reaches the server, in queue order, so the order is kept even though the time is the sync time.
 
 `loadSectionOrder` reads the household's 20 most recent trips. With at least 3 trips of two or more sections (`WALKING_ORDER_MIN_SESSIONS`), each section scores its mean relative position in the trips it appears in (0 first, 1 last); sections never ticked keep their fixed relative position; ties fall back to the fixed order; `other` is always last (`sectionOrder`). Otherwise the fixed order is used. The page says "Sections follow the order your household usually shops." when the learned order is in use.
 
 ### Export and tests
 
-`GET /api/users/export` adds `grocerySectionPreferences` and `groceryShoppingSessions` (household, every member, no `family_id`). Tests: `src/lib/__tests__/grocery-sections.test.ts` (keyword map incl. plurals, case, multi-word, modifiers; resolution order; walking order), `src/lib/__tests__/grocery-display.test.ts`, `src/app/api/lists/__tests__/sections.test.ts` (two-household fake: DTOs, roles, isolation, device refusal, trips), `sections.d1.test.ts` (Postgres: concurrent upsert, unique index, isolation, advisory lock, cascades; in the release workflow), `src/app/dashboard/lists/[listId]/__tests__/store-sections.test.tsx` (grouping, Move to…, switch, child view, offline tick) and `e2e/aisles.spec.ts`.
+`GET /api/users/export` adds `grocerySectionPreferences` and `groceryShoppingSessions` (household, every member, no `family_id`). Tests: `src/lib/__tests__/grocery-sections.test.ts` (keyword map incl. plurals, case, multi-word, modifiers; resolution order; walking order), `src/lib/__tests__/grocery-display.test.ts`, `src/app/api/lists/__tests__/sections.test.ts` (two-household fake: DTOs, roles, isolation, device refusal, trips), `sections.d1.test.ts` (D1 harness: concurrent override moves, isolation, parallel ticks make one trip, cascades; in the release workflow), `src/app/dashboard/lists/[listId]/__tests__/store-sections.test.tsx` (grouping, Move to…, switch, child view, offline tick) and `e2e/aisles.spec.ts`.
 
 ### Follow-ups (not in #273)
 
