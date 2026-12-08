@@ -12,7 +12,7 @@ import {
   type NextEventView,
   type WeatherView,
 } from './board-model'
-import { iconFor } from './weather-tile'
+import { WeatherIcon } from './weather-tile'
 import { useTodayBoardText } from '@/i18n/today-board'
 
 /**
@@ -59,7 +59,6 @@ export function AmbientCover({
       ? usable[Math.floor(now.getTime() / AMBIENT_PHOTO_MS) % usable.length]
       : null
   const current = weather?.weather.current
-  const WeatherIcon = current ? iconFor(current.icon, current.isDay) : null
 
   return (
     <div
@@ -115,12 +114,14 @@ export function AmbientCover({
               >
                 {formatLongDate(now, locale)}
               </p>
-              {current && WeatherIcon && (
+              {current && (
                 <p
                   data-testid="ambient-weather"
                   className="mt-4 flex items-center gap-3 text-[26px] md:text-[30px] 2xl:text-[36px]"
                 >
                   <WeatherIcon
+                    kind={current.icon}
+                    isDay={current.isDay}
                     className="h-9 w-9 shrink-0 2xl:h-11 2xl:w-11"
                     aria-hidden="true"
                   />
