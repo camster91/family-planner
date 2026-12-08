@@ -4,7 +4,7 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 const globLiteral = (path) => path.replace(/[[\]]/g, '\\$&')
 
 // React Compiler lint backlog: files not yet reviewed for these rules.
-// react-hooks/set-state-in-effect: 65 findings left in 47 files (count per file).
+// react-hooks/set-state-in-effect: 56 findings left in 41 files (count per file).
 const SET_STATE_IN_EFFECT_TODO = [
   'src/app/dashboard/inventory/InventoryClient.tsx', // 1
   'src/app/dashboard/settings/CalendarFeedReview.tsx', // 1
@@ -30,12 +30,6 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/components/dashboard/WeeklyResetLauncher.tsx', // 1
   'src/components/dashboard/WeeklyResetReview.tsx', // 1
   'src/components/family/ProfileAccountLinkManager.tsx', // 1
-  'src/components/fridge/BoardSettings.tsx', // 2
-  'src/components/fridge/PersonQueueStorageRecovery.tsx', // 1
-  'src/components/fridge/TodayBoard.tsx', // 2
-  'src/components/fridge/board-actions.ts', // 2
-  'src/components/fridge/sync-status.tsx', // 1
-  'src/components/fridge/use-board-sync.ts', // 1
   'src/components/inventory/InventoryCookingSheet.tsx', // 1
   'src/components/inventory/InventoryRecovery.tsx', // 1
   'src/components/inventory/InventoryRestockSheet.tsx', // 1
@@ -55,7 +49,7 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/components/onboarding/OnboardingFlow.tsx', // 1
 ]
 
-// react-hooks/refs: 286 findings left in 42 files (count per file).
+// react-hooks/refs: 278 findings left in 40 files (count per file).
 const REFS_TODO = [
   'src/components/assistant/AiUsagePanel.tsx', // 9
   'src/components/assistant/assistant-panel/AssistantChatTab.tsx', // 3
@@ -77,8 +71,6 @@ const REFS_TODO = [
   'src/components/chores/useChorePreparationContext.ts', // 13
   'src/components/chores/useRoutineLinkNavigation.ts', // 1
   'src/components/dashboard/WeeklyResetReview.tsx', // 2
-  'src/components/fridge/board-actions.ts', // 4
-  'src/components/fridge/use-board-sync.ts', // 4
   'src/components/inventory/InventoryCookingSheet.tsx', // 2
   'src/components/inventory/InventoryRecovery.tsx', // 6
   'src/components/inventory/InventoryRestockSheet.tsx', // 6

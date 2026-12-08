@@ -83,6 +83,26 @@ function quoted(title: string): string {
   return `“${title}”`
 }
 
+// Chores with a request in flight on this board (one Set for the hook's life,
+// only read and changed by the tap handlers, never rendered).
+function isBusy(busy: ReadonlySet<string>, id: string): boolean {
+  return busy.has(id)
+}
+
+function setBusy(busy: Set<string>, id: string, on: boolean) {
+  if (on) busy.add(id)
+  else busy.delete(id)
+}
+
+function withItems(
+  seen: ReadonlyMap<string, ShoppingSnapshotItem>,
+  items: readonly ShoppingSnapshotItem[],
+): Map<string, ShoppingSnapshotItem> {
+  const next = new Map(seen)
+  for (const item of items) next.set(item.id, item)
+  return next
+}
+
 export function useBoardTiles(
   chores: BoardChore[],
   shopping: ShoppingSnapshot | null,
@@ -101,18 +121,28 @@ export function useBoardTiles(
   const [choreStatus, setChoreStatus] = React.useState<Record<string, string>>({})
   // true: hidden (ticked here, not yet off the server's snapshot); false: shown again by Undo.
   const [groceryTicked, setGroceryTicked] = React.useState<Record<string, boolean>>({})
-  const seen = React.useRef(new Map<string, ShoppingSnapshotItem>())
-  const busy = React.useRef(new Set<string>())
+  // Every grocery row this board has shown or ticked, so Undo can show it
+  // again after the server snapshot drops it.
+  const [seen, setSeen] = React.useState(() => withItems(new Map(), shopping?.items ?? []))
+  const seenRef = React.useRef(seen)
+  React.useLayoutEffect(() => {
+    seenRef.current = seen
+  })
+  const [busy] = React.useState(() => new Set<string>())
 
   // A fresh server snapshot replaces the optimistic chore layer.
-  React.useEffect(() => {
+  const [shownChores, setShownChores] = React.useState(chores)
+  if (shownChores !== chores) {
+    setShownChores(chores)
     setChoreStatus({})
-  }, [chores])
+  }
 
   // Keep only the grocery overrides the server has not caught up with yet.
-  React.useEffect(() => {
+  const [shownShopping, setShownShopping] = React.useState(shopping)
+  if (shownShopping !== shopping) {
+    setShownShopping(shopping)
     const present = new Set((shopping?.items ?? []).map((i) => i.id))
-    for (const item of shopping?.items ?? []) seen.current.set(item.id, item)
+    setSeen((prev) => withItems(prev, shopping?.items ?? []))
     setGroceryTicked((prev) => {
       const next: Record<string, boolean> = {}
       for (const [id, ticked] of Object.entries(prev)) {
@@ -121,7 +151,7 @@ export function useBoardTiles(
       }
       return next
     })
-  }, [shopping])
+  }
 
   // A queued tick the server finally refused: put the row back and say so.
   React.useEffect(() => {
@@ -132,7 +162,7 @@ export function useBoardTiles(
         delete next[itemId]
         return next
       })
-      const item = seen.current.get(itemId)
+      const item = seenRef.current.get(itemId)
       addToast({
         type: 'error',
         title: item
@@ -153,13 +183,13 @@ export function useBoardTiles(
     const hidden = shopping.items.filter((i) => groceryTicked[i.id] === true).length
     const restored = Object.entries(groceryTicked)
       .filter(([id, ticked]) => ticked === false && !shopping.items.some((i) => i.id === id))
-      .map(([id]) => seen.current.get(id))
+      .map(([id]) => seen.get(id))
       .filter((i): i is ShoppingSnapshotItem => Boolean(i))
     return {
       items: [...shopping.items.filter((i) => groceryTicked[i.id] !== true), ...restored],
       total: Math.max(0, shopping.total - hidden + restored.length),
     }
-  }, [shopping, groceryTicked])
+  }, [shopping, groceryTicked, seen])
 
   const setStatus = (id: string, status: string | null) =>
     setChoreStatus((prev) => {
@@ -175,11 +205,11 @@ export function useBoardTiles(
   }
 
   const undoChore = async (chore: BoardChore): Promise<boolean> => {
-    if (!actions?.undoChore || chore.actionAvailability?.state === 'paused' || busy.current.has(chore.id)) return false
-    busy.current.add(chore.id)
+    if (!actions?.undoChore || chore.actionAvailability?.state === 'paused' || isBusy(busy, chore.id)) return false
+    setBusy(busy, chore.id, true)
     setStatus(chore.id, 'pending')
     const result = await actions.undoChore(chore)
-    busy.current.delete(chore.id)
+    setBusy(busy, chore.id, false)
     if (!result.ok) {
       setStatus(chore.id, 'completed')
       addToast({ type: 'error', title: `Couldn't undo ${quoted(chore.title)}`, message: result.message })
@@ -198,20 +228,20 @@ export function useBoardTiles(
 
   const tickChore = actions
     ? async (chore: BoardChore) => {
-        if (busy.current.has(chore.id) || chore.actionAvailability?.state === 'paused' || !actions.canCompleteChore(chore)) return
-        busy.current.add(chore.id)
+        if (isBusy(busy, chore.id) || chore.actionAvailability?.state === 'paused' || !actions.canCompleteChore(chore)) return
+        setBusy(busy, chore.id, true)
         const prepared = actions.prepareChore
           ? await actions.prepareChore(chore)
           : actions.prepare
             ? await actions.prepare()
             : true
         if (!prepared) {
-          busy.current.delete(chore.id)
+          setBusy(busy, chore.id, false)
           return
         }
         setStatus(chore.id, 'completed')
         const result = await actions.completeChore(chore)
-        busy.current.delete(chore.id)
+        setBusy(busy, chore.id, false)
         if (!result.ok) {
           setStatus(chore.id, null)
           addToast({ type: 'error', title: `Couldn't mark ${quoted(chore.title)} done`, message: result.message })
@@ -250,7 +280,7 @@ export function useBoardTiles(
     actions && actions.canTickGroceries
       ? async (item: ShoppingSnapshotItem) => {
           if (actions.prepare && !(await actions.prepare())) return
-          seen.current.set(item.id, item)
+          setSeen((prev) => withItems(prev, [item]))
           setGroceryTicked((prev) => ({ ...prev, [item.id]: true }))
           const result = await actions.setGroceryChecked(item, true)
           if (!result.ok) {

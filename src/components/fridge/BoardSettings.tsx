@@ -159,9 +159,11 @@ export default function BoardSettings({
 
   // Keep the night-hours inputs in step with what is saved.
   const savedNight = data?.display?.night
-  React.useEffect(() => {
+  const [shownNight, setShownNight] = React.useState(savedNight)
+  if (shownNight !== savedNight) {
+    setShownNight(savedNight)
     if (savedNight) setNight(savedNight)
-  }, [savedNight])
+  }
 
   const photosEnabled = Boolean(transport.uploadPhoto) && data?.display?.uploads !== undefined
 
@@ -204,13 +206,20 @@ export default function BoardSettings({
     }
   }
 
-  React.useEffect(() => {
-    let cancelled = false
-    const epoch = ++transportEpoch.current
-    savePending.current = null; searchPending.current = null; uploadPending.current = null
+  // Another transport (or "Try again") starts from a clean, loading form.
+  const [loading, setLoading] = React.useState({ transport, loadRetry })
+  if (loading.transport !== transport || loading.loadRetry !== loadRetry) {
+    setLoading({ transport, loadRetry })
     setBusy(false); setSearching(false); setUploading(false); setError(null); setStatus(null); setResults(null)
     setData(null)
     setLoadError(null)
+  }
+
+  React.useEffect(() => {
+    let cancelled = false
+    const epochs = transportEpoch
+    const epoch = ++epochs.current
+    savePending.current = null; searchPending.current = null; uploadPending.current = null
     transport
       .load()
       .then((body) => {
@@ -221,7 +230,7 @@ export default function BoardSettings({
       })
     return () => {
       cancelled = true
-      if (transportEpoch.current === epoch) transportEpoch.current++
+      if (epochs.current === epoch) epochs.current++
     }
   }, [transport, loadRetry])
 

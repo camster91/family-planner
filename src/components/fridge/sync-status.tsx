@@ -142,13 +142,33 @@ export function SyncNotice({
   );
 }
 
-/** A clock that re-renders its caller every `tickMs` (relative times, idle). */
+/**
+ * A clock that re-renders its caller every `tickMs` (relative times, idle).
+ * Null on the server and until mounted, then read at mount and every tick.
+ * Each caller has its own clock, so ticks are not shared between screens.
+ */
 export function useNow(tickMs: number): number | null {
-  const [now, setNow] = React.useState<number | null>(null);
-  React.useEffect(() => {
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), tickMs);
-    return () => window.clearInterval(timer);
-  }, [tickMs]);
-  return now;
+  const [clock] = React.useState(createClock);
+  const subscribe = React.useCallback(
+    (onTick: () => void) => clock.start(tickMs, onTick),
+    [clock, tickMs],
+  );
+  return React.useSyncExternalStore(subscribe, clock.read, () => null);
+}
+
+/** One caller's clock: read at start (mount) and on every tick. */
+function createClock() {
+  let now: number | null = null;
+  return {
+    read: () => now,
+    start(tickMs: number, onTick: () => void): () => void {
+      now = Date.now();
+      const timer = window.setInterval(() => {
+        now = Date.now();
+        onTick();
+      }, tickMs);
+      onTick();
+      return () => window.clearInterval(timer);
+    },
+  };
 }

@@ -47,7 +47,7 @@ import {
   type WeatherView,
 } from "./board-model";
 import { useIdleCover } from "./use-idle-cover";
-import { SyncAnnouncer, SyncNotice, UpdatedLine } from "./sync-status";
+import { SyncAnnouncer, SyncNotice, UpdatedLine, useNow } from "./sync-status";
 import { useBoardSync } from "./use-board-sync";
 import {
   ChoresRegion,
@@ -245,25 +245,36 @@ const PORTRAIT_FIT_QUERY = "(min-width: 768px) and (orientation: portrait)";
 
 /** Which fridge layout the CSS grid is using right now (matches its media queries). */
 export function useFridgeFit(enabled: boolean): FridgeFit {
-  const [fit, setFit] = React.useState<FridgeFit>(null);
-  React.useEffect(() => {
-    if (!enabled || typeof window.matchMedia !== "function") {
-      setFit(null);
-      return;
-    }
-    const landscape = window.matchMedia(LANDSCAPE_FIT_QUERY);
-    const portrait = window.matchMedia(PORTRAIT_FIT_QUERY);
-    const update = () =>
-      setFit(landscape.matches ? "landscape" : portrait.matches ? "portrait" : null);
-    update();
-    landscape.addEventListener?.("change", update);
-    portrait.addEventListener?.("change", update);
-    return () => {
-      landscape.removeEventListener?.("change", update);
-      portrait.removeEventListener?.("change", update);
-    };
-  }, [enabled]);
-  return fit;
+  // Null on the server and while hydrating (and when off), then the layout
+  // the media queries pick, kept current as they change.
+  return React.useSyncExternalStore(
+    enabled ? subscribeFridgeFit : noopSubscribe,
+    () => (enabled ? readFridgeFit() : null),
+    () => null,
+  );
+}
+
+const noopSubscribe = () => () => {};
+
+function readFridgeFit(): FridgeFit {
+  if (typeof window.matchMedia !== "function") return null;
+  return window.matchMedia(LANDSCAPE_FIT_QUERY).matches
+    ? "landscape"
+    : window.matchMedia(PORTRAIT_FIT_QUERY).matches
+      ? "portrait"
+      : null;
+}
+
+function subscribeFridgeFit(onChange: () => void): () => void {
+  if (typeof window.matchMedia !== "function") return () => {};
+  const landscape = window.matchMedia(LANDSCAPE_FIT_QUERY);
+  const portrait = window.matchMedia(PORTRAIT_FIT_QUERY);
+  landscape.addEventListener?.("change", onChange);
+  portrait.addEventListener?.("change", onChange);
+  return () => {
+    landscape.removeEventListener?.("change", onChange);
+    portrait.removeEventListener?.("change", onChange);
+  };
 }
 
 /**
@@ -757,7 +768,11 @@ export default function TodayBoard({
   // board renders after mount (a brief skeleton) instead of risking a
   // hydration mismatch or a wrong-day render on a server in another zone.
   const { today: personalLayout } = useDisplayPreferences();
-  const [now, setNow] = React.useState<Date | null>(null);
+  const nowMs = useNow(CLOCK_TICK_MS);
+  const now = React.useMemo(
+    () => (nowMs === null ? null : new Date(nowMs)),
+    [nowMs],
+  );
   // Date and time labels follow the viewer's locale (display only).
   const displayLocale = useDisplayLocale();
   const text = useTodayBoardText();
@@ -813,12 +828,6 @@ export default function TodayBoard({
     // (React 18 has no `inert` prop).
     boardRef.current?.toggleAttribute("inert", covered);
   }, [covered]);
-
-  React.useEffect(() => {
-    setNow(new Date());
-    const timer = window.setInterval(() => setNow(new Date()), CLOCK_TICK_MS);
-    return () => window.clearInterval(timer);
-  }, []);
 
   const view = React.useMemo(() => {
     if (!now) return null;
