@@ -20,7 +20,7 @@
     "count": 1
   },
   {
-    "file": "src/app/dashboard/inventory/InventoryClient.tsx",
+    "file": "src/app/dashboard/inventory/inventory-client/ItemModal.tsx",
     "text": "Open Food Facts · ODbL ↗",
     "count": 1
   },
