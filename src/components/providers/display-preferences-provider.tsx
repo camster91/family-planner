@@ -64,6 +64,30 @@ const Context = React.createContext<{
   refresh: async () => undefined,
 });
 
+const noopSubscribe = () => () => {};
+const CACHE_BLOCKED = Symbol("cache-blocked");
+
+function readCache(cacheKey: string): string | null | typeof CACHE_BLOCKED {
+  try {
+    return window.localStorage.getItem(cacheKey);
+  } catch {
+    return CACHE_BLOCKED;
+  }
+}
+
+function parseCache(raw: string | null | typeof CACHE_BLOCKED): {
+  snapshot: DisplaySnapshot | null;
+  readable: boolean;
+} {
+  if (raw === CACHE_BLOCKED) return { snapshot: null, readable: false };
+  try {
+    const parsed = parseDisplaySnapshot(raw ? JSON.parse(raw) : null);
+    return { snapshot: parsed.success ? parsed.data : null, readable: true };
+  } catch {
+    return { snapshot: null, readable: false };
+  }
+}
+
 /** Canonical account preferences; owner-scoped storage is a read cache, never authority. */
 export function DisplayPreferencesProvider({
   viewerId,
@@ -72,13 +96,45 @@ export function DisplayPreferencesProvider({
   viewerId: string;
   children: React.ReactNode;
 }) {
+  // Another viewer starts from nothing: no snapshot, load or save carries over.
+  return (
+    <ViewerDisplayPreferences key={viewerId} viewerId={viewerId}>
+      {children}
+    </ViewerDisplayPreferences>
+  );
+}
+
+function ViewerDisplayPreferences({
+  viewerId,
+  children,
+}: {
+  viewerId: string;
+  children: React.ReactNode;
+}) {
   const cacheKey = `herewoven:display-account:${viewerId}:v1`;
-  const [snapshot, setSnapshot] = React.useState<DisplaySnapshot | null>(null);
+  // The cached copy shows from just after hydration (the server and the
+  // hydrating render have none) until a read or 401 sets the snapshot.
+  const cachedRaw = React.useSyncExternalStore(
+    noopSubscribe,
+    () => readCache(cacheKey),
+    () => null,
+  );
+  const cached = React.useMemo(() => parseCache(cachedRaw), [cachedRaw]);
+  const [own, setOwn] = React.useState<{
+    snapshot: DisplaySnapshot | null;
+  } | null>(null);
+  const snapshot = own ? own.snapshot : cached.snapshot;
+  const setSnapshot = React.useCallback(
+    (next: DisplaySnapshot | null) => setOwn({ snapshot: next }),
+    [],
+  );
   const current = React.useRef<DisplaySnapshot | null>(null);
   const [syncState, setSyncState] = React.useState<SyncState>("loading");
   const stateRef = React.useRef<SyncState>("loading");
   const [syncError, setSyncError] = React.useState<SyncError>(null);
-  const [remembered, setRemembered] = React.useState(true);
+  // Unremembered when the cache cannot be read, until a write says otherwise.
+  const [rememberedWrite, setRemembered] = React.useState<boolean | null>(null);
+  const remembered = rememberedWrite ?? cached.readable;
   const [saving, setSaving] = React.useState(false);
   const [preview, setPreview] = React.useState<TodayLayout | null>(null);
   const busy = React.useRef(false),
@@ -99,13 +155,11 @@ export function DisplayPreferencesProvider({
         setRemembered(false);
       }
     },
-    [cacheKey],
+    [cacheKey, setSnapshot],
   );
-  const refresh = React.useCallback(async () => {
-    if (busy.current) return;
+  // Starts from "loading" with no error: the first read sets neither first.
+  const read = React.useCallback(async () => {
     const sequence = ++loadSequence.current;
-    state("loading");
-    setSyncError(null);
     try {
       const response = await fetch("/api/users/display-preferences", {
         cache: "no-store",
@@ -141,20 +195,20 @@ export function DisplayPreferencesProvider({
         setSyncError("offline");
       }
     }
-  }, [publish]);
+  }, [publish, setSnapshot]);
+  const refresh = React.useCallback(async () => {
+    if (busy.current) return;
+    state("loading");
+    setSyncError(null);
+    await read();
+  }, [read]);
+  // Mutations read the shown snapshot (publish also sets it straight away).
+  React.useEffect(() => {
+    current.current = snapshot;
+  }, [snapshot]);
   React.useEffect(() => {
     mounted.current = true;
-    try {
-      const cached = window.localStorage.getItem(cacheKey);
-      const parsed = parseDisplaySnapshot(cached ? JSON.parse(cached) : null);
-      if (parsed.success) {
-        current.current = parsed.data;
-        setSnapshot(parsed.data);
-      }
-    } catch {
-      setRemembered(false);
-    }
-    void refresh();
+    if (!busy.current) void read();
     const focused = () => {
       if (document.visibilityState === "visible") void refresh();
     };
@@ -164,7 +218,7 @@ export function DisplayPreferencesProvider({
       loadSequence.current += 1;
       window.removeEventListener("focus", focused);
     };
-  }, [cacheKey, refresh]);
+  }, [read, refresh]);
   const mutate = React.useCallback(
     async (
       patch: PreferencePatch,

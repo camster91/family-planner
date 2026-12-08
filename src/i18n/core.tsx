@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
 import type { Locale } from "./types";
@@ -128,6 +129,17 @@ export function isLocale(value: unknown): value is Locale {
   );
 }
 
+const noopSubscribe = () => () => {};
+
+function subscribeClockFormat(onChange: () => void): () => void {
+  const changed = (event: StorageEvent) => {
+    if (event.key === CLOCK_FORMAT_STORAGE_KEY || event.key === null)
+      onChange();
+  };
+  window.addEventListener("storage", changed);
+  return () => window.removeEventListener("storage", changed);
+}
+
 function readStoredLocale(): Locale | null {
   try {
     const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
@@ -163,32 +175,44 @@ export function CoreI18nProvider({
   /** Local/CI QA only; never adds a public language or changes stored values. */
   pseudolocalize?: boolean;
 }) {
-  const [currentLocale, setCurrentLocale] = useState<Locale>(locale);
-  // Default is identical during SSR/hydration; device storage applies after mount.
-  const [clockFormat, setCurrentClockFormat] = useState<ClockFormat>("auto");
-  const [clockRemembered, setClockRemembered] = useState(true);
+  // Server render and hydration use the defaults (the requested locale,
+  // "auto" clock); this device's saved choices apply right after hydration.
+  // A choice made here wins over what is stored until another tab saves one.
+  const [initialLocale] = useState<Locale>(locale);
+  const [pickedLocale, setPickedLocale] = useState<Locale | null>(null);
+  const storedLocale = useSyncExternalStore(
+    noopSubscribe,
+    () => (persistLocale ? readStoredLocale() : null),
+    () => null,
+  );
+  const currentLocale = pickedLocale ?? storedLocale ?? initialLocale;
+  const [pickedClock, setPickedClock] = useState<{
+    format: ClockFormat;
+    remembered: boolean;
+  } | null>(null);
+  const storedClock = useSyncExternalStore(
+    persistLocale ? subscribeClockFormat : noopSubscribe,
+    () => (persistLocale ? readClockFormat() : "auto"),
+    () => "auto" as const,
+  );
+  const clockFormat = pickedClock?.format ?? storedClock;
+  const clockRemembered = pickedClock?.remembered ?? true;
   useEffect(() => {
     if (!persistLocale) return;
-    setCurrentClockFormat(readClockFormat());
+    // Another tab saved a clock format: show it, as remembered.
     const changed = (event: StorageEvent) => {
-      if (event.key === CLOCK_FORMAT_STORAGE_KEY || event.key === null) {
-        setCurrentClockFormat(readClockFormat());
-        setClockRemembered(true);
-      }
+      if (event.key === CLOCK_FORMAT_STORAGE_KEY || event.key === null)
+        setPickedClock(null);
     };
     window.addEventListener("storage", changed);
     return () => window.removeEventListener("storage", changed);
   }, [persistLocale]);
   const setClockFormat = useCallback((next: ClockFormat) => {
     if (!isClockFormat(next)) return;
-    setCurrentClockFormat(next);
-    setClockRemembered(persistLocale ? writeClockFormat(next) : false);
-  }, [persistLocale]);
-
-  useEffect(() => {
-    if (!persistLocale) return;
-    const stored = readStoredLocale();
-    if (stored) setCurrentLocale(stored);
+    setPickedClock({
+      format: next,
+      remembered: persistLocale ? writeClockFormat(next) : false,
+    });
   }, [persistLocale]);
 
   useEffect(() => {
@@ -198,7 +222,7 @@ export function CoreI18nProvider({
 
   const setLocale = useCallback(
     (next: Locale) => {
-      setCurrentLocale(next);
+      setPickedLocale(next);
       if (persistLocale) writeStoredLocale(next);
     },
     [persistLocale],

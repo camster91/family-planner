@@ -46,7 +46,9 @@ export default function ChangeTimeline({
   const original = React.useRef<TimelinePage["owner"] | null>(null);
   const retired = React.useRef(false);
   const latest = React.useRef({ identity, source, suspended });
-  latest.current = { identity, source, suspended };
+  React.useLayoutEffect(() => {
+    latest.current = { identity, source, suspended };
+  });
   const [projection, setProjection] = React.useState<string | null>(null);
   const key = JSON.stringify([identity.userId, identity.familyId, source]);
   const clear = React.useCallback(() => {
@@ -59,13 +61,28 @@ export default function ChangeTimeline({
     setOffset(0);
     setNotice(retired.current ? "owner" : null);
   }, []);
+  // Another owner, source or pause drops the shown page. An owner notice
+  // stays: this component never adopts another owner.
+  const scope = [identity.userId, identity.familyId, source, suspended] as const;
+  const [shownScope, setShownScope] = React.useState(scope);
+  if (scope.some((value, index) => value !== shownScope[index])) {
+    setShownScope(scope);
+    setPage(null);
+    setProjection(null);
+    setBusy(false);
+    setOffset(0);
+    setNotice((notice) => (notice === "owner" ? notice : null));
+  }
   React.useEffect(() => {
-    clear();
+    const epochs = epoch;
+    epochs.current++;
+    controller.current?.abort();
+    controller.current = null;
     return () => {
-      epoch.current++;
+      epochs.current++;
       controller.current?.abort();
     };
-  }, [identity.userId, identity.familyId, source, suspended, clear]);
+  }, [identity.userId, identity.familyId, source, suspended]);
   React.useEffect(() => {
     const hidden = () => {
       if (document.visibilityState !== "visible") clear();

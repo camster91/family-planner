@@ -44,17 +44,20 @@ export function writePersonFilter(surface: PersonFilterSurface, value: PersonFil
  * as "Everyone" without being forgotten, so it comes back when that person
  * does.
  */
+const noopSubscribe = () => () => {}
+
 export function usePersonFilter(
   surface: PersonFilterSurface,
   known: ReadonlyArray<string>,
 ): [PersonFilterValue, (next: PersonFilterValue) => void] {
-  const [chosen, setChosen] = React.useState<PersonFilterValue>('all')
-  React.useEffect(() => {
-    setChosen(readPersonFilter(surface))
-  }, [surface])
+  // A choice made here (for this screen) wins over the stored one, which
+  // still applies when storage refuses to remember it.
+  const [picked, setPicked] = React.useState<{ surface: PersonFilterSurface; value: PersonFilterValue } | null>(null)
+  const stored = React.useSyncExternalStore(noopSubscribe, () => readPersonFilter(surface), () => 'all')
+  const chosen = picked?.surface === surface ? picked.value : stored
   const choose = React.useCallback(
     (next: PersonFilterValue) => {
-      setChosen(next)
+      setPicked({ surface, value: next })
       writePersonFilter(surface, next)
     },
     [surface],

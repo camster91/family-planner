@@ -4,7 +4,7 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 const globLiteral = (path) => path.replace(/[[\]]/g, '\\$&')
 
 // React Compiler lint backlog: files not yet reviewed for these rules.
-// react-hooks/set-state-in-effect: 84 findings left in 59 files (count per file).
+// react-hooks/set-state-in-effect: 78 findings left in 54 files (count per file).
 const SET_STATE_IN_EFFECT_TODO = [
   'src/app/dashboard/inventory/InventoryClient.tsx', // 1
   'src/app/dashboard/settings/CalendarFeedReview.tsx', // 1
@@ -60,14 +60,9 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/components/meals/use-meal-week.ts', // 2
   'src/components/onboarding/FirstChoresStep.tsx', // 1
   'src/components/onboarding/OnboardingFlow.tsx', // 1
-  'src/components/providers/display-preferences-provider.tsx', // 1
-  'src/components/review/ChangeTimeline.tsx', // 1
-  'src/components/review/SavedRequestsReview.tsx', // 1
-  'src/i18n/core.tsx', // 2
-  'src/lib/person-filter-preference.ts', // 1
 ]
 
-// react-hooks/refs: 298 findings left in 46 files (count per file).
+// react-hooks/refs: 296 findings left in 44 files (count per file).
 const REFS_TODO = [
   'src/components/assistant/AiUsagePanel.tsx', // 9
   'src/components/assistant/assistant-panel/AssistantChatTab.tsx', // 3
@@ -113,8 +108,6 @@ const REFS_TODO = [
   'src/components/meals/use-meal-prep-mutation.ts', // 1
   'src/components/meals/use-meal-week.ts', // 2
   'src/components/responsibility/ResponsibilitySheet.tsx', // 20
-  'src/components/review/ChangeTimeline.tsx', // 1
-  'src/components/review/SavedRequestsReview.tsx', // 1
 ]
 
 const config = [

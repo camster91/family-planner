@@ -44,7 +44,9 @@ export default function SavedRequestsReview({
   const visible = projectionKey === projectionIdentity;
   const epoch = React.useRef(0),
     live = React.useRef({ identity, suspended, kind });
-  live.current = { identity, suspended, kind };
+  React.useLayoutEffect(() => {
+    live.current = { identity, suspended, kind };
+  });
   const clear = React.useCallback(() => {
     epoch.current++;
     setProjectionKey(null);
@@ -55,12 +57,26 @@ export default function SavedRequestsReview({
     setPaused(false);
     setOffset(0);
   }, []);
+  // Another owner or a pause drops the shown review.
+  const scope = [identity.userId, identity.familyId, suspended] as const;
+  const [shownScope, setShownScope] = React.useState(scope);
+  if (scope.some((value, index) => value !== shownScope[index])) {
+    setShownScope(scope);
+    setProjectionKey(null);
+    setRows([]);
+    setBusy(false);
+    setChecked(false);
+    setFailed(false);
+    setPaused(false);
+    setOffset(0);
+  }
   React.useEffect(() => {
-    clear();
+    const epochs = epoch;
+    epochs.current++;
     return () => {
-      epoch.current++;
+      epochs.current++;
     };
-  }, [identity.userId, identity.familyId, suspended, clear]);
+  }, [identity.userId, identity.familyId, suspended]);
   React.useEffect(() => {
     const hidden = () => {
       if (document.visibilityState !== "visible") clear();
