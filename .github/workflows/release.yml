@@ -164,8 +164,22 @@ jobs:
       - name: Format check
         run: npm run format:check
 
+      # The *.d1.test.ts suites run in their own step below.
       - name: Test
-        run: npm test -- --ci --runInBand --no-watchman
+        run: >-
+          npm test -- --ci --runInBand --no-watchman
+          --testPathIgnorePatterns /node_modules/ "\.d1\.test\.ts$"
+        env:
+          CI: "true"
+
+      # Route and library suites on D1 (retire-postgres step 3): the real
+      # database/cloudflare migrations on in-memory node:sqlite behind the D1
+      # binding adapter in src/__tests__/helpers/d1-harness.ts. No Postgres.
+      # Needs the generated D1 read client (npm run typecheck generates it).
+      - name: Test database-backed routes and libraries on D1
+        run: >-
+          npx jest --ci --runInBand --no-watchman
+          --testPathPattern "\.d1\.test\.ts$"
         env:
           CI: "true"
 
@@ -221,10 +235,12 @@ jobs:
           DATABASE_URL: postgresql://postgres@localhost:5432/familyplanner_ci
           RUN_DB_INTEGRATION: "1"
 
-      - name: Test database-backed routes and libraries
+      # What still needs PostgreSQL: suites whose remaining cases drive
+      # Postgres-only code (row locks, prisma/tx library functions) or are not
+      # ported yet. Per-file status: docs/plans/retire-postgres-dev-ci.md.
+      - name: Test Postgres-only routes and libraries
         run: >-
           npx jest --ci --runInBand --no-watchman --forceExit
-          src/lib/__tests__/list-tasks.integration.test.ts
           src/app/api/inventory/__tests__/adjustments.integration.test.ts
           src/app/api/inventory/__tests__/inventory.integration.test.ts
           src/lib/__tests__/account-deletion.integration.test.ts
