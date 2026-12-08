@@ -4,14 +4,10 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 const globLiteral = (path) => path.replace(/[[\]]/g, '\\$&')
 
 // React Compiler lint backlog: files not yet reviewed for these rules.
-// react-hooks/set-state-in-effect: 116 findings left in 86 files (count per file).
+// react-hooks/set-state-in-effect: 111 findings left in 82 files (count per file).
 const SET_STATE_IN_EFFECT_TODO = [
   'src/app/dashboard/inventory/InventoryClient.tsx', // 1
   'src/app/dashboard/locations/page.tsx', // 1
-  'src/app/dashboard/meals/explore/ExploreClient.tsx', // 1
-  'src/app/dashboard/messages/page.tsx', // 1
-  'src/app/dashboard/notes/page.tsx', // 2
-  'src/app/dashboard/notifications/page.tsx', // 1
   'src/app/dashboard/pickups/page.tsx', // 1
   'src/app/dashboard/projects/[id]/ProjectDetailActions.tsx', // 1
   'src/app/dashboard/projects/[id]/SendToCalendarButton.tsx', // 1
@@ -94,12 +90,9 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/lib/person-filter-preference.ts', // 1
 ]
 
-// react-hooks/refs: 351 findings left in 59 files (count per file).
+// react-hooks/refs: 337 findings left in 56 files (count per file).
 const REFS_TODO = [
   'src/app/dashboard/locations/page.tsx', // 1
-  'src/app/dashboard/meals/explore/ExploreClient.tsx', // 10
-  'src/app/dashboard/meals/recipes/[id]/page.tsx', // 3
-  'src/app/dashboard/notes/page.tsx', // 1
   'src/app/dashboard/pickups/page.tsx', // 3
   'src/app/dashboard/projects/[id]/ProjectDetailActions.tsx', // 1
   'src/app/dashboard/rewards/RewardsBoard.tsx', // 1

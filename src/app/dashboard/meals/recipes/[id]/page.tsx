@@ -25,7 +25,7 @@ import type { RecipeOwner } from "@/lib/recipe-owner-contract";
 
 type Load =
   | { state: "loading" }
-  | { state: "ready"; recipe: RecipeDetailData }
+  | { state: "ready"; recipe: RecipeDetailData; generation: number }
   | { state: "not-found" }
   | { state: "error" }
   | { state: "owner-hold" };
@@ -44,7 +44,9 @@ function RecipePageInner() {
   const id = params?.id;
   const owner = React.useRef<RecipeOwner | null>(null);
   const ownerHeld = React.useRef(false);
-  const role = owner.current?.role ?? null;
+  // Render reads this mirror; requests read the ref.
+  const [shownOwner, setShownOwner] = React.useState<RecipeOwner | null>(null);
+  const role = shownOwner?.role ?? null;
   const [groceryPending, setGroceryPending] = React.useState(false);
   const groceryPendingRef = React.useRef(false);
   const groceryOwnership = React.useCallback((pending: boolean) => {
@@ -58,7 +60,9 @@ function RecipePageInner() {
   const [load, setLoad] = React.useState<Load>({ state: "loading" });
 
   const currentId = React.useRef(id);
-  currentId.current = id;
+  React.useLayoutEffect(() => {
+    currentId.current = id;
+  }, [id]);
   const generation = React.useRef(0);
   const activeRead = React.useRef<AbortController | null>(null);
   const reloadFocus = React.useRef<HTMLButtonElement>(null);
@@ -85,8 +89,11 @@ function RecipePageInner() {
     try {
       const result = await readRecipeDetail(id, controller.signal, { expectedOwner: owner.current ?? undefined });
       if (current()) {
-        owner.current ??= Object.freeze({ ...result.owner });
-        setLoad({ state: "ready", recipe: result.recipe });
+        if (!owner.current) {
+          owner.current = Object.freeze({ ...result.owner });
+          setShownOwner(owner.current);
+        }
+        setLoad({ state: "ready", recipe: result.recipe, generation: requestGeneration });
       }
     } catch (cause) {
       if (current() && cause instanceof RecipeDetailOwnerChanged) { holdOwner(); return; }
@@ -106,8 +113,6 @@ function RecipePageInner() {
     return invalidateRequests;
   }, [fetchRecipe, invalidateRequests]);
 
-  // Capture the generation in the rendered save callback, not when it settles.
-  const readyGeneration = generation.current;
   return (
     <div className="space-y-5 max-w-2xl mx-auto">
       <Link
@@ -217,16 +222,17 @@ function RecipePageInner() {
                   key={load.recipe.id}
                   recipe={load.recipe}
                   role={role}
-                  expectedOwner={owner.current ?? undefined}
+                  expectedOwner={shownOwner ?? undefined}
                   onOwnerHold={holdOwner}
                   onSaved={(recipe) => {
+                    // Compare with the generation that produced the shown
+                    // recipe, not the one current when the save settles.
                     if (
                       currentId.current === id &&
                       recipe.id === id &&
-                      generation.current === readyGeneration
+                      generation.current === load.generation
                     ) {
-                      generation.current++;
-                      setLoad({ state: "ready", recipe });
+                      setLoad({ state: "ready", recipe, generation: ++generation.current });
                     }
                   }}
                 />
@@ -235,7 +241,7 @@ function RecipePageInner() {
                     id={load.recipe.id}
                     title={load.recipe.title}
                     favorite={load.recipe.favorite}
-                    expectedOwner={owner.current ?? undefined}
+                    expectedOwner={shownOwner ?? undefined}
                     onOwnerHold={holdOwner}
                     onChanged={() => void fetchRecipe()}
                   />

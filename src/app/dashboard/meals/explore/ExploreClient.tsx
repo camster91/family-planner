@@ -47,6 +47,8 @@ export default function RecipeExplorePage({
   const curationText = useRecipeCurationText();
   const [ownerHold, setOwnerHold] = React.useState(false);
   const libraryOwner = React.useRef<RecipeOwner | null>(null);
+  // Render reads this mirror; requests read the ref so they never wait a render.
+  const [shownOwner, setShownOwner] = React.useState<RecipeOwner | null>(null);
   const libraryHeld = React.useRef(false);
   const reloadFocus = React.useRef<HTMLButtonElement>(null);
   React.useEffect(() => { if (ownerHold) reloadFocus.current?.focus(); }, [ownerHold]);
@@ -70,7 +72,7 @@ export default function RecipeExplorePage({
   const [url, setUrl] = React.useState("");
   const [recipes, setRecipes] = React.useState<SavedRecipe[]>([]);
   const [offset, setOffset] = React.useState<number | null>(0);
-  const [loadingLibrary, setLoadingLibrary] = React.useState(false);
+  const [loadingLibrary, setLoadingLibrary] = React.useState(true);
   const [libraryError, setLibraryError] = React.useState("");
   const [canSave, setCanSave] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
@@ -103,42 +105,58 @@ export default function RecipeExplorePage({
     searchController.current?.abort();
   }, []);
 
-  const loadLibrary = React.useCallback(
-    async (next: number) => {
-      if (libraryBusy.current || libraryHeld.current) return;
+  const startLibraryRead = React.useCallback(
+    (next: number) => {
       libraryBusy.current = true;
       const abort = new AbortController();
       libraryController.current = abort;
-      setLoadingLibrary(true);
-      setLibraryError("");
-      if (next === 0) {
-        setRecipes([]);
-        setOffset(0);
-      }
-      try {
-        const data = await readRecipeLibraryPage(libraryFilters, next, abort.signal, fetch, libraryOwner.current);
-        if (!abort.signal.aborted) {
-          // An online request may have pinned the owner while this first
-          // library request was still in flight. Never merge bootstrap races.
-          if (libraryOwner.current && !sameRecipeOwner(libraryOwner.current, data.owner)) { holdLibraryOwner(); return; }
-          if (!libraryOwner.current) libraryOwner.current = data.owner;
-          setCanSave(["parent", "teen"].includes(data.owner.role));
-          setRecipes((previous) => next === 0 ? data.recipes :
-            [...new Map([...previous, ...data.recipes].map(recipe => [recipe.id, recipe])).values()]);
-          setOffset(data.nextOffset);
+      void readRecipeLibraryPage(libraryFilters, next, abort.signal, fetch, libraryOwner.current).then((data) => {
+        if (abort.signal.aborted) return;
+        // An online request may have pinned the owner while this first
+        // library request was still in flight. Never merge bootstrap races.
+        if (libraryOwner.current && !sameRecipeOwner(libraryOwner.current, data.owner)) { holdLibraryOwner(); return; }
+        if (!libraryOwner.current) {
+          libraryOwner.current = data.owner;
+          setShownOwner(data.owner);
         }
-      } catch (error) {
+        setCanSave(["parent", "teen"].includes(data.owner.role));
+        setRecipes((previous) => next === 0 ? data.recipes :
+          [...new Map([...previous, ...data.recipes].map(recipe => [recipe.id, recipe])).values()]);
+        setOffset(data.nextOffset);
+      }, (error: unknown) => {
         if (!abort.signal.aborted && error instanceof RecipeLibraryOwnerChanged) holdLibraryOwner();
         else if (!abort.signal.aborted) setLibraryError(text("libraryError"));
-      } finally {
+      }).finally(() => {
         if (!abort.signal.aborted) {
           libraryBusy.current = false;
           setLoadingLibrary(false);
         }
-      }
+      });
     },
     [text, libraryFilters, holdLibraryOwner],
   );
+  const loadLibrary = (next: number) => {
+    if (libraryBusy.current || libraryHeld.current) return;
+    setLoadingLibrary(true);
+    setLibraryError("");
+    if (next === 0) {
+      setRecipes([]);
+      setOffset(0);
+    }
+    startLibraryRead(next);
+  };
+  // A new filter (or language) starts a fresh first page: show it loading
+  // from this render, before the effect below starts the request.
+  const [shownLibraryRead, setShownLibraryRead] = React.useState({ libraryFilters, text });
+  if (shownLibraryRead.libraryFilters !== libraryFilters || shownLibraryRead.text !== text) {
+    setShownLibraryRead({ libraryFilters, text });
+    if (!ownerHold) {
+      setLoadingLibrary(true);
+      setLibraryError("");
+      setRecipes([]);
+      setOffset(0);
+    }
+  }
 
   React.useEffect(() => {
     const advisory = new AbortController();
@@ -160,12 +178,13 @@ export default function RecipeExplorePage({
     };
   }, []);
   React.useEffect(() => {
-    void loadLibrary(0);
+    if (libraryHeld.current) return;
+    startLibraryRead(0);
     return () => {
       libraryController.current?.abort();
       libraryBusy.current = false;
     };
-  }, [loadLibrary]);
+  }, [startLibraryRead]);
 
   const admitOnlineOwner = (response: Response) => {
     if ([401, 403, 409].includes(response.status)) { holdLibraryOwner(); return false; }
@@ -174,7 +193,10 @@ export default function RecipeExplorePage({
     if (!received || (libraryOwner.current && !sameRecipeOwner(libraryOwner.current, received))) {
       holdLibraryOwner(); return false;
     }
-    if (!libraryOwner.current) libraryOwner.current = received;
+    if (!libraryOwner.current) {
+      libraryOwner.current = received;
+      setShownOwner(received);
+    }
     setCanSave(["parent", "teen"].includes(received.role));
     return true;
   };
@@ -609,8 +631,8 @@ export default function RecipeExplorePage({
               />
               {text("favoritesOnly")}
             </label>
-            {libraryOwner.current && <RecipeCollections
-              expectedOwner={libraryOwner.current}
+            {shownOwner && <RecipeCollections
+              expectedOwner={shownOwner}
               onOwnerHold={holdLibraryOwner}
               value={collectionId}
               canEdit={canSave}
@@ -657,7 +679,7 @@ export default function RecipeExplorePage({
                 {canSave && (
                   <RecipeCuration
                     id={recipe.id}
-                    expectedOwner={libraryOwner.current ?? undefined}
+                    expectedOwner={shownOwner ?? undefined}
                     onOwnerHold={holdLibraryOwner}
                     title={recipe.title}
                     favorite={recipe.favorite}
@@ -724,9 +746,9 @@ export default function RecipeExplorePage({
                   {text("reviewBeforeSaving")}
                 </p>
                 <RecipeEditor
-                  expectedRecipeOwner={libraryOwner.current ?? undefined}
+                  expectedRecipeOwner={shownOwner ?? undefined}
                   onOwnerHold={holdLibraryOwner}
-                  recoveryIdentity={libraryOwner.current ? { userId: libraryOwner.current.actorId, familyId: libraryOwner.current.familyId } : undefined}
+                  recoveryIdentity={shownOwner ? { userId: shownOwner.actorId, familyId: shownOwner.familyId } : undefined}
                   initialDraft={{
                     source_url: preview.source,
                     ingredientLines: preview.ingredientLines,

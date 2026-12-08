@@ -144,8 +144,9 @@ export default function NotificationsPage() {
     setWriteHold(true);
   }, []);
 
-  const loadNotifications = useCallback(async () => {
-    if (snoozeLock.current || pending.current.size || deleting.current.size) return;
+  // Claims a fresh first-page read, or returns null while a write is in flight.
+  const beginFirstPage = useCallback(() => {
+    if (snoozeLock.current || pending.current.size || deleting.current.size) return null;
     const sequence = ++loadSequence.current;
     const observedWriteEpoch = writeEpoch.current;
     activeRead.current?.abort();
@@ -155,31 +156,47 @@ export default function NotificationsPage() {
     restoreOlderFocus.current = false;
     cursorRef.current = null;
     seenCursors.current.clear();
+    return { sequence, observedWriteEpoch, controller };
+  }, []);
+
+  // The caller shows the loading state; the page opens already loading.
+  const readFirstPage = useCallback((
+    sequence: number,
+    observedWriteEpoch: number,
+    controller: AbortController,
+  ) =>
+    readNotificationPage("/api/notifications?includeSnoozed=true&limit=50", text("invalidNotifications"), controller.signal)
+      .then((page) => {
+        if (sequence !== loadSequence.current) return;
+        if (observedWriteEpoch !== writeEpoch.current || snoozeLock.current || pending.current.size || deleting.current.size)
+          throw new NotificationPageError(text("notificationReadChanged"));
+        setNotifications(page.notifications);
+        writeHoldRef.current = false;
+        setWriteHold(false);
+        cursorRef.current = page.nextCursor;
+        setNextCursor(page.nextCursor);
+        setPagingSupported(page.pagingSupported);
+      })
+      .catch((cause: unknown) => {
+        if (sequence === loadSequence.current)
+          setLoadError(cause instanceof NotificationPageError ? cause.message : text("offline"));
+      })
+      .finally(() => {
+        if (activeRead.current === controller) activeRead.current = null;
+        if (sequence === loadSequence.current) setLoading(false);
+      }), [text]);
+
+  const loadNotifications = () => {
+    const read = beginFirstPage();
+    if (!read) return;
     setLoadingOlder(false);
     setOlderError(null);
     setNextCursor(null);
     setPagingSupported(null);
     setLoading(true);
     setLoadError(null);
-    try {
-      const page = await readNotificationPage("/api/notifications?includeSnoozed=true&limit=50", text("invalidNotifications"), controller.signal);
-      if (sequence !== loadSequence.current) return;
-      if (observedWriteEpoch !== writeEpoch.current || snoozeLock.current || pending.current.size || deleting.current.size)
-        throw new NotificationPageError(text("notificationReadChanged"));
-      setNotifications(page.notifications);
-      writeHoldRef.current = false;
-      setWriteHold(false);
-      cursorRef.current = page.nextCursor;
-      setNextCursor(page.nextCursor);
-      setPagingSupported(page.pagingSupported);
-    } catch (cause) {
-      if (sequence === loadSequence.current)
-        setLoadError(cause instanceof NotificationPageError ? cause.message : text("offline"));
-    } finally {
-      if (activeRead.current === controller) activeRead.current = null;
-      if (sequence === loadSequence.current) setLoading(false);
-    }
-  }, [text]);
+    return readFirstPage(read.sequence, read.observedWriteEpoch, read.controller);
+  };
 
   const loadOlder = async () => {
     const cursor = cursorRef.current;
@@ -230,13 +247,14 @@ export default function NotificationsPage() {
   }, [loadingOlder, nextCursor, olderError]);
 
   useEffect(() => {
-    void loadNotifications();
+    const read = beginFirstPage();
+    if (read) void readFirstPage(read.sequence, read.observedWriteEpoch, read.controller);
     return () => {
       loadSequence.current += 1;
       activeRead.current?.abort();
       activeRead.current = null;
     };
-  }, [loadNotifications]);
+  }, [beginFirstPage, readFirstPage]);
 
   // Leaving the page: send any delete still waiting on its Undo window. That
   // covers in-app navigation (unmount) and also a reload, tab close or the app
