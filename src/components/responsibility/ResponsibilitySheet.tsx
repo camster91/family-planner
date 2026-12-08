@@ -75,8 +75,33 @@ export default function ResponsibilitySheet({
     [query, setQuery] = React.useState(""),
     [forget, setForget] = React.useState<string | null>(null);
   const ownerHeld = React.useRef(false);
+  // Render reads this mirror of the owner/journal refs; the refs stay
+  // authoritative for async work and handlers.
+  const [shown, setShown] = React.useState<{
+    ownerHeld: boolean;
+    context: ResponsibilityRecoveryContext | null;
+    hasStore: boolean;
+    operating: boolean;
+    storageAction: "stage" | "dismiss" | null;
+  }>({
+    ownerHeld: false,
+    context: null,
+    hasStore: false,
+    operating: false,
+    storageAction: null,
+  });
+  function publish() {
+    setShown({
+      ownerHeld: ownerHeld.current,
+      context: context.current,
+      hasStore: store.current !== null,
+      operating: operation.current,
+      storageAction: storageAction.current,
+    });
+  }
   function holdOwner() {
     ownerHeld.current = true;
+    publish();
     setFresh(false);
     setView(null);
     setEntries([]);
@@ -133,6 +158,7 @@ export default function ResponsibilitySheet({
       throw new Error("Owner changed");
     }
     context.current = nextContext;
+    publish();
     const next = await readResponsibility(target, nextContext, q);
     if (!current(version)) return;
     setView(next);
@@ -160,6 +186,7 @@ export default function ResponsibilitySheet({
         context.current = initial;
         if (!store.current)
           store.current = browserResponsibilityRecovery(initial);
+        publish();
         try {
           const rows = await store.current.initialize();
           if (current(version)) {
@@ -197,6 +224,7 @@ export default function ResponsibilitySheet({
   async function run(work: (version: number) => Promise<void>) {
     if (operation.current || !alive.current) return;
     operation.current = true;
+    publish();
     const version = epoch.current;
     setBusy(true);
     setError(false);
@@ -215,12 +243,14 @@ export default function ResponsibilitySheet({
       }
     } finally {
       operation.current = false;
+      if (alive.current) publish();
       if (current(version)) setBusy(false);
     }
   }
   async function dismiss(entry: ResponsibilityRecoveryEntry, version: number) {
     if (!store.current || !current(version)) return;
     storageAction.current = "dismiss";
+    publish();
     try {
       await store.current.dismiss(entry.key);
     } catch (caught) {
@@ -228,6 +258,7 @@ export default function ResponsibilitySheet({
       throw caught;
     }
     storageAction.current = null;
+    publish();
     if (!current(version)) return;
     staged.current = null;
     setEntries((rows) => rows.filter((row) => row.key !== entry.key));
@@ -273,8 +304,14 @@ export default function ResponsibilitySheet({
     entries.length > 0 ||
     storageError ||
     !view?.writesEnabled ||
-    !context.current?.enabled ||
-    ownerHeld.current;
+    !shown.context?.enabled ||
+    shown.ownerHeld;
+  const navigationBlocked =
+    busy ||
+    shown.operating ||
+    shown.storageAction !== null ||
+    storageError ||
+    shown.ownerHeld;
   const choiceRows = (view?.choices ?? []).filter(
     (person) =>
       (chooser !== "coordinator" || person.subject.kind === "account") &&
@@ -307,6 +344,7 @@ export default function ResponsibilitySheet({
       setEntries([entry]);
       setPreview(null);
       storageAction.current = "stage";
+      publish();
       try {
         await store.current!.stage(entry);
       } catch (caught) {
@@ -314,6 +352,7 @@ export default function ResponsibilitySheet({
         throw caught;
       }
       storageAction.current = null;
+      publish();
       // Closing during local persistence must never start a late mutation.
       if (current(version)) await send(entry, version);
     });
@@ -323,7 +362,7 @@ export default function ResponsibilitySheet({
       subject = value?.member.subject;
     const self =
       subject?.kind === "account" &&
-      subject.accountId === context.current?.userId;
+      subject.accountId === shown.context?.userId;
     const recorded = view?.role === "parent" && subject?.kind === "profile";
     return (
       <section className="space-y-2 rounded-2xl border border-[var(--surface-separator)] p-4">
@@ -517,17 +556,17 @@ export default function ResponsibilitySheet({
       }
     >
       <div className="space-y-4" aria-busy={busy}>
-        {ownerHeld.current && <p role="alert">{copy.ownerChanged}</p>}
+        {shown.ownerHeld && <p role="alert">{copy.ownerChanged}</p>}
         {view && (
           <div className="space-y-2">
             <h2 className="break-words text-headline font-semibold">
               {view.title}
             </h2>
             <Link
-              className={`${plain} ${targetNavigationBlocked() ? "opacity-50" : ""}`}
+              className={`${plain} ${navigationBlocked ? "opacity-50" : ""}`}
               href={view.href}
-              aria-disabled={targetNavigationBlocked() || undefined}
-              tabIndex={targetNavigationBlocked() ? -1 : undefined}
+              aria-disabled={navigationBlocked || undefined}
+              tabIndex={navigationBlocked ? -1 : undefined}
               onClick={(event) => navigateToTarget(view.href, event)}
             >
               {copy.openTarget}
@@ -540,12 +579,13 @@ export default function ResponsibilitySheet({
         <button
           type="button"
           className={plain}
-          disabled={busy || ownerHeld.current}
+          disabled={busy || shown.ownerHeld}
           onClick={() =>
             void run(async () => {
               await refresh(query);
               if (!store.current && context.current) {
                 store.current = browserResponsibilityRecovery(context.current);
+                publish();
                 try {
                   const rows = await store.current.initialize();
                   if (alive.current) setEntries(rows);
@@ -568,7 +608,7 @@ export default function ResponsibilitySheet({
             <button
               type="button"
               className={plain}
-              disabled={busy || !store.current || ownerHeld.current}
+              disabled={busy || !shown.hasStore || shown.ownerHeld}
               onClick={() =>
                 void run(async (version) => {
                   const journal = store.current!;
@@ -748,7 +788,7 @@ export default function ResponsibilitySheet({
             {!view.active ? (
               <p role="status">{copy.closed}</p>
             ) : (
-              (!view.writesEnabled || !context.current?.enabled) && (
+              (!view.writesEnabled || !shown.context?.enabled) && (
                 <p role="status">{copy.paused}</p>
               )
             )}
