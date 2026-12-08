@@ -5,6 +5,8 @@ import { useTranslation } from "@/i18n";
 import type { GroceryMessage } from "@/i18n/grocery-controls";
 import { Dialog } from "@/components/ui/dialog";
 import { QueueStorageRecovery } from "@/components/ui/queue-storage-recovery";
+import { useHydrated } from "@/components/ui/use-hydrated";
+import { useOnline } from "@/components/ui/use-online";
 import { RecoveredQueueChanges } from "@/components/ui/recovered-queue-changes";
 import { LocalVoiceDraft } from "@/components/assistant/LocalVoiceDraft";
 import type { DeviceClient } from "@/lib/device-client";
@@ -50,9 +52,15 @@ export function DeviceGroceryAdd({
   const [error, setError] = React.useState<GroceryMessage | null>(null);
   const [notice, setNotice] = React.useState<GroceryMessage | null>(null);
   const [ops, setOps] = React.useState<AddGroceryOperation[]>([]);
-  const [queue, setQueue] = React.useState<OfflineQueue | null>(null);
+  // The device queue lives in browser storage: none on the server or while
+  // hydrating. getDeviceQueue returns the same queue for the same client.
+  const hydrated = useHydrated();
+  const queue = React.useMemo<OfflineQueue | null>(
+    () => (hydrated ? getDeviceQueue(client) : null),
+    [hydrated, client],
+  );
   const [durable, setDurable] = React.useState(true);
-  const [online, setOnline] = React.useState(true);
+  const online = useOnline();
   const input = React.useRef<HTMLInputElement>(null);
   const generation = React.useRef(0);
   const sending = React.useRef(false);
@@ -70,8 +78,7 @@ export function DeviceGroceryAdd({
   }, []);
 
   React.useEffect(() => {
-    const queue = getDeviceQueue(client);
-    setQueue(queue);
+    if (!queue) return;
     let active = true;
     const refreshedMissingLists = new Set<string>();
     const update = () => {
@@ -120,28 +127,21 @@ export function DeviceGroceryAdd({
     return () => {
       active = false;
       unsubscribe();
-      setQueue(null);
     };
-  }, [client, close]);
+  }, [queue, close]);
 
   React.useEffect(() => {
     const requestGeneration = generation;
-    const connection = () => setOnline(navigator.onLine !== false);
     const visibility = () => {
       if (document.hidden) {
         close();
         setNotice(null);
       }
     };
-    connection();
-    window.addEventListener("online", connection);
-    window.addEventListener("offline", connection);
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("pagehide", close);
     return () => {
       requestGeneration.current++;
-      window.removeEventListener("online", connection);
-      window.removeEventListener("offline", connection);
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pagehide", close);
     };

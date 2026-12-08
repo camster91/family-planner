@@ -52,9 +52,17 @@ export default function DeviceHouseholdHelper({
     setQuestion("");
     setUnsupported(false);
   }, []);
-  React.useEffect(() => {
-    if (!active) close();
-  }, [active, close]);
+  // Leaving the board view closes the helper.
+  const [wasActive, setWasActive] = React.useState(active);
+  if (wasActive !== active) {
+    setWasActive(active);
+    if (!active) {
+      setOpen(false);
+      setTopic(null);
+      setQuestion("");
+      setUnsupported(false);
+    }
+  }
   React.useEffect(() => {
     const hide = () => {
       if (document.visibilityState === "hidden") close();
