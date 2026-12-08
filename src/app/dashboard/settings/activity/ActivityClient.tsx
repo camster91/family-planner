@@ -117,7 +117,17 @@ export default function ActivityClient() {
   const olderRead = React.useRef<AbortController | null>(null)
   const usedCursors = React.useRef(new Set<string>())
   const onlineRef = React.useRef(online)
-  onlineRef.current = online
+  React.useLayoutEffect(() => {
+    onlineRef.current = online
+  }, [online])
+
+  // Coming back online or retrying shows the first page loading from this
+  // render; the effect below only reads it (previous-value pattern).
+  const [shownRead, setShownRead] = React.useState({ online, attempt })
+  if (shownRead.online !== online || shownRead.attempt !== attempt) {
+    setShownRead({ online, attempt })
+    if (online && navigator.onLine !== false) setStatus({ kind: 'loading' })
+  }
 
   React.useEffect(() => {
     const epoch = ++generation.current
@@ -127,7 +137,6 @@ export default function ActivityClient() {
     usedCursors.current.clear()
     const controller = new AbortController()
     if (online && navigator.onLine !== false) {
-      setStatus({ kind: 'loading' })
       fetchPage(null, controller.signal)
         .then((page) => {
           if (epoch === generation.current && !controller.signal.aborted && onlineRef.current && navigator.onLine !== false)

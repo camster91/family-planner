@@ -4,15 +4,13 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 const globLiteral = (path) => path.replace(/[[\]]/g, '\\$&')
 
 // React Compiler lint backlog: files not yet reviewed for these rules.
-// react-hooks/set-state-in-effect: 99 findings left in 73 files (count per file).
+// react-hooks/set-state-in-effect: 97 findings left in 71 files (count per file).
 const SET_STATE_IN_EFFECT_TODO = [
   'src/app/dashboard/inventory/InventoryClient.tsx', // 1
   'src/app/dashboard/settings/CalendarFeedReview.tsx', // 1
   'src/app/dashboard/settings/CalendarSubscriptionsSection.tsx', // 1
   'src/app/dashboard/settings/CalendarSyncSection.tsx', // 1
   'src/app/dashboard/settings/SettingsClient.tsx', // 3
-  'src/app/dashboard/settings/activity/ActivityClient.tsx', // 1
-  'src/app/dashboard/settings/imports/ImportsClient.tsx', // 1
   'src/components/account/DeleteAccountDialog.tsx', // 1
   'src/components/account/LazyDeleteAccountDialog.tsx', // 1
   'src/components/account/LazyNotificationPreferences.tsx', // 1
@@ -81,10 +79,8 @@ const SET_STATE_IN_EFFECT_TODO = [
   'src/lib/person-filter-preference.ts', // 1
 ]
 
-// react-hooks/refs: 331 findings left in 52 files (count per file).
+// react-hooks/refs: 306 findings left in 50 files (count per file).
 const REFS_TODO = [
-  'src/app/dashboard/settings/activity/ActivityClient.tsx', // 1
-  'src/app/dashboard/settings/imports/ImportsClient.tsx', // 24
   'src/components/assistant/AiUsagePanel.tsx', // 9
   'src/components/assistant/assistant-panel/AssistantChatTab.tsx', // 3
   'src/components/assistant/assistant-panel/AssistantReportTab.tsx', // 4
