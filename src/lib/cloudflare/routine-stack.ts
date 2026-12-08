@@ -221,7 +221,18 @@ export async function readD1RoutineStack(
       stack: capture.value.stack,
       occurrence_date: occurrenceDate,
       fingerprint,
-      steps: steps.map((step) => ({
+      // The fingerprint covers the full row; the response carries only the
+      // fields the editor's strict read schema accepts.
+      steps: steps.map(({
+        family_id: _family,
+        created_at: _created,
+        created_by: _creator,
+        successor_id: _successor,
+        rotation_member_ids: _rotation,
+        rotation_index: _rotationIndex,
+        routine_stack_id: _stack,
+        ...step
+      }) => ({
         ...step,
         due_date: new Date(step.due_date).toISOString(),
         verified_at: step.verified_at
