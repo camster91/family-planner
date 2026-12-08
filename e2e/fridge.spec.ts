@@ -673,11 +673,21 @@ test.describe("Today board: Family A parent", () => {
     const flow = page.getByTestId("today-next");
     await expect(flow.getByTestId("region-today")).toHaveCount(1);
     await expect(flow.getByTestId("region-chores")).toHaveCount(1);
-    const eventsBox = await next.boundingBox();
-    const choresBox = await chores.boundingBox();
-    expect(choresBox!.y).toBeGreaterThanOrEqual(
-      eventsBox!.y + eventsBox!.height - 1,
-    );
+    // Measure both cards in one frame (and let late layout settle): two
+    // separate boundingBox() reads can straddle a layout shift.
+    await expect
+      .poll(() =>
+        flow.evaluate((el) => {
+          const today = el.querySelector('[data-testid="region-today"]');
+          const chores = el.querySelector('[data-testid="region-chores"]');
+          if (!today || !chores) return Number.NEGATIVE_INFINITY;
+          return (
+            chores.getBoundingClientRect().top -
+            today.getBoundingClientRect().bottom
+          );
+        }),
+      )
+      .toBeGreaterThanOrEqual(-1);
     await expect(board(page).getByText(/Added by/)).toHaveCount(0);
     await expect(board(page).getByTestId("event-member")).toHaveCount(0);
     await expectNoCanaries(page);
