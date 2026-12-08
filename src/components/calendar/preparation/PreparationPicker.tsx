@@ -39,12 +39,24 @@ export default function PreparationPicker({
     [error, setError] = React.useState(false);
   const id = React.useId();
   const [windowIndex, setWindowIndex] = React.useState(0);
-  React.useEffect(() => {
-    let alive = true;
+  const requestScope = [
+    location.eventId,
+    location.timeZone,
+    context.userId,
+    context.familyId,
+    context.owner?.scope,
+    kind,
+  ].join("\u0000");
+  const [requested, setRequested] = React.useState({ requestScope, query });
+  if (requested.requestScope !== requestScope || requested.query !== query) {
+    setRequested({ requestScope, query });
     setBusy(true);
     setError(false);
     setPage(null);
     setWindowIndex(0);
+  }
+  React.useEffect(() => {
+    let alive = true;
     void readPreparationPicker(
       { ...location, memberProtocol: "2", kind, ...query },
       context,

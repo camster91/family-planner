@@ -92,16 +92,14 @@ export default function PreparationSheet({
       command: PreparationCommand;
     } | null>(null);
   const [names, setNames] = React.useState<Record<string, string>>({}),
-    initialized = React.useRef(false),
-    baseline = React.useRef("");
+    [baseline, setBaseline] = React.useState<string | null>(null);
   const subjectKey = (
     subject: Extract<PreparationDraftStep, { kind: "new" }>["subject"],
   ) =>
     subject.kind === "account"
       ? `account:${subject.accountId}`
       : `profile:${subject.memberId}`;
-  const dirty =
-    initialized.current && JSON.stringify(steps) !== baseline.current;
+  const dirty = baseline !== null && JSON.stringify(steps) !== baseline;
   const changedEvent =
     !!view?.plan &&
     view.plan.reviewedEventSourceToken !== view.event.sourceToken;
@@ -114,9 +112,6 @@ export default function PreparationSheet({
     (!!view && !view.event.active);
   React.useEffect(() => {
     heading.current?.focus();
-    setPage(0);
-    setRemovedPage(0);
-    setInvalid(false);
   }, [screen]);
   const rowCount =
     screen === "routine-steps"
@@ -124,56 +119,75 @@ export default function PreparationSheet({
       : screen === "review"
         ? (result?.reply.effects?.ordered.length ?? 0)
         : steps.length;
-  React.useEffect(() => {
-    setPage((current) =>
-      Math.min(current, Math.max(0, Math.ceil(rowCount / PAGE) - 1)),
-    );
-  }, [rowCount]);
-  React.useEffect(() => {
-    setDecision(null);
-    setResult(null);
-  }, [view?.event.sourceToken]);
-  React.useEffect(() => {
-    if (!view || (initialized.current && session.notice !== "proof")) return;
-    const rows: PreparationDraftStep[] = (view.plan?.links ?? []).map(
-      (link) => {
-        const task = view.tasks.find((task) => task.id === link.choreId);
-        return {
-          kind: "existing",
-          choreId: link.choreId,
-          sourceToken: task?.available ? task.sourceToken : "0".repeat(64),
-          cue: link.cue,
-          retimeTo: null,
-        };
-      },
-    );
-    initialized.current = true;
-    baseline.current = JSON.stringify(rows);
-    setSteps(rows);
-    setRoutine(null);
-    setResult(null);
-    setEditor(null);
-    setScreen("overview");
-  }, [view?.expectedToken, session.notice]);
-  React.useEffect(() => {
-    if (!view) return;
-    setNames((previous) => ({
-      ...previous,
-      ...Object.fromEntries(
-        view.subjects.map((row) => [subjectKey(row.subject), row.name]),
-      ),
-    }));
-  }, [view?.expectedToken]);
-  React.useEffect(() => {
-    if (!session.ownerHeld) return;
-    setSteps([]);
-    setNames({});
-    setRoutine(null);
-    setEditor(null);
-    setResult(null);
-    initialized.current = false;
-    baseline.current = "";
-  }, [session.ownerHeld]);
+  const watch = {
+    screen,
+    rowCount,
+    sourceToken: view?.event.sourceToken,
+    expectedToken: view?.expectedToken,
+    notice: session.notice,
+    ownerHeld: session.ownerHeld,
+  };
+  const [seen, setSeen] = React.useState<typeof watch | null>(null);
+  const changed = (key: keyof typeof watch) =>
+    !seen || seen[key] !== watch[key];
+  if (
+    !seen ||
+    (Object.keys(watch) as Array<keyof typeof watch>).some(changed)
+  ) {
+    setSeen(watch);
+    if (changed("screen")) {
+      setPage(0);
+      setRemovedPage(0);
+      setInvalid(false);
+    }
+    if (changed("rowCount"))
+      setPage((current) =>
+        Math.min(current, Math.max(0, Math.ceil(rowCount / PAGE) - 1)),
+      );
+    if (changed("sourceToken")) {
+      setDecision(null);
+      setResult(null);
+    }
+    if (
+      (changed("expectedToken") || changed("notice")) &&
+      view &&
+      (baseline === null || session.notice === "proof")
+    ) {
+      const rows: PreparationDraftStep[] = (view.plan?.links ?? []).map(
+        (link) => {
+          const task = view.tasks.find((task) => task.id === link.choreId);
+          return {
+            kind: "existing",
+            choreId: link.choreId,
+            sourceToken: task?.available ? task.sourceToken : "0".repeat(64),
+            cue: link.cue,
+            retimeTo: null,
+          };
+        },
+      );
+      setBaseline(JSON.stringify(rows));
+      setSteps(rows);
+      setRoutine(null);
+      setResult(null);
+      setEditor(null);
+      setScreen("overview");
+    }
+    if (changed("expectedToken") && view)
+      setNames((previous) => ({
+        ...previous,
+        ...Object.fromEntries(
+          view.subjects.map((row) => [subjectKey(row.subject), row.name]),
+        ),
+      }));
+    if (changed("ownerHeld") && session.ownerHeld) {
+      setSteps([]);
+      setNames({});
+      setRoutine(null);
+      setEditor(null);
+      setResult(null);
+      setBaseline(null);
+    }
+  }
   function personName(
     subject: Extract<PreparationDraftStep, { kind: "new" }>["subject"],
   ) {
@@ -436,7 +450,7 @@ export default function PreparationSheet({
         <button
           type="button"
           className={prepPlain}
-          disabled={blocked || !view || !initialized.current}
+          disabled={blocked || !view || baseline === null}
           onClick={review}
         >
           {copy.preview}

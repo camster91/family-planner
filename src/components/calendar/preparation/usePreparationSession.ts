@@ -48,6 +48,7 @@ export function usePreparationSession(initialScope: PreparationReadScope) {
     [fresh, setFresh] = React.useState(false),
     [error, setError] = React.useState(false),
     [storageError, setStorageError] = React.useState(false);
+  const [ownerHeldShown, setOwnerHeldShown] = React.useState(false);
   const [notice, setNotice] = React.useState<
     "changed" | "ownerChanged" | "unknown" | "refused" | "proof" | null
   >(null);
@@ -63,6 +64,7 @@ export function usePreparationSession(initialScope: PreparationReadScope) {
   }
   function hold() {
     ownerHeld.current = true;
+    setOwnerHeldShown(true);
     viewRef.current = null;
     setReply(null);
     rows([]);
@@ -265,6 +267,63 @@ export function usePreparationSession(initialScope: PreparationReadScope) {
       if (current(version)) await send(entry, version);
     });
   }
+  const stop = () => {
+    alive.current = false;
+    epoch.current++;
+  };
+  const select = (scope: PreparationReadScope) =>
+    run((version) => load(scope, version).then(() => {}));
+  const reload = () =>
+    void run((version) => load(scopeRef.current, version).then(() => {}));
+  const preview = async (command: PreparationCommand, version: number) => {
+    const owner = await freshContext(version);
+    if (!current(version) || !owner) return null;
+    updateFresh(false);
+    const value = await previewPreparation(command, owner);
+    if (!current(version)) return null;
+    viewRef.current = value;
+    setReply(value);
+    updateFresh(true);
+    return value;
+  };
+  const check = (entry: PreparationRecoveryEntry) =>
+    void run(async (version) => {
+      const value = await store.current!.inspect(entry.key, inspectPreparation);
+      if (!current(version)) return;
+      setReviews((previous) => ({ ...previous, [entry.key]: value }));
+      if (value.state === "committed") await confirmed(entry, version);
+    });
+  const retry = (entry: PreparationRecoveryEntry) =>
+    void run((version) => send(entry, version));
+  const forget = (entry: PreparationRecoveryEntry) =>
+    void run(async (version) => {
+      await dismiss(entry, version);
+      if (current(version)) await load(scopeRef.current, version);
+    });
+  const repair = () =>
+    void run(async (version) => {
+      const owner = await freshContext(version);
+      if (!current(version) || !owner) return;
+      if (!store.current) store.current = browserPreparationRecovery(owner);
+      const journal = store.current;
+      let recovered: PreparationRecoveryEntry[] = journal.hasUncertainStorage()
+        ? await journal.recoverStorage()
+        : await journal.initialize();
+      if (!current(version)) return;
+      const staged =
+        storageAction.current === "stage" ? savedStage.current : null;
+      if (staged && !recovered.some((row) => row.key === staged.key)) {
+        await journal.stage(staged);
+        if (!current(version)) return;
+        recovered = [...recovered, staged];
+      }
+      storageAction.current = null;
+      savedStage.current = null;
+      rows(recovered);
+      setReviews({});
+      setStorageError(false);
+      await load(scopeRef.current, version);
+    });
   return {
     reply,
     context,
@@ -275,71 +334,18 @@ export function usePreparationSession(initialScope: PreparationReadScope) {
     error,
     storageError,
     notice,
-    ownerHeld: ownerHeld.current,
+    ownerHeld: ownerHeldShown,
     current,
     run,
     load,
     commit,
-    stop: () => {
-      alive.current = false;
-      epoch.current++;
-    },
-    select: (scope: PreparationReadScope) =>
-      run((version) => load(scope, version).then(() => {})),
-    reload: () =>
-      void run((version) => load(scopeRef.current, version).then(() => {})),
-    preview: async (command: PreparationCommand, version: number) => {
-      const owner = await freshContext(version);
-      if (!current(version) || !owner) return null;
-      updateFresh(false);
-      const value = await previewPreparation(command, owner);
-      if (!current(version)) return null;
-      viewRef.current = value;
-      setReply(value);
-      updateFresh(true);
-      return value;
-    },
-    check: (entry: PreparationRecoveryEntry) =>
-      void run(async (version) => {
-        const value = await store.current!.inspect(
-          entry.key,
-          inspectPreparation,
-        );
-        if (!current(version)) return;
-        setReviews((previous) => ({ ...previous, [entry.key]: value }));
-        if (value.state === "committed") await confirmed(entry, version);
-      }),
-    retry: (entry: PreparationRecoveryEntry) =>
-      void run((version) => send(entry, version)),
-    forget: (entry: PreparationRecoveryEntry) =>
-      void run(async (version) => {
-        await dismiss(entry, version);
-        if (current(version)) await load(scopeRef.current, version);
-      }),
-    repair: () =>
-      void run(async (version) => {
-        const owner = await freshContext(version);
-        if (!current(version) || !owner) return;
-        if (!store.current) store.current = browserPreparationRecovery(owner);
-        const journal = store.current;
-        let recovered: PreparationRecoveryEntry[] =
-          journal.hasUncertainStorage()
-            ? await journal.recoverStorage()
-            : await journal.initialize();
-        if (!current(version)) return;
-        const staged =
-          storageAction.current === "stage" ? savedStage.current : null;
-        if (staged && !recovered.some((row) => row.key === staged.key)) {
-          await journal.stage(staged);
-          if (!current(version)) return;
-          recovered = [...recovered, staged];
-        }
-        storageAction.current = null;
-        savedStage.current = null;
-        rows(recovered);
-        setReviews({});
-        setStorageError(false);
-        await load(scopeRef.current, version);
-      }),
+    stop,
+    select,
+    reload,
+    preview,
+    check,
+    retry,
+    forget,
+    repair,
   };
 }

@@ -50,6 +50,7 @@ export function useScheduleReviewSession(initialScope: ScheduleReviewScope) {
     [error, setError] = React.useState(false),
     [draftError, setDraftError] = React.useState(false),
     [storageError, setStorageError] = React.useState(false);
+  const [ownerHeldShown, setOwnerHeldShown] = React.useState(false);
   const [notice, setNotice] = React.useState<
     "changed" | "ownerChanged" | "unknown" | "refused" | "proof" | null
   >(null);
@@ -65,6 +66,7 @@ export function useScheduleReviewSession(initialScope: ScheduleReviewScope) {
   }
   function hold() {
     ownerHeld.current = true;
+    setOwnerHeldShown(true);
     viewRef.current = null;
     setReply(null);
     rows([]);
@@ -262,6 +264,61 @@ export function useScheduleReviewSession(initialScope: ScheduleReviewScope) {
       if (current(version)) await send(entry, version);
     });
   }
+  const stop = () => {
+    alive.current = false;
+    epoch.current++;
+  };
+  const reload = () =>
+    void run((version) => load(scopeRef.current, version).then(() => {}));
+  const preview = async (query: ScheduleReviewQuery, version: number) => {
+    const owner = await freshContext(version);
+    if (!current(version) || !owner) return null;
+    updateFresh(false);
+    const value = await readSchedulePreview(query, owner);
+    if (!current(version)) return null;
+    viewRef.current = value;
+    setReply(value);
+    updateFresh(true);
+    return value;
+  };
+  const check = (entry: ScheduleRecoveryEntry) =>
+    void run(async (version) => {
+      const value = await store.current!.inspect(entry.key, inspectSchedule);
+      if (!current(version)) return;
+      setReviews((previous) => ({ ...previous, [entry.key]: value }));
+      if (value.state === "committed") await confirmed(entry, version);
+    });
+  const retry = (entry: ScheduleRecoveryEntry) =>
+    void run((version) => send(entry, version));
+  const forget = (entry: ScheduleRecoveryEntry) =>
+    void run(async (version) => {
+      await dismiss(entry, version);
+      if (current(version)) await load(scopeRef.current, version);
+    });
+  const repair = () =>
+    void run(async (version) => {
+      const owner = await freshContext(version);
+      if (!current(version) || !owner) return;
+      if (!store.current) store.current = browserScheduleRecovery(owner);
+      const journal = store.current;
+      let recovered: ScheduleRecoveryEntry[] = journal.hasUncertainStorage()
+        ? await journal.recoverStorage()
+        : await journal.initialize();
+      if (!current(version)) return;
+      const staged =
+        storageAction.current === "stage" ? savedStage.current : null;
+      if (staged && !recovered.some((row) => row.key === staged.key)) {
+        await journal.stage(staged);
+        if (!current(version)) return;
+        recovered = [...recovered, staged];
+      }
+      storageAction.current = null;
+      savedStage.current = null;
+      rows(recovered);
+      setReviews({});
+      setStorageError(false);
+      await load(scopeRef.current, version);
+    });
   return {
     reply,
     context,
@@ -273,65 +330,17 @@ export function useScheduleReviewSession(initialScope: ScheduleReviewScope) {
     draftError,
     storageError,
     notice,
-    ownerHeld: ownerHeld.current,
+    ownerHeld: ownerHeldShown,
     current,
     run,
     load,
     commit,
-    stop: () => {
-      alive.current = false;
-      epoch.current++;
-    },
-    reload: () =>
-      void run((version) => load(scopeRef.current, version).then(() => {})),
-    preview: async (query: ScheduleReviewQuery, version: number) => {
-      const owner = await freshContext(version);
-      if (!current(version) || !owner) return null;
-      updateFresh(false);
-      const value = await readSchedulePreview(query, owner);
-      if (!current(version)) return null;
-      viewRef.current = value;
-      setReply(value);
-      updateFresh(true);
-      return value;
-    },
-    check: (entry: ScheduleRecoveryEntry) =>
-      void run(async (version) => {
-        const value = await store.current!.inspect(entry.key, inspectSchedule);
-        if (!current(version)) return;
-        setReviews((previous) => ({ ...previous, [entry.key]: value }));
-        if (value.state === "committed") await confirmed(entry, version);
-      }),
-    retry: (entry: ScheduleRecoveryEntry) =>
-      void run((version) => send(entry, version)),
-    forget: (entry: ScheduleRecoveryEntry) =>
-      void run(async (version) => {
-        await dismiss(entry, version);
-        if (current(version)) await load(scopeRef.current, version);
-      }),
-    repair: () =>
-      void run(async (version) => {
-        const owner = await freshContext(version);
-        if (!current(version) || !owner) return;
-        if (!store.current) store.current = browserScheduleRecovery(owner);
-        const journal = store.current;
-        let recovered: ScheduleRecoveryEntry[] = journal.hasUncertainStorage()
-          ? await journal.recoverStorage()
-          : await journal.initialize();
-        if (!current(version)) return;
-        const staged =
-          storageAction.current === "stage" ? savedStage.current : null;
-        if (staged && !recovered.some((row) => row.key === staged.key)) {
-          await journal.stage(staged);
-          if (!current(version)) return;
-          recovered = [...recovered, staged];
-        }
-        storageAction.current = null;
-        savedStage.current = null;
-        rows(recovered);
-        setReviews({});
-        setStorageError(false);
-        await load(scopeRef.current, version);
-      }),
+    stop,
+    reload,
+    preview,
+    check,
+    retry,
+    forget,
+    repair,
   };
 }
