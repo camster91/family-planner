@@ -204,6 +204,30 @@ async function send(
 
 const region = (page: Page, name: string) => page.getByTestId(`region-${name}`);
 
+/** PAIRING_POLL_MS in src/lib/device-client.ts. */
+const PAIRING_POLL_MS = 3_000;
+
+/**
+ * Both sides of pairing poll every PAIRING_POLL_MS on the page clock. Once
+ * the server state a poll waits for is in place, pass one interval on that
+ * page's pinned clock so the next poll runs now instead of up to three real
+ * seconds later. The poll itself, and what it renders, is unchanged.
+ */
+async function runPairingPoll(page: Page) {
+  await page.clock.runFor(PAIRING_POLL_MS);
+}
+
+/** Wait for the parent's confirm POST to be answered. */
+function confirmAnswered(parent: Page) {
+  return parent.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      /\/api\/family\/devices\/pairings\/[^/]+\/confirm$/.test(
+        new URL(response.url()).pathname,
+      ),
+  );
+}
+
 async function expectBoard(tablet: Page) {
   await expect(tablet).toHaveURL(/\/device\/today$/);
   await expect(region(tablet, "today")).toBeVisible();
@@ -250,6 +274,7 @@ async function pairViaUi(
   ).toBeVisible();
 
   // The parent's dialog polls and switches to the confirmation step.
+  await runPairingPoll(parent);
   const digitsInput = dialog.getByLabel("Number on the tablet");
   await expect(digitsInput).toBeVisible({ timeout: 15_000 });
   await digitsInput.fill(digits);
@@ -261,10 +286,15 @@ async function pairViaUi(
   ).toBeChecked();
   if (tapping === "viewOnly")
     await tappingChoice.getByRole("radio", { name: /View only/ }).check();
+  const confirmed = confirmAnswered(parent);
   await dialog.getByRole("button", { name: "Connect tablet" }).click();
+  expect((await confirmed).status()).toBe(200);
 
   // The tablet polls, gets its cookies and opens the board.
+  await runPairingPoll(tablet);
   await expect(tablet).toHaveURL(/\/device\/today$/, { timeout: 20_000 });
+  // The parent's dialog polls again and sees the paired tablet.
+  await runPairingPoll(parent);
   await expect(dialog.getByText(`${label} is connected`)).toBeVisible({
     timeout: 15_000,
   });
@@ -1146,6 +1176,12 @@ test.describe("Shared tablet", () => {
       const digits = (
         await newTablet.page.getByTestId("confirm-digits").innerText()
       ).trim();
+      await expect(
+        newTablet.page
+          .getByRole("status")
+          .filter({ hasText: "Waiting for a parent" }),
+      ).toBeVisible();
+      await runPairingPoll(parent.page);
       const digitsInput = dialog.getByLabel("Number on the tablet");
       await expect(digitsInput).toBeVisible({ timeout: 15_000 });
       await digitsInput.fill(digits);
@@ -1153,10 +1189,14 @@ test.describe("Shared tablet", () => {
       await expect(
         dialog.getByRole("radio", { name: /Yes \(recommended\)/ }),
       ).toBeChecked();
+      const confirmed = confirmAnswered(parent.page);
       await dialog.getByRole("button", { name: "Connect tablet" }).click();
+      expect((await confirmed).status()).toBe(200);
+      await runPairingPoll(newTablet.page);
       await expect(newTablet.page).toHaveURL(/\/device\/today$/, {
         timeout: 20_000,
       });
+      await runPairingPoll(parent.page);
       await expect(dialog.getByTestId("pair-writes-outcome")).toContainText(
         "Tapping is on.",
       );
@@ -1232,12 +1272,16 @@ test.describe("Shared tablet", () => {
       await tablet.getByRole("button", { name: "Connect" }).click();
       await expect(tablet.getByTestId("confirm-digits")).toBeVisible();
 
+      // The claim is stored: the parent's next poll shows the confirm step.
+      await runPairingPoll(parent.page);
       await dialog
         .getByRole("button", { name: "This isn't my tablet" })
         .click({ timeout: 15_000 });
       await expect(dialog.getByRole("alert")).toContainText(
         "Pairing cancelled.",
       );
+      // The cancel is stored: the tablet's next poll shows it.
+      await runPairingPoll(tablet);
       await expect(
         tablet.getByRole("heading", { name: "Pairing was cancelled" }),
       ).toBeVisible({ timeout: 15_000 });
