@@ -124,7 +124,7 @@ The app records no page views, screen views or clicks. Before this change `src/l
 - A future product event needs its own reviewed design first (fixed event names, route templates such as `/dashboard/lists/[id]` rather than paths, no free-form metadata, a retention and a row in `docs/product/DATA_INVENTORY.md`), per "Privacy review" above.
 - Optional PostHog client (`src/components/providers/posthog-provider.tsx`) only starts when `NEXT_PUBLIC_POSTHOG_KEY` is set at build time. The release workflow and `Dockerfile` do not set it, so CI-built images ship with it off; see `docs/product/THIRD_PARTY_PROCESSORS.md`.
 
-Tests: `src/app/api/analytics/__tests__/event.test.ts` (status codes, nothing stored, prune scope and cutoff, dashboard exclusion), `src/lib/__tests__/legacy-analytics.test.ts`, and `src/lib/__tests__/legacy-analytics.integration.test.ts` (the prune filter against Postgres).
+Tests: `src/app/api/analytics/__tests__/event.test.ts` (status codes, nothing stored, prune scope and cutoff, dashboard exclusion), `src/lib/__tests__/legacy-analytics.test.ts`, and `src/lib/cloudflare/__tests__/legacy-analytics.d1.test.ts` (the prune filter on the real D1 migrations).
 
 ### Core dashboard query audit
 The Today board (`/dashboard/today`, `GET /api/family/board-version` polled every 25 s while visible, `GET /api/device/today[/version]`) runs `loadTodayBoard` (`src/app/dashboard/today/board-snapshot.ts`, `today-board-data.ts`):
