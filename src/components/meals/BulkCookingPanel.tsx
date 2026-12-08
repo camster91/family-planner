@@ -31,6 +31,61 @@ import {
   type PrepActionKind,
 } from "./MealPrepActionSheet";
 
+type PrepList = ReturnType<typeof mealPrepListSchema.parse>;
+type PrepSessionsRead =
+  | { kind: "forbidden" }
+  | { kind: "stale" }
+  | {
+      kind: "list";
+      data: PrepList;
+      visible: MealPrepSummary[];
+      changedOwner: boolean;
+      target: string | null;
+    };
+/** Reads one prep page, plus the targeted session when it is not on the
+ * first page. `plan` is asked after the list arrives; null means stale. */
+async function readPrepSessions(
+  next: string | undefined,
+  plan: (
+    data: PrepList,
+  ) => { changedOwner: boolean; target: string | null } | null,
+): Promise<PrepSessionsRead> {
+  const response = await fetch(
+    `/api/meals/bulk${next ? `?cursor=${encodeURIComponent(next)}` : ""}`,
+    { cache: "no-store" },
+  );
+  if ([401, 403].includes(response.status)) return { kind: "forbidden" };
+  if (!response.ok) throw new Error("Prep sessions unavailable");
+  const data = mealPrepListSchema.parse(await response.json());
+  const planned = plan(data);
+  if (!planned) return { kind: "stale" };
+  const { changedOwner, target } = planned;
+  let visible = data.sessions;
+  if (
+    !next &&
+    !changedOwner &&
+    target &&
+    !visible.some((row) => row.id === target)
+  ) {
+    const detailResponse = await fetch(
+      `/api/meals/bulk?sessionId=${encodeURIComponent(target)}`,
+      { cache: "no-store" },
+    );
+    if ([401, 403].includes(detailResponse.status))
+      return { kind: "forbidden" };
+    if (detailResponse.ok) {
+      const detail = mealPrepListSchema.parse(await detailResponse.json());
+      if (
+        detail.context.familyId !== data.context.familyId ||
+        detail.context.userId !== data.context.userId
+      )
+        throw new Error("Changed account");
+      visible = [...visible, ...detail.sessions];
+    } else if (detailResponse.status !== 404)
+      throw new Error("Selected prep unavailable");
+  }
+  return { kind: "list", data, visible, changedOwner, target };
+}
 export function BulkCookingPanel({
   defaultDay,
   refreshKey,
@@ -66,8 +121,10 @@ export function BulkCookingPanel({
       ? `${preparedReuse.target.sessionId}/${preparedReuse.target.batchId}`
       : preparedReuse.state;
   const reuseRef = React.useRef(preparedReuse);
-  reuseRef.current = preparedReuse;
-  const handledReuse = React.useRef<string | null>(null);
+  React.useLayoutEffect(() => {
+    reuseRef.current = preparedReuse;
+  });
+  const [handledReuse, setHandledReuse] = React.useState<string | null>(null);
   const previousReuse = React.useRef<string | null>(null);
   const [reuseProblem, setReuseProblem] = React.useState<
     "unavailable" | "unprepared" | "full" | null
@@ -78,7 +135,9 @@ export function BulkCookingPanel({
   const scopeRef = React.useRef<MealPrepContext | null>(null);
   const [selected, setSelected] = React.useState<string | null>(null);
   const selectedRef = React.useRef(selected);
-  selectedRef.current = selected;
+  React.useLayoutEffect(() => {
+    selectedRef.current = selected;
+  });
   const preferredSession = React.useRef<string | null>(null);
   const [cursor, setCursor] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
@@ -107,17 +166,23 @@ export function BulkCookingPanel({
     (receipt) => afterOwnedSave.current(receipt),
     personalRecoveryAllowed && recoveryRequested,
   );
-  React.useEffect(() => {
+  const [shownAllowed, setShownAllowed] = React.useState(
+    personalRecoveryAllowed,
+  );
+  if (shownAllowed !== personalRecoveryAllowed) {
+    setShownAllowed(personalRecoveryAllowed);
     if (!personalRecoveryAllowed) {
       setEditor(null);
       setModal(null);
     }
-  }, [personalRecoveryAllowed]);
+  }
   const ownedActive =
     recovery.mode === "owned" &&
     (recovery.active || recovery.busy || recovery.issue === "storage");
   const latestRecovery = React.useRef(recovery);
-  latestRecovery.current = recovery;
+  React.useLayoutEffect(() => {
+    latestRecovery.current = recovery;
+  });
   const recoveryBack = React.useRef<(() => boolean) | null>(null);
   const rememberRecoveryBack = React.useCallback((handler: () => boolean) => {
     recoveryBack.current = handler;
@@ -140,183 +205,167 @@ export function BulkCookingPanel({
   );
   const request = React.useRef(0);
   const onContextRef = React.useRef(onContext);
-  onContextRef.current = onContext;
-  const load = React.useCallback(
-    async (next?: string): Promise<MealPrepSummary[] | null> => {
+  React.useLayoutEffect(() => {
+    onContextRef.current = onContext;
+  });
+  const forbid = React.useCallback(() => {
+    setForbidden(true);
+    setSessions([]);
+    setScope(null);
+    scopeRef.current = null;
+    onContextRef.current(null);
+    setSelected(null);
+    preferredSession.current = null;
+    setCursor(null);
+    setEditor(null);
+    setModal(null);
+  }, []);
+  const applySessions = React.useCallback(
+    (
+      version: number,
+      next: string | undefined,
+      result: PrepSessionsRead,
+    ): MealPrepSummary[] | null => {
+      if (result.kind === "forbidden") {
+        if (version === request.current) forbid();
+        return null;
+      }
+      if (result.kind === "stale" || version !== request.current) return null;
+      const { data, visible, changedOwner, target } = result;
+      if (changedOwner) {
+        setEditor(null);
+        setModal(null);
+        setSelected(null);
+      }
+      scopeRef.current = data.context;
+      setScope(data.context);
+      onContextRef.current(data.context);
+      setForbidden(false);
+      setSessions((previous) =>
+        next && !changedOwner
+          ? [
+              ...previous.filter(
+                (row) => !visible.some((newRow) => newRow.id === row.id),
+              ),
+              ...visible,
+            ]
+          : visible,
+      );
+      setCursor(data.nextCursor);
+      if (!next || changedOwner)
+        setSelected((value) =>
+          !changedOwner && target && visible.some((row) => row.id === target)
+            ? target
+            : visible.some((row) => row.id === value)
+              ? value
+              : (visible[0]?.id ?? null),
+        );
+      if (
+        preferredSession.current &&
+        visible.some((row) => row.id === preferredSession.current)
+      )
+        preferredSession.current = null;
+      return visible;
+    },
+    [forbid],
+  );
+  /** Reads one page; callers show the loading state first. */
+  const fetchSessions = React.useCallback(
+    (next?: string): Promise<MealPrepSummary[] | null> => {
       const version = ++request.current;
       const requestedReuse = reuseRef.current;
-      setLoading(true);
-      setError(false);
-      try {
-        const response = await fetch(
-          `/api/meals/bulk${next ? `?cursor=${encodeURIComponent(next)}` : ""}`,
-          { cache: "no-store" },
-        );
-        if ([401, 403].includes(response.status)) {
-          if (version === request.current) {
-            setForbidden(true);
-            setSessions([]);
-            setScope(null);
-            scopeRef.current = null;
-            onContextRef.current(null);
-            setSelected(null);
-            preferredSession.current = null;
-            setCursor(null);
-            setEditor(null);
-            setModal(null);
-          }
-          return null;
-        }
-        if (!response.ok) throw new Error("Prep sessions unavailable");
-        const data = mealPrepListSchema.parse(await response.json());
+      return readPrepSessions(next, (data) => {
         if (version !== request.current) return null;
-        const changedOwner =
+        const changedOwner = Boolean(
           scopeRef.current &&
           (scopeRef.current.familyId !== data.context.familyId ||
-            scopeRef.current.userId !== data.context.userId);
+            scopeRef.current.userId !== data.context.userId),
+        );
         const target =
           preferredSession.current ??
           (requestedReuse.state === "target"
             ? requestedReuse.target.sessionId
             : null) ??
           selectedRef.current;
-        let visible = data.sessions;
-        if (
-          !next &&
-          !changedOwner &&
-          target &&
-          !visible.some((row) => row.id === target)
-        ) {
-          const detailResponse = await fetch(
-            `/api/meals/bulk?sessionId=${encodeURIComponent(target)}`,
-            { cache: "no-store" },
-          );
-          if ([401, 403].includes(detailResponse.status)) {
-            if (version === request.current) {
-              setForbidden(true);
-              setSessions([]);
-              setScope(null);
-              scopeRef.current = null;
-              onContextRef.current(null);
-              setEditor(null);
-              setModal(null);
-              setSelected(null);
-              preferredSession.current = null;
-              setCursor(null);
-            }
+        return { changedOwner, target };
+      })
+        .then(
+          (result) => applySessions(version, next, result),
+          () => {
+            if (version === request.current) setError(true);
             return null;
-          }
-          if (detailResponse.ok) {
-            const detail = mealPrepListSchema.parse(
-              await detailResponse.json(),
-            );
-            if (
-              detail.context.familyId !== data.context.familyId ||
-              detail.context.userId !== data.context.userId
-            )
-              throw new Error("Changed account");
-            visible = [...visible, ...detail.sessions];
-          } else if (detailResponse.status !== 404)
-            throw new Error("Selected prep unavailable");
-        }
-        if (version !== request.current) return null;
-        if (changedOwner) {
-          setEditor(null);
-          setModal(null);
-          setSelected(null);
-        }
-        scopeRef.current = data.context;
-        setScope(data.context);
-        onContextRef.current(data.context);
-        setForbidden(false);
-        setSessions((previous) =>
-          next && !changedOwner
-            ? [
-                ...previous.filter(
-                  (row) => !visible.some((newRow) => newRow.id === row.id),
-                ),
-                ...visible,
-              ]
-            : visible,
-        );
-        setCursor(data.nextCursor);
-        if (!next || changedOwner)
-          setSelected((value) =>
-            !changedOwner && target && visible.some((row) => row.id === target)
-              ? target
-              : visible.some((row) => row.id === value)
-                ? value
-                : (visible[0]?.id ?? null),
-          );
-        if (
-          preferredSession.current &&
-          visible.some((row) => row.id === preferredSession.current)
+          },
         )
-          preferredSession.current = null;
-        return visible;
-      } catch {
-        if (version === request.current) setError(true);
-        return null;
-      } finally {
-        if (version === request.current) setLoading(false);
-      }
+        .finally(() => {
+          if (version === request.current) setLoading(false);
+        });
     },
-    [],
+    [applySessions],
   );
+  const load = React.useCallback(
+    (next?: string) => {
+      setLoading(true);
+      setError(false);
+      return fetchSessions(next);
+    },
+    [fetchSessions],
+  );
+  // Each refresh or new reuse target starts a visible load.
+  const [loadKey, setLoadKey] = React.useState<{
+    refreshKey: typeof refreshKey;
+    reuseKey: typeof reuseKey;
+  } | null>(null);
+  if (
+    !loadKey ||
+    loadKey.refreshKey !== refreshKey ||
+    loadKey.reuseKey !== reuseKey
+  ) {
+    setLoadKey({ refreshKey, reuseKey });
+    setLoading(true);
+    setError(false);
+    if (loadKey?.reuseKey !== reuseKey) {
+      setHandledReuse(null);
+      setReuseProblem(null);
+    }
+  }
   React.useEffect(() => {
     if (previousReuse.current !== reuseKey) {
       previousReuse.current = reuseKey;
-      handledReuse.current = null;
-      setReuseProblem(null);
       preferredSession.current =
         reuseRef.current.state === "target"
           ? reuseRef.current.target.sessionId
           : null;
     }
-    void load();
-  }, [load, refreshKey, reuseKey]);
-  React.useEffect(() => {
-    if (
-      !personalRecoveryAllowed ||
-      loading ||
-      error ||
-      preparedReuse.state !== "target" ||
-      handledReuse.current === reuseKey ||
-      modal ||
-      editor ||
-      recovery.draft ||
-      recovery.held ||
-      (recovery.mode !== "legacy" &&
-        (recovery.mode !== "owned" || !recovery.context?.enabled))
-    )
-      return;
+    void fetchSessions();
+  }, [fetchSessions, refreshKey, reuseKey]);
+  // A prepared reuse target opens its allocation once the prep list is ready.
+  if (
+    personalRecoveryAllowed &&
+    !loading &&
+    !error &&
+    preparedReuse.state === "target" &&
+    handledReuse !== reuseKey &&
+    !modal &&
+    !editor &&
+    !recovery.draft &&
+    !recovery.held &&
+    (recovery.mode === "legacy" ||
+      (recovery.mode === "owned" && recovery.context?.enabled))
+  ) {
     const resolved = resolvePreparedReuse(sessions, preparedReuse.target);
     if (resolved.state !== "ready") {
-      setReuseProblem(resolved.state);
-      return;
+      if (reuseProblem !== resolved.state) setReuseProblem(resolved.state);
+    } else {
+      setHandledReuse(reuseKey);
+      setReuseProblem(null);
+      setSelected(resolved.session.id);
+      setModal({
+        kind: "allocate",
+        sessionId: resolved.session.id,
+        batchId: resolved.batch.id,
+      });
     }
-    handledReuse.current = reuseKey;
-    setReuseProblem(null);
-    setSelected(resolved.session.id);
-    setModal({
-      kind: "allocate",
-      sessionId: resolved.session.id,
-      batchId: resolved.batch.id,
-    });
-  }, [
-    personalRecoveryAllowed,
-    loading,
-    error,
-    reuseKey,
-    sessions,
-    modal,
-    editor,
-    recovery.mode,
-    recovery.draft,
-    recovery.held,
-    recovery.context?.enabled,
-    preparedReuse,
-  ]);
+  }
   React.useEffect(
     () => () => {
       request.current++;
@@ -369,11 +418,13 @@ export function BulkCookingPanel({
       (recovery.draft !== null && !recovery.active));
   const mutationsBlocked =
     !personalRecoveryAllowed || loading || error || recoveryBlocked;
-  afterOwnedSave.current = (receipt) => {
-    if ("sessionId" in receipt) preferredSession.current = receipt.sessionId;
-    void load();
-    onMealsChanged();
-  };
+  React.useLayoutEffect(() => {
+    afterOwnedSave.current = (receipt) => {
+      if ("sessionId" in receipt) preferredSession.current = receipt.sessionId;
+      void load();
+      onMealsChanged();
+    };
+  });
   async function restoreDraft() {
     const draft = recovery.draft;
     setRestoreError(false);

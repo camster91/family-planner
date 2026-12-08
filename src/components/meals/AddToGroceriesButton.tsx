@@ -183,7 +183,9 @@ export function AddToGroceriesButton({
   const [owned, setOwned] = React.useState(false);
   const ownedRef = React.useRef(false);
   const ownerCallback = React.useRef(onPendingChange);
-  ownerCallback.current = onPendingChange;
+  React.useLayoutEffect(() => {
+    ownerCallback.current = onPendingChange;
+  });
   const navigation = usePendingFormNavigationController(owned);
   const own = (active: boolean) => {
     ownedRef.current = active;

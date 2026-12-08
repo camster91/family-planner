@@ -38,13 +38,26 @@ export function useMealCreation(
   const pending = useRef<{ key: string; body: MealCreateInput } | null>(null);
   const unconfirmed = useRef(false);
   const navigation = usePendingFormNavigationController(busy || unknown);
+  const [shownRead, setShownRead] = useState<{
+    enabled: boolean;
+    attempt: number;
+  } | null>(null);
+  if (
+    !shownRead ||
+    shownRead.enabled !== enabled ||
+    shownRead.attempt !== attempt
+  ) {
+    setShownRead({ enabled, attempt });
+    if (enabled) {
+      setContextError(false);
+      setContext(null);
+    }
+  }
   useEffect(() => {
     if (!enabled) return;
     let active = true;
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 10000);
-    setContextError(false);
-    setContext(null);
     void (async () => {
       try {
         const response = await fetch("/api/meals/create", {

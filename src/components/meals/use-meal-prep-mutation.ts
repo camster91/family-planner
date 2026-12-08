@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { newIdempotencyKey } from "@/lib/idempotency-key";
 import { usePendingFormNavigationController } from "@/components/layout/pending-form-navigation";
@@ -35,7 +35,9 @@ export function useMealPrepMutation(
   const [unknown, setUnknown] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const navigation = usePendingFormNavigationController(busy || unknown);
-  freshWritesBlocked.current = Boolean(hookOptions.freshWritesBlocked);
+  useLayoutEffect(() => {
+    freshWritesBlocked.current = Boolean(hookOptions.freshWritesBlocked);
+  });
   const save = async (
     body: object,
     url = "/api/meals/bulk/actions",

@@ -48,7 +48,7 @@ export function MealPrepActionSheet({
 }) {
   const tBulk = useBulkCookingText();
   const origin = React.useRef(context);
-  const requirePreparedOrigin = React.useRef(
+  const [requirePreparedOrigin] = React.useState(
     restoredDraft?.requirePrepared ?? requirePrepared,
   );
   const prefix = React.useId();
@@ -72,7 +72,7 @@ export function MealPrepActionSheet({
         ? ""
         : (batch?.meals.find((row) => remainingFor(row.id) > 0)?.id ?? "")),
   );
-  const initialMealId = React.useRef(mealId);
+  const [initialMealId] = React.useState(mealId);
   const [servings, setServings] = React.useState(
     restoredDraft?.servings ?? "1",
   );
@@ -89,7 +89,7 @@ export function MealPrepActionSheet({
     restoredDraft?.nextDay ??
       (session.next_prep_on ? toDateOnlyUTC(session.next_prep_on) : ""),
   );
-  const expectedNext = React.useRef(
+  const [expectedNext, setExpectedNext] = React.useState(() =>
     restoredDraft
       ? restoredDraft.expectedNext
       : session.next_prep_on
@@ -105,21 +105,21 @@ export function MealPrepActionSheet({
     sessionId: session.id,
     ...(batch ? { batchId: batch.id } : {}),
     ...(consumptionId ? { consumptionId } : {}),
-    requirePrepared: requirePreparedOrigin.current,
+    requirePrepared: requirePreparedOrigin,
     mealId,
     servings,
     meals,
     nextDay,
-    expectedNext: expectedNext.current,
+    expectedNext: expectedNext,
   });
   const mutation = useMealPrepMutation(onSaved, { freshWritesBlocked });
   const dirty =
     kind === "allocate"
       ? meals.length > 0
       : kind === "eaten"
-        ? servings !== "1" || mealId !== initialMealId.current
+        ? servings !== "1" || mealId !== initialMealId
         : kind === "next-prep"
-          ? nextDay !== (expectedNext.current ?? "")
+          ? nextDay !== (expectedNext ?? "")
           : false;
   React.useEffect(() => {
     if (!dirty || mutation.owned) return;
@@ -166,9 +166,7 @@ export function MealPrepActionSheet({
         ? {
             ...scope,
             action: kind,
-            ...(requirePreparedOrigin.current
-              ? { require_prepared: true }
-              : {}),
+            ...(requirePreparedOrigin ? { require_prepared: true } : {}),
             batch_id: batch?.id,
             meals: meals.map((row) => ({
               ...row,
@@ -189,7 +187,7 @@ export function MealPrepActionSheet({
                 action: kind,
                 session_id: session.id,
                 next_prep_on: nextDay || null,
-                expected_next_prep_on: expectedNext.current,
+                expected_next_prep_on: expectedNext,
               }
             : kind === "prepared"
               ? { ...scope, action: kind, session_id: session.id }
@@ -211,10 +209,11 @@ export function MealPrepActionSheet({
       if (kind === "eaten" && latest !== null) setEatenUnavailable(true);
       const current = latest?.find((row) => row.id === session.id);
       if (current) {
-        expectedNext.current = current.next_prep_on
+        const refreshedNext = current.next_prep_on
           ? toDateOnlyUTC(current.next_prep_on)
           : null;
-        if (kind === "next-prep") setNextDay(expectedNext.current ?? "");
+        setExpectedNext(refreshedNext);
+        if (kind === "next-prep") setNextDay(refreshedNext ?? "");
         if (kind === "eaten" && batch) {
           const refreshed = current.batches.find((row) => row.id === batch.id);
           if (refreshed) {

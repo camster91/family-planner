@@ -33,10 +33,14 @@ export function PreparedRecipe({ batchId }: { batchId: string }) {
   const [result, setResult] = useState<z.infer<typeof reply> | null>(null);
   const generation = useRef(0);
   const request = useRef<AbortController | null>(null);
-  useEffect(() => {
-    generation.current++;
+  const [shownBatch, setShownBatch] = useState(batchId);
+  if (shownBatch !== batchId) {
+    setShownBatch(batchId);
     setOpen(false);
     setResult(null);
+  }
+  useEffect(() => {
+    generation.current++;
     return () => {
       generation.current++;
       request.current?.abort();
