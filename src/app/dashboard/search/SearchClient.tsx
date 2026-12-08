@@ -100,7 +100,6 @@ export default function SearchClient({
   const text = useSupportingText();
   const displayLocale = useDisplayLocale();
   const [query, setQuery] = React.useState(initialQuery);
-  const [status, setStatus] = React.useState<Status>({ kind: "idle" });
   const [attempt, setAttempt] = React.useState(0);
   const online = useOnline();
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -109,6 +108,32 @@ export default function SearchClient({
 
   const q = cleanQuery(query);
   const tooShort = q.length > 0 && Array.from(q).length < SEARCH_MIN_LENGTH;
+
+  // A new query, retry or connection state shows its starting status from
+  // this render (offline keeps the last one); the effect below only fetches.
+  const startingStatus = (previous: Status): Status =>
+    !q
+      ? { kind: "idle" }
+      : tooShort
+        ? { kind: "short" }
+        : online
+          ? { kind: "loading" }
+          : previous;
+  const [status, setStatus] = React.useState<Status>(() =>
+    startingStatus({ kind: "idle" }),
+  );
+  const searchKey = { q, tooShort, online, attempt, text };
+  const [shownSearch, setShownSearch] = React.useState(searchKey);
+  if (
+    shownSearch.q !== q ||
+    shownSearch.tooShort !== tooShort ||
+    shownSearch.online !== online ||
+    shownSearch.attempt !== attempt ||
+    shownSearch.text !== text
+  ) {
+    setShownSearch(searchKey);
+    setStatus(startingStatus(status));
+  }
 
   // Keep ?q= in the address bar so a search can be shared, reloaded or reached from the command palette.
   React.useEffect(() => {
@@ -140,17 +165,8 @@ export default function SearchClient({
   }, [urlQuery]);
 
   React.useEffect(() => {
-    if (!q) {
-      setStatus({ kind: "idle" });
-      return;
-    }
-    if (tooShort) {
-      setStatus({ kind: "short" });
-      return;
-    }
-    if (!online) return;
+    if (!q || tooShort || !online) return;
     const controller = new AbortController();
-    setStatus({ kind: "loading" });
     const timer = window.setTimeout(async () => {
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, {
