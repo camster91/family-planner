@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   navigateAfterOwnedDrafts,
@@ -12,7 +12,9 @@ export function useOwnedDraftExit(
   release: () => Promise<boolean>,
 ) {
   const latest = useRef({ active, prepare, release });
-  latest.current = { active, prepare, release };
+  useLayoutEffect(() => {
+    latest.current = { active, prepare, release };
+  });
   useEffect(
     () =>
       registerOwnedDraftExit({

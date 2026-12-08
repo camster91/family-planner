@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "@/i18n";
 import {
   hasLocalVoice,
@@ -84,7 +84,9 @@ export function LocalVoiceDraft({
   const request = useRef<string | null>(null);
   const deadline = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef({ value, onDraft, enabled, contextKey, locale });
-  latest.current = { value, onDraft, enabled, contextKey, locale };
+  useLayoutEffect(() => {
+    latest.current = { value, onDraft, enabled, contextKey, locale };
+  });
   const stop = useCallback(() => {
     const current = request.current;
     request.current = null;

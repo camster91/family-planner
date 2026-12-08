@@ -50,7 +50,9 @@ export function useChoreCompletionSync(
 ) {
   const [ops, setOps] = React.useState<ChoreCompleteOperation[]>([])
   const handlersRef = React.useRef(handlers)
-  handlersRef.current = handlers
+  React.useLayoutEffect(() => {
+    handlersRef.current = handlers
+  })
   const queueRef = React.useRef<OfflineQueue | null>(null)
 
   React.useEffect(() => {

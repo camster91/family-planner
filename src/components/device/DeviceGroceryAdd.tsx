@@ -58,7 +58,9 @@ export function DeviceGroceryAdd({
   const sending = React.useRef(false);
   const preserveDraftOnClose = React.useRef(false);
   const afterRef = React.useRef(afterChange);
-  afterRef.current = afterChange;
+  React.useLayoutEffect(() => {
+    afterRef.current = afterChange;
+  });
 
   const close = React.useCallback(() => {
     generation.current++;

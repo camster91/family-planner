@@ -421,7 +421,9 @@ export default function BudgetDashboard({ initialData, userId, canEdit = true, a
     }
   }, [])
 
-  refreshDataRef.current = refreshData
+  React.useLayoutEffect(() => {
+    refreshDataRef.current = refreshData
+  }, [refreshData])
 
   // The server renders the UTC month. If the viewer's local month differs
   // (e.g. the evening of the 31st west of UTC), load their month instead.

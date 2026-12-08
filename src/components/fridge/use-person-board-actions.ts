@@ -27,7 +27,9 @@ export function usePersonBoardActions(
   const { t } = useCoreTranslation()
   const todayText = useTodayBoardText()
   const afterRef = React.useRef(afterChange)
-  afterRef.current = afterChange
+  React.useLayoutEffect(() => {
+    afterRef.current = afterChange
+  })
   const viewerId = viewer?.id ?? null
   const isParent = viewer?.role === 'parent'
   const profileChoreUnsupported = todayText('profileChoreUnsupported')

@@ -52,7 +52,9 @@ export function Dialog({
   const titleId = React.useId();
   const descId = React.useId();
   const onCloseRef = React.useRef(onClose);
-  onCloseRef.current = onClose;
+  React.useLayoutEffect(() => {
+    onCloseRef.current = onClose;
+  });
 
   React.useEffect(() => {
     if (!open) return;

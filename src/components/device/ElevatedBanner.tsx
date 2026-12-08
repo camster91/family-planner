@@ -41,7 +41,9 @@ export default function ElevatedBanner({
   const text = useDeviceText()
   const [remaining, setRemaining] = React.useState(() => elevationDeadline(session) - Date.now())
   const onExpireRef = React.useRef(onExpire)
-  onExpireRef.current = onExpire
+  React.useLayoutEffect(() => {
+    onExpireRef.current = onExpire
+  })
 
   React.useEffect(() => {
     const tick = () => {
