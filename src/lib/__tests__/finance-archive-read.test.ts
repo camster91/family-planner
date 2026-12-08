@@ -1,7 +1,6 @@
 /** Source cases only; unrun. Real SQL/query-plan/lock/privacy acceptance remains open. */
 import type { PrismaClient } from '@prisma/client'
 import { archiveCursor, parseArchivePaging, FinanceArchiveReadError } from '../finance-archive-read'
-jest.mock('../household-lock', () => ({ lockUser: jest.fn(async () => undefined), lockHousehold: jest.fn(async () => undefined) }))
 const owner = { userId: 'parent-a', familyId: 'family-a', generation: 3 }
 const savedFlag = process.env.FINANCE_ARCHIVE_REVIEW_ENABLED
 beforeEach(() => { process.env.FINANCE_ARCHIVE_REVIEW_ENABLED = '1' })

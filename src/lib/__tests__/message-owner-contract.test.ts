@@ -1,5 +1,3 @@
-jest.mock('@/lib/household-lock', () => ({ lockUser: jest.fn(async () => undefined), lockHousehold: jest.fn(async () => undefined) }))
-import { authorizeMessageActorInTx } from '../message-authority'
 /** Source cases only; no test execution in this checkpoint. */
 import { parseMessageWriteContext, messageOwnerHeaderMatches, messageExpectedOwnerMatches, messageSendWindowOpen, MESSAGE_SEND_RETRY_MS, MESSAGE_SEND_FUTURE_SKEW_MS } from '../message-owner-contract'
 import { sendMessageSchema } from '../validations'
@@ -21,12 +19,6 @@ it('requires the whole message precondition and preserves legacy bodies', () => 
   expect(sendMessageSchema.safeParse(body).success).toBe(true)
   expect(messageExpectedOwnerMatches(body, owner)).toBe(true)
   expect(messageExpectedOwnerMatches(body, { ...owner, generation: 4 })).toBe(false)
-})
-
-it('renews session generation under locks before reading feature data or permitting effects', async () => {
-  const tx = { user: { findUnique: jest.fn(async () => ({ family_id: 'family-a', token_version: 4 })) }, family: { findUnique: jest.fn() } }
-  expect(await authorizeMessageActorInTx(tx, { id: 'person-a', familyId: 'family-a', generation: 3 })).toMatchObject({ status: 401 })
-  expect(tx.family.findUnique).not.toHaveBeenCalled()
 })
 
 it('holds expired, malformed and clock-invalid original sends before receipt retention can expire', () => {

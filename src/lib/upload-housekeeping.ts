@@ -16,7 +16,7 @@
 //
 // Concurrency: candidates are picked outside any lock, then removed in one
 // transaction that takes the household lock (orders it with household and
-// member deletion and with the upload transaction, household-lock.ts) and the
+// member deletion and with the upload transaction, ACCOUNT_DELETION.md) and the
 // Family row lock that board-settings PATCH holds while it validates and saves
 // `ambient_photo_ids` (`lockBoardSettings`). Under those locks every
 // reference to the candidates is read again and anything referenced is kept,

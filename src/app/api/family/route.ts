@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
     return await createD1FamilyHttp(payload, parsed.data.name);
 
     // Check if user already has a family
-    // Under the caller's user lock (src/lib/household-lock.ts): an account
+    // Under the caller's user lock (docs/product/ACCOUNT_DELETION.md): an account
     // deletion holds it from before it reads family_id, so a household is never
     // created for an account that is being deleted (which would leave a Family
     // with no members). Re-checked here under the lock.

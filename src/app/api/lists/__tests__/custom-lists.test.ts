@@ -3,12 +3,6 @@ jest.mock('next/headers', () => require('@/__tests__/helpers/two-household').nex
 jest.mock('@/lib/session', () => require('@/__tests__/helpers/two-household').sessionMock)
 jest.mock('@/lib/feature-gate-server', () => ({ featureGate: jest.fn(async () => null) }))
 
-jest.mock('@/lib/household-lock', () => {
-  const actual = jest.requireActual('@/lib/household-lock')
-  return { ...actual, lockUser: jest.fn(actual.lockUser), lockHousehold: jest.fn(actual.lockHousehold) }
-})
-
-import { lockUser, lockHousehold } from '@/lib/household-lock'
 import { POST } from '../create/route'
 import { db, req, writesTo } from '@/__tests__/helpers/two-household'
 import { createListSchema } from '@/lib/validations'

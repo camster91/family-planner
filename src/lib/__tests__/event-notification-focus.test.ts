@@ -1,5 +1,4 @@
 // Authored UNRUN: mocked target admission, not PostgreSQL or rendered privacy proof.
-jest.mock('../household-lock', () => ({lockUser:jest.fn(),lockHousehold:jest.fn()}));
 import { readEventNotificationFocus } from '../event-notification-focus';
 const owner = {userId:'parent-a',familyId:'family-a',role:'parent',tokenVersion:2};
 const row = {id:'event-a',title:'Family picnic',start_time:new Date('2026-12-04T16:00:00.000Z'),end_time:new Date('2026-12-04T17:30:00.000Z')};
