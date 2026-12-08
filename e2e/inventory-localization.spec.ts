@@ -258,14 +258,15 @@ test.describe("inventory localization synthetic server", () => {
     process.env.E2E_INVENTORY_SCAN_STUB !== "1",
     "Requires the separately guarded synthetic-provider inventory QA job; normal disabled-provider coverage remains unchanged",
   );
-  let originalFeatures: Array<{ id: string; features: unknown }> = [];
+  // D1 keeps features as JSON text; it is restored verbatim.
+  let originalFeatures: Array<{ id: string; features: string | null }> = [];
   test.beforeAll(async () => {
     await withDb(async (db) => {
       originalFeatures = (
-        await db.query('SELECT id,features FROM "Family" WHERE id IN ($1,$2)', [
-          A.family,
-          B.family,
-        ])
+        await db.query<{ id: string; features: string | null }>(
+          'SELECT id,features FROM "Family" WHERE id IN ($1,$2)',
+          [A.family, B.family],
+        )
       ).rows;
       expect(originalFeatures).toHaveLength(2);
       await db.query(
@@ -278,9 +279,9 @@ test.describe("inventory localization synthetic server", () => {
     await cleanRows();
     await withDb(async (db) => {
       for (const row of originalFeatures)
-        await db.query('UPDATE "Family" SET features=$2::jsonb WHERE id=$1', [
+        await db.query('UPDATE "Family" SET features=$2 WHERE id=$1', [
           row.id,
-          row.features === null ? null : JSON.stringify(row.features),
+          row.features,
         ]);
     });
   });

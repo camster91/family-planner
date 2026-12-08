@@ -130,8 +130,13 @@ test.describe("a11y: Family A child", () => {
 
   test("kid home", async ({ page }, testInfo) => {
     await page.goto("/dashboard");
+    // A hidden copy of the dashboard <main> can sit in the DOM while its
+    // Suspense boundary streams in; assert on the rendered one.
     await expect(
-      page.locator("#main-content").getByText("Hi, Casey!"),
+      page
+        .locator("#main-content")
+        .filter({ visible: true })
+        .getByText("Hi, Casey!"),
     ).toBeVisible();
     await settle(page);
     await scan(page, testInfo, "/dashboard (kid)");

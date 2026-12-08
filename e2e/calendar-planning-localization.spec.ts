@@ -3,7 +3,6 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page, TestInfo, Locator, Route } from "@playwright/test";
 import { test, expect, browserFetch, browserSend } from "./support/test";
 import { authFile } from "./support/env";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import {
   calendarPlannerMessages,
   type CalendarPlannerMessage,
@@ -20,6 +19,7 @@ import {
   isPseudolocaleEnabled,
   pseudolocalizeTemplate,
 } from "../src/i18n/pseudo";
+import { assertLocalE2ETarget } from "./support/db";
 const expanded = isPseudolocaleEnabled(process.env);
 const importFixture = process.env.E2E_IMPORT_UI_FIXTURE === "1";
 const projects = [
@@ -114,7 +114,7 @@ test.beforeEach(async ({ page, context, baseURL }, info) => {
     !projects.includes(info.project.name),
     "Representative existing planner/import viewports",
   );
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
     new URL(baseURL!).hostname,
   );

@@ -10,9 +10,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import pg from "pg";
+import { type E2EDb, assertLocalE2ETarget, withDb } from "./support/db";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { isValidIdempotencyKey } from "../src/lib/idempotency-key";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { rewardCreateMessages } from "../src/i18n/reward-create";
@@ -29,19 +28,8 @@ const A = FIXTURE_IDS.familyA;
 type Locale = "en" | "es";
 type Surface = "sheet" | "direct";
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
 async function removeOwnedRewards(
-  db: pg.Client,
+  db: E2EDb,
   ids: readonly string[],
   names: readonly string[],
   idempotencyKeys: readonly string[],
@@ -66,13 +54,16 @@ async function removeOwnedRewards(
     const rewardNames = rewards.rows.map((row) => row.name);
 
     if (rewardIds.length) {
-      const deleted = await db.query(
+      // RETURNING counts only Reward rows; D1's change count also includes
+      // rows removed by cascades and triggers.
+      const deleted = await db.query<{ id: string }>(
         `DELETE FROM "Reward"
          WHERE id = ANY($1::text[]) AND family_id=$2 AND created_by=$3
-           AND name = ANY($4::text[])`,
+           AND name = ANY($4::text[])
+         RETURNING id`,
         [rewardIds, A.family, A.parent, rewardNames],
       );
-      expect(deleted.rowCount).toBe(rewardIds.length);
+      expect(deleted.rows).toHaveLength(rewardIds.length);
     }
     if (rewardNames.length) {
       await db.query(
@@ -245,7 +236,7 @@ for (const locale of ["en", "es"] as const) {
         !REPRESENTATIVE_PROJECTS.has(testInfo.project.name),
         "The create-sheet mutation journey runs on the smallest phone and support desktop; the responsive overview retains all six projects.",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       const blockedWrites: string[] = [];
       const postBodies: unknown[] = [];
       const postIdempotencyKeys: string[] = [];

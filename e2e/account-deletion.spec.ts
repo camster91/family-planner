@@ -24,23 +24,11 @@
 import fs from "fs";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { type E2EDb, withDb } from "./support/db";
 import { FIXTURE_IDS, FIXTURE_PASSWORD } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { expect, loginViaUi, test } from "./support/test";
 
 const PROJECTS = ["phone-390x844", "desktop-1366x768"];
-
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
 
 function ids(testInfo: TestInfo) {
   const p = `fx_e2e_acctdel_${testInfo.project.name.replace(/\W+/g, "_")}`;
@@ -63,7 +51,7 @@ function ids(testInfo: TestInfo) {
   };
 }
 
-async function removeSpecRows(db: pg.Client, prefix: string) {
+async function removeSpecRows(db: E2EDb, prefix: string) {
   await db.query(`DELETE FROM "Chore" WHERE family_id LIKE $1`, [`${prefix}%`]);
   await db.query(`DELETE FROM "User" WHERE id LIKE $1`, [`${prefix}%`]);
   await db.query(`DELETE FROM "Family" WHERE id LIKE $1`, [`${prefix}%`]);
@@ -91,7 +79,7 @@ async function seed(testInfo: TestInfo) {
       db.query(
         `INSERT INTO "User" (id, email, password, name, role, family_id, email_verified, created_at)
          VALUES ($1, $2, $3, $4, $5, $6, true, $7)`,
-        [id, x.email(id), hash, name, role, family, created],
+        [id, x.email(id), hash, name, role, family, new Date(created)],
       );
     const chore = (
       id: string,

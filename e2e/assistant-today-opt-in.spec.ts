@@ -12,11 +12,11 @@ import AxeBuilder from "@axe-core/playwright";
 import { execFileSync } from "node:child_process";
 import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 type Locale = "en" | "es";
 type AssistantCall = {
@@ -203,7 +203,7 @@ for (const locale of ["en", "es"] as const) {
       !PROJECTS.includes(info.project.name as (typeof PROJECTS)[number]),
       "Assistant Today proof runs at the six representative responsive sizes",
     );
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     expect(LOCAL_HOSTS).toContain(new URL(baseURL!).hostname);
 
     const calls: AssistantCall[] = [];
@@ -401,7 +401,7 @@ test("child person session never receives Today assistant capability", async ({
     info.project.name !== "desktop-1366x768",
     "The role-boundary check runs once; parent proof covers all six sizes",
   );
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   const blockedExternal: string[] = [];
   const blockedWrites: string[] = [];
   const context = await browser.newContext({

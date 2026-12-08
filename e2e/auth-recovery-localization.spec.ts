@@ -2,13 +2,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { test, expect } from "./support/test";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { authRecoveryMessages } from "../src/i18n/auth-recovery";
 import { messages } from "../src/i18n";
 import {
   isPseudolocaleEnabled,
   pseudolocalizeTemplate,
 } from "../src/i18n/pseudo";
+import { assertLocalE2ETarget } from "./support/db";
 const expanded = isPseudolocaleEnabled(process.env);
 const projects = [
   "phone-390x844",
@@ -79,7 +79,7 @@ for (const locale of ["en", "es"] as const)
       !projects.includes(info.project.name),
       "Representative anonymous recovery sizes",
     );
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
       new URL(baseURL!).hostname,
     );

@@ -7,11 +7,11 @@ import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { pickupsMessages } from "../src/i18n/pickups";
 import { FEATURES } from "../src/lib/features";
 import { FIXTURE_EMAILS, FIXTURE_PASSWORD } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { authFile, E2E_ANCHOR } from "./support/env";
 import { ownFeatureAudit } from "./support/feature-audit";
 import { browserFetch, browserSend, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const VIEWPORTS = [
   "phone-390x844",
@@ -45,7 +45,7 @@ let teenState: Awaited<ReturnType<APIRequestContext["storageState"]>>;
 test.use({ storageState: authFile("parentA") });
 
 test.beforeAll(async ({ playwright, baseURL }, info) => {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
     new URL(baseURL!).hostname,
   );
@@ -95,7 +95,7 @@ for (const role of ["parent", "teen", "child"] as const) {
       page: parentPage,
       baseURL,
     }, info) => {
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       await parentPage.goto("/dashboard");
       await expect(parentPage).toHaveURL(/\/dashboard\/today$/);
       const original = await browserFetch(parentPage, "/api/family/features");

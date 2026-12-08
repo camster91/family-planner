@@ -13,11 +13,11 @@ import fs from "node:fs";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { pickupsMessages } from "../src/i18n/pickups";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { FIXTURE_EMAILS, FIXTURE_PASSWORD } from "../src/lib/fixtures/dataset";
 import { authFile } from "./support/env";
 import { expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 test.use({ storageState: authFile("parentA") });
 
@@ -171,7 +171,7 @@ for (const locale of ["en", "es"] as const) {
       context,
       baseURL,
     }, info) => {
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
         new URL(baseURL!).hostname,
       );
@@ -643,7 +643,7 @@ test("child and teen can coordinate pickups without parent delete controls", asy
     info.project.name !== "desktop-1366x768",
     "Member permission presentation is checked once; parent layout retains all six sizes.",
   );
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
     new URL(baseURL!).hostname,
   );

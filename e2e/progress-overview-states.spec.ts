@@ -11,11 +11,11 @@ import { ANALYTICS_SUMMARY_COVERAGE } from "../src/lib/analytics-summary-contrac
 import type { Browser, BrowserContext } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { authFile } from "./support/env";
 import { ownFeatureAudit } from "./support/feature-audit";
 import { browserFetch, browserSend, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 test.use({ storageState: authFile("parentA") });
 test.describe.configure({ mode: "serial" });
@@ -147,7 +147,7 @@ async function enableProgressFeatures(
   browser: Browser,
   baseURL: string | undefined,
 ): Promise<FeatureSetup> {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   assertLocalTarget(baseURL);
   const context = await browser.newContext({
     baseURL,
@@ -184,7 +184,7 @@ async function restoreProgressFeatures(
   baseURL: string | undefined,
   setup: FeatureSetup,
 ) {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   assertLocalTarget(baseURL);
   const context = await browser.newContext({
     baseURL,
@@ -219,7 +219,7 @@ test.afterAll(async ({ browser, baseURL }) => {
 });
 
 test.beforeEach(async ({ context, baseURL }) => {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   await guardNetwork(context, baseURL);
 });
 

@@ -6,6 +6,10 @@
  *   npm run dev:d1:reset    # wipe local D1/R2 state, migrate and reseed
  *   npm run dev:d1:setup    # migrate + seed only (no server)
  *   npm run dev:d1:smoke    # setup, start, check a few pages, stop (CI)
+ *   local-dev.mjs compute   # only the password-compute Worker (E2E server, e2e/support/serve.mjs)
+ *
+ * `--no-vars` leaves the production `vars` out of the generated config (only
+ * NEXT_PUBLIC_APP_URL), so E2E feature switches come from its own env.
  *
  * Everything is local: Wrangler always runs with `--local`, the generated
  * config has no account id and uses a fabricated database id, and state lives
@@ -60,7 +64,7 @@ const wranglerEnv = {
 }
 
 function usage() {
-  console.log('Usage: node scripts/cloudflare/local-dev.mjs <start|setup|reset|smoke> [--port 3000] [--reseed] [--anchor <ISO date>]')
+  console.log('Usage: node scripts/cloudflare/local-dev.mjs <start|setup|reset|smoke|compute> [--port 3000] [--reseed] [--anchor <ISO date>] [--no-vars]')
 }
 
 function argument(name) {
@@ -100,7 +104,7 @@ function parseJsonc(text) {
 
 function writeLocalConfig(port) {
   const production = parseJsonc(readFileSync(path.join(ROOT, 'wrangler.jsonc'), 'utf8'))
-  const vars = { ...production.vars, NEXT_PUBLIC_APP_URL: `http://localhost:${port}` }
+  const vars = { ...(process.argv.includes('--no-vars') ? {} : production.vars), NEXT_PUBLIC_APP_URL: `http://localhost:${port}` }
   // Only the bindings the app reads through getCloudflareContext in `next dev`.
   // No account_id, no production ids, no Worker entrypoint.
   const config = {
@@ -237,9 +241,8 @@ function stop(child) {
   }
 }
 
-async function startServers({ port, vars, quiet }) {
+async function startCompute({ quiet, detached = process.platform !== 'win32' }) {
   const stdio = quiet ? ['ignore', 'pipe', 'pipe'] : ['ignore', 'inherit', 'inherit']
-  const detached = process.platform !== 'win32'
   // The private password-compute Worker (bcrypt) runs as its own local
   // `wrangler dev`; the app reaches it through the dev registry by name.
   const computePort = await freePort()
@@ -260,6 +263,13 @@ async function startServers({ port, vars, quiet }) {
     stop(compute)
     throw error
   }
+  return { compute, computeLog }
+}
+
+async function startServers({ port, vars, quiet }) {
+  const stdio = quiet ? ['ignore', 'pipe', 'pipe'] : ['ignore', 'inherit', 'inherit']
+  const detached = process.platform !== 'win32'
+  const { compute, computeLog } = await startCompute({ quiet })
 
   log(`starting next dev on http://localhost:${port} (HEREWOVEN_STORAGE=d1)`)
   const appEnv = {
@@ -311,7 +321,7 @@ async function smoke(port, servers) {
 }
 
 const command = process.argv[2]
-if (!['start', 'setup', 'reset', 'smoke'].includes(command)) {
+if (!['start', 'setup', 'reset', 'smoke', 'compute'].includes(command)) {
   usage()
   process.exit(command === '--help' || command === '-h' ? 0 : 2)
 }
@@ -326,43 +336,60 @@ if (command === 'reset' || command === 'smoke') {
   reseed = true
 }
 
-try {
-  await setup({ port, reseed, anchor })
-} catch (error) {
-  console.error(`[dev:d1] setup failed: ${error.stderr || error.message}`)
-  process.exit(1)
-}
-if (command === 'setup' || command === 'reset') {
-  log('done. Start the app with: npm run dev:d1')
-  process.exit(0)
-}
-
-generateClients()
-const vars = writeLocalConfig(port)
-const servers = await startServers({ port, vars, quiet: command === 'smoke' })
-const shutdown = (code) => {
-  stop(servers.app)
-  stop(servers.compute)
-  process.exit(code)
-}
-process.on('SIGINT', () => shutdown(0))
-process.on('SIGTERM', () => shutdown(0))
-
-if (command === 'smoke') {
-  try {
-    await smoke(port, servers)
-    log('smoke passed')
-    shutdown(0)
-  } catch (error) {
-    console.error(`[dev:d1] smoke failed: ${error.message}`)
-    console.error(servers.appLog.join('').slice(-8000))
-    shutdown(1)
+if (command === 'compute') {
+  // Uses the config and state an earlier setup/reset wrote; runs until killed.
+  if (!existsSync(CONFIG)) {
+    console.error(`[dev:d1] no local config at ${CONFIG}; run setup or reset first`)
+    process.exit(1)
   }
+  // Not detached: the Worker stays in the caller's process group, so a
+  // supervisor that kills the group (Playwright's webServer) also stops it
+  // and the inherited stdout/stderr pipes close.
+  const { compute } = await startCompute({ quiet: false, detached: false })
+  log('password-compute Worker ready')
+  const end = (code) => { stop(compute); process.exit(code) }
+  process.on('SIGINT', () => end(0))
+  process.on('SIGTERM', () => end(0))
+  compute.on('exit', (code) => process.exit(code ?? 1))
 } else {
-  log('demo sign-in: parent.a@example.test / Fixture-Only-Passw0rd! (fake, local only)')
-  servers.app.on('exit', (code) => shutdown(code ?? 0))
-  servers.compute.on('exit', (code) => {
-    console.error(`[dev:d1] password-compute Worker exited (${code})`)
-    shutdown(1)
-  })
+  try {
+    await setup({ port, reseed, anchor })
+  } catch (error) {
+    console.error(`[dev:d1] setup failed: ${error.stderr || error.message}`)
+    process.exit(1)
+  }
+  if (command === 'setup' || command === 'reset') {
+    log('done. Start the app with: npm run dev:d1')
+    process.exit(0)
+  }
+
+  generateClients()
+  const vars = writeLocalConfig(port)
+  const servers = await startServers({ port, vars, quiet: command === 'smoke' })
+  const shutdown = (code) => {
+    stop(servers.app)
+    stop(servers.compute)
+    process.exit(code)
+  }
+  process.on('SIGINT', () => shutdown(0))
+  process.on('SIGTERM', () => shutdown(0))
+
+  if (command === 'smoke') {
+    try {
+      await smoke(port, servers)
+      log('smoke passed')
+      shutdown(0)
+    } catch (error) {
+      console.error(`[dev:d1] smoke failed: ${error.message}`)
+      console.error(servers.appLog.join('').slice(-8000))
+      shutdown(1)
+    }
+  } else {
+    log('demo sign-in: parent.a@example.test / Fixture-Only-Passw0rd! (fake, local only)')
+    servers.app.on('exit', (code) => shutdown(code ?? 0))
+    servers.compute.on('exit', (code) => {
+      console.error(`[dev:d1] password-compute Worker exited (${code})`)
+      shutdown(1)
+    })
+  }
 }

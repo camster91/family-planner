@@ -18,7 +18,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import pg from "pg";
+import { assertLocalE2ETarget, withDb } from "./support/db";
 import { bulkCookingMessages } from "../src/i18n/bulk-cooking";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { assistantEnglish, assistantSpanish } from "../src/i18n/assistant";
@@ -28,7 +28,6 @@ import { FEATURES } from "../src/lib/features";
 import { featureNavMeta } from "../src/lib/feature-nav-meta";
 import { MORE_FEATURE_KEYS } from "../src/lib/nav-items";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { ownFeatureAudit } from "./support/feature-audit";
@@ -81,9 +80,10 @@ const WEATHER_SNAPSHOT = {
   ],
 };
 
+// Rows as D1 returns them: booleans 0/1, timestamps Unix ms, JSON as text.
 type WeatherState = {
   family: {
-    weather_enabled: boolean;
+    weather_enabled: number;
     weather_latitude: number | null;
     weather_longitude: number | null;
     weather_label: string | null;
@@ -94,9 +94,9 @@ type WeatherState = {
     latitude: number;
     longitude: number;
     status: string;
-    payload: unknown;
-    fetched_at: Date;
-    updated_at: Date;
+    payload: string | null;
+    fetched_at: number;
+    updated_at: number;
   } | null;
 };
 
@@ -104,21 +104,12 @@ type Locale = "en" | "es";
 
 test.use({ storageState: authFile("parentA") });
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
-function dateKey(offset: number) {
+/** A date-only value (UTC midnight), stored by D1 as Unix milliseconds. */
+function dateOnly(offset: number) {
   const date = new Date(E2E_ANCHOR);
   date.setUTCDate(date.getUTCDate() + offset);
-  return date.toISOString().slice(0, 10);
+  date.setUTCHours(0, 0, 0, 0);
+  return date;
 }
 
 async function seedInventory() {
@@ -136,7 +127,7 @@ async function seedInventory() {
           A.family,
           name,
           location,
-          dateKey(days),
+          dateOnly(days),
           A.parent,
         ],
       );
@@ -183,7 +174,7 @@ async function setProductQualityWeather(enabled: boolean) {
   await withDb(async (db) => {
     if (!enabled) {
       await db.query(
-        `UPDATE "Family" SET weather_enabled = false, weather_latitude = NULL,
+        `UPDATE "Family" SET weather_enabled = 0, weather_latitude = NULL,
            weather_longitude = NULL, weather_label = NULL, weather_unit = 'celsius'
          WHERE id = $1`,
         [A.family],
@@ -194,7 +185,7 @@ async function setProductQualityWeather(enabled: boolean) {
       return;
     }
     await db.query(
-      `UPDATE "Family" SET weather_enabled = true, weather_latitude = $2,
+      `UPDATE "Family" SET weather_enabled = 1, weather_latitude = $2,
          weather_longitude = $3, weather_label = $4, weather_unit = 'celsius'
        WHERE id = $1`,
       [
@@ -247,9 +238,7 @@ async function restoreWeatherState(state: WeatherState) {
           state.cache.latitude,
           state.cache.longitude,
           state.cache.status,
-          state.cache.payload == null
-            ? null
-            : JSON.stringify(state.cache.payload),
+          state.cache.payload,
           state.cache.fetched_at,
           state.cache.updated_at,
         ],
@@ -476,7 +465,7 @@ async function preparePage(
   locale: Locale,
   info: TestInfo,
 ) {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(PROJECTS).toContain(info.project.name);
   await installLocalOnlyGuard(context);
   await setLocale(page, locale);

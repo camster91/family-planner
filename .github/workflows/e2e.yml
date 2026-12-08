@@ -41,8 +41,9 @@ jobs:
     name: E2E viewport shard (${{ matrix.group }})
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    # Each job owns a fresh service database and auth files. Keep one worker
-    # within a shard: existing specs deliberately mutate canonical fixtures.
+    # Each job owns fresh local D1/R2 state (e2e/support/serve.mjs migrates and
+    # seeds it on every server start; no database service) and auth files.
+    # Keep one worker within a shard: specs deliberately mutate canonical fixtures.
     strategy:
       fail-fast: false
       max-parallel: 6
@@ -50,25 +51,7 @@ jobs:
       # with full_suite (or update_snapshots, which needs every baseline) runs all six.
       matrix:
         include: ${{ fromJSON((inputs.full_suite == true || inputs.update_snapshots == true) && '[{"group":"phone-390","projects":"--project=phone-390x844"},{"group":"phone-430","projects":"--project=phone-430x932"},{"group":"portrait-tablet","projects":"--project=tablet-portrait-800x1280"},{"group":"fridge-landscape","projects":"--project=fridge-landscape-1280x800"},{"group":"large-tablet","projects":"--project=tablet-large-1920x1200"},{"group":"desktop","projects":"--project=desktop-1366x768"}]' || '[{"group":"desktop","projects":"--project=desktop-1366x768"}]') }}
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: postgres
-          # Disposable database for this isolated, ephemeral hosted job.
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: fp_e2e_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d fp_e2e_ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
-      # Loopback + disposable name: accepted by the fixture guard (src/lib/fixtures/guard.ts).
-      DATABASE_URL: postgresql://postgres@localhost:5432/fp_e2e_ci
-      FIXTURES_ALLOW: "1"
       NEXT_TELEMETRY_DISABLED: "1"
       RELEASE_SHA: ${{ github.sha }}
     steps:
@@ -92,16 +75,14 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Migrate database
-        run: node scripts/migrate.js
-
       - name: Build application
         run: npm run build
         env:
           SKIP_ENV_VALIDATION: "true"
           NODE_ENV: production
 
-      # Global setup seeds the fixtures (npm run fixtures:seed) before each run.
+      # The E2E server (e2e/support/serve.mjs) resets local D1, applies
+      # database/cloudflare migrations and seeds the fixtures on every start.
       # Explicit manual snapshot generation produces review artifacts only.
       # Ordinary PR/main runs retain the full acceptance journeys.
       - name: Journeys and accessibility smoke
@@ -194,25 +175,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     # Independent QA build: public static pages capture expansion at build time.
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: postgres
-          # Disposable database for this isolated, ephemeral hosted job.
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: fp_e2e_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d fp_e2e_ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+    # Local D1 state is recreated by e2e/support/serve.mjs for each server start.
     env:
-      # Loopback + disposable name: accepted by the fixture guard (src/lib/fixtures/guard.ts).
-      DATABASE_URL: postgresql://postgres@localhost:5432/fp_e2e_ci
-      FIXTURES_ALLOW: "1"
       NEXT_TELEMETRY_DISABLED: "1"
       I18N_PSEUDO_ENABLED: "1"
       DESIGN_GALLERY_ENABLED: "1"
@@ -237,9 +201,6 @@ jobs:
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
-
-      - name: Migrate database
-        run: node scripts/migrate.js
 
       - name: Build ordinary recovery application
         run: npm run build
@@ -290,23 +251,7 @@ jobs:
     name: Inventory ordinary and expanded QA
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: fp_e2e_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d fp_e2e_ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
-      DATABASE_URL: postgresql://postgres@localhost:5432/fp_e2e_ci
-      FIXTURES_ALLOW: "1"
       NEXT_TELEMETRY_DISABLED: "1"
       RELEASE_SHA: ${{ github.sha }}
     steps:
@@ -325,8 +270,6 @@ jobs:
         run: npx prisma generate
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
-      - name: Migrate database
-        run: node scripts/migrate.js
       # The stub is enabled only for the server runs, never for compilation.
       - name: Build ordinary inventory application
         run: npm run build
@@ -379,7 +322,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     # Each build mode retains every enabled/unavailable journey and its own
-    # disposable database. Sequential modes exceeded the unchanged job deadline.
+    # disposable local D1. Sequential modes exceeded the unchanged job deadline.
     strategy:
       fail-fast: false
       matrix:
@@ -388,23 +331,7 @@ jobs:
             expanded: "0"
           - mode: expanded
             expanded: "1"
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: fp_e2e_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d fp_e2e_ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
-      DATABASE_URL: postgresql://postgres@localhost:5432/fp_e2e_ci
-      FIXTURES_ALLOW: "1"
       NEXT_TELEMETRY_DISABLED: "1"
       RELEASE_SHA: ${{ github.sha }}
       I18N_PSEUDO_ENABLED: ${{ matrix.expanded }}
@@ -427,8 +354,6 @@ jobs:
         run: npx prisma generate
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
-      - name: Migrate database
-        run: node scripts/migrate.js
       # Synthetic availability is installed only in the guarded server child, never compilation.
       - name: Build ${{ matrix.mode }} Settings application
         run: npm run build
@@ -467,27 +392,10 @@ jobs:
     name: Email-free profile routine QA (six viewports)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    # This is a separate opt-in build and disposable database. It exercises
+    # This is a separate opt-in build and disposable local D1. It exercises
     # the real profile vertical only; ordinary journeys and visual baselines
     # remain owned by the jobs above.
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: fp_e2e_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d fp_e2e_ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
-      # Loopback + disposable name: accepted by the fixture guard.
-      DATABASE_URL: postgresql://postgres@localhost:5432/fp_e2e_ci
-      FIXTURES_ALLOW: "1"
       NEXT_TELEMETRY_DISABLED: "1"
       RELEASE_SHA: ${{ github.sha }}
       # These flags are intentionally scoped to this hosted disposable job.
@@ -511,8 +419,6 @@ jobs:
         run: npx prisma generate
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
-      - name: Migrate database
-        run: node scripts/migrate.js
       - name: Build profile routine application
         run: npm run build
         env:
@@ -547,27 +453,10 @@ jobs:
     name: Adopted Capture recovery QA (six viewports)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    # This is a separate opt-in build and disposable database. It exercises
+    # This is a separate opt-in build and disposable local D1. It exercises
     # the real owned Capture journal only; ordinary journeys and visual baselines
     # remain owned by the jobs above.
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: fp_e2e_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d fp_e2e_ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
-      # Loopback + disposable name: accepted by the fixture guard.
-      DATABASE_URL: postgresql://postgres@localhost:5432/fp_e2e_ci
-      FIXTURES_ALLOW: "1"
       NEXT_TELEMETRY_DISABLED: "1"
       RELEASE_SHA: ${{ github.sha }}
       # These flags are intentionally scoped to this hosted disposable job.
@@ -594,8 +483,6 @@ jobs:
         run: npx prisma generate
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
-      - name: Migrate database
-        run: node scripts/migrate.js
       - name: Build adopted review application
         run: npm run build
         env:

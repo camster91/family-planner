@@ -8,13 +8,13 @@ import type {
   TestInfo,
 } from "@playwright/test";
 import { test, expect } from "./support/test";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { authEntryMessages } from "../src/i18n/auth-entry";
 import { messages } from "../src/i18n";
 import {
   isPseudolocaleEnabled,
   pseudolocalizeTemplate,
 } from "../src/i18n/pseudo";
+import { assertLocalE2ETarget } from "./support/db";
 const expanded = isPseudolocaleEnabled(process.env);
 const projects = [
   "phone-390x844",
@@ -41,7 +41,7 @@ async function setup(
     !projects.includes(info.project.name),
     "Representative anonymous entry sizes",
   );
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
     new URL(baseURL).hostname,
   );

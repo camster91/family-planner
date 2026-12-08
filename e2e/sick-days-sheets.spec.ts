@@ -12,11 +12,11 @@ import fs from "node:fs";
 import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { authFile } from "./support/env";
 import { ownFeatureAudit } from "./support/feature-audit";
 import { browserFetch, browserSend, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const REPRESENTATIVE_PROJECTS = new Set(["phone-390x844", "desktop-1366x768"]);
@@ -322,7 +322,7 @@ for (const locale of ["en", "es"] as const) {
       !REPRESENTATIVE_PROJECTS.has(info.project.name),
       "Sick days rendered transport runs on the representative phone and desktop projects only",
     );
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     expect(LOOPBACK_HOSTS.has(new URL(baseURL!).hostname)).toBe(true);
     await setLocale(context, locale);
     const blockedWrites: string[] = [];

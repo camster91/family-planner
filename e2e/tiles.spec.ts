@@ -21,9 +21,8 @@
  * `device_writes_enabled` and calm-display minutes are reset afterwards.
  */
 import type { Browser, BrowserContext, Page, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { type E2EDb, bool, withDb } from "./support/db";
 import { FIXTURE_IDS, FIXTURE_PASSWORD } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { expect, test } from "./support/test";
 
@@ -45,18 +44,7 @@ const PIN = "246810";
 const PROJECTS = ["fridge-landscape-1280x800", "desktop-1366x768"];
 const TABLET_PROJECTS = ["fridge-landscape-1280x800"];
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
-async function removeRows(db: pg.Client) {
+async function removeRows(db: E2EDb) {
   await db.query(
     `DELETE FROM "Activity" WHERE family_id = $1 AND title LIKE $2`,
     [A.family, `%${CHORE}%`],
@@ -86,7 +74,7 @@ async function removeRows(db: pg.Client) {
   );
 }
 
-async function insertRows(db: pg.Client) {
+async function insertRows(db: E2EDb) {
   const old = new Date("2020-01-01T00:00:00Z");
   await db.query(
     `INSERT INTO "List" (id, family_id, name, type, created_by, created_at, updated_at)
@@ -106,7 +94,8 @@ async function insertRows(db: pg.Client) {
       A.family,
       CHORE,
       A.child,
-      E2E_ANCHOR.toISOString().slice(0, 10),
+      // Midnight UTC of the anchor day.
+      new Date(E2E_ANCHOR.toISOString().slice(0, 10)),
       A.parent,
       old,
     ],
@@ -120,10 +109,25 @@ async function row<T = Record<string, unknown>>(
   return withDb(async (db) => (await db.query(sql, params)).rows[0] as T);
 }
 
-const itemRow = () =>
-  row<{ checked: boolean; checked_by: string | null }>(
+const itemRow = async () => {
+  const item = await row<{ checked: number; checked_by: string | null }>(
     `SELECT checked, checked_by FROM "ListItem" WHERE id = $1`,
     [IDS.item],
+  );
+  return item && { checked: bool(item.checked), checked_by: item.checked_by };
+};
+const auditRows = async (type: string) =>
+  withDb(async (db) =>
+    (
+      await db.query<{ actor_user_id: string | null; metadata: string }>(
+        `SELECT actor_user_id, metadata FROM "DeviceAuditEvent"
+         WHERE family_id = $1 AND type = $2 ORDER BY created_at, rowid`,
+        [A.family, type],
+      )
+    ).rows.map((r) => ({
+      actor_user_id: r.actor_user_id,
+      metadata: JSON.parse(r.metadata),
+    })),
   );
 const choreRow = () =>
   row<{ status: string }>(`SELECT status FROM "Chore" WHERE id = $1`, [
@@ -389,16 +393,7 @@ test.describe("paired tablet", () => {
       await expect(choreToast).toContainText("A parent will check it.");
       await expect(tablet.locator("body")).not.toContainText(/\bXP\b|points/);
 
-      const audit = await withDb(
-        async (db) =>
-          (
-            await db.query(
-              `SELECT actor_user_id, metadata FROM "DeviceAuditEvent"
-             WHERE family_id = $1 AND type = 'device.member_action' ORDER BY created_at`,
-              [A.family],
-            )
-          ).rows,
-      );
+      const audit = await auditRows("device.member_action");
       expect(audit).toEqual([
         {
           actor_user_id: A.child,
@@ -499,25 +494,19 @@ test.describe("paired tablet", () => {
 
       const family = await row<{
         ambient_idle_minutes: number;
-        device_writes_enabled: boolean;
+        device_writes_enabled: number;
       }>(
         `SELECT ambient_idle_minutes, device_writes_enabled FROM "Family" WHERE id = $1`,
         [A.family],
       );
-      expect(family).toEqual({
+      expect({
+        ambient_idle_minutes: family?.ambient_idle_minutes,
+        device_writes_enabled: bool(family?.device_writes_enabled),
+      }).toEqual({
         ambient_idle_minutes: 10,
         device_writes_enabled: false,
       });
-      const audit = await withDb(
-        async (db) =>
-          (
-            await db.query(
-              `SELECT actor_user_id, metadata FROM "DeviceAuditEvent"
-             WHERE family_id = $1 AND type = 'device.elevated_action' ORDER BY created_at`,
-              [A.family],
-            )
-          ).rows,
-      );
+      const audit = await auditRows("device.elevated_action");
       expect(audit.map((a) => a.metadata.sections)).toEqual([
         ["display"],
         ["deviceWrites"],

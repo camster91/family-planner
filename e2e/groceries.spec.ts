@@ -4,16 +4,15 @@
  * Inserts one labelled Family A lunch today (`fx_e2e_groceries_meal`) linked
  * to the fixture recipe "Tomato soup" (4 servings, 8 tomatoes) for 8 people,
  * and deletes it, the rows it added and its idempotency records afterwards,
- * so seeded data and baselines are untouched. The same guard as global-setup
- * refuses production-like databases.
+ * so seeded data and baselines are untouched. Direct SQL only reaches the
+ * loopback E2E server's local D1.
  */
 import type { TestInfo } from "@playwright/test";
-import pg from "pg";
+import { type E2EDb, withDb } from "./support/db";
 import {
   FIXTURE_IDS,
   FIXTURE_LEGACY_MEAL_IDS,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { browserFetch, expect, test } from "./support/test";
 
@@ -31,18 +30,7 @@ function onlyOnSomeProjects(testInfo: TestInfo) {
   );
 }
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
-async function removeSpecRows(db: pg.Client) {
+async function removeSpecRows(db: E2EDb) {
   await db.query(`DELETE FROM "ListItem" WHERE source_key = $1`, [
     `meal:${MEAL_ID}`,
   ]);
@@ -79,9 +67,13 @@ test.describe("recipe ingredients to groceries: Family A parent", () => {
     onlyOnSomeProjects(testInfo);
     await withDb(async (db) => {
       await removeSpecRows(db);
-      // FamilyMeal.date is a date-only timestamp. Passing a JS Date lets pg
-      // apply the runner timezone and can shift midnight into yesterday.
-      const today = E2E_ANCHOR.toISOString().slice(0, 10);
+      // FamilyMeal.date is a date-only timestamp: UTC midnight in Unix ms,
+      // as the fixtures store it, never the runner's local midnight.
+      const today = Date.UTC(
+        E2E_ANCHOR.getUTCFullYear(),
+        E2E_ANCHOR.getUTCMonth(),
+        E2E_ANCHOR.getUTCDate(),
+      );
       await db.query(
         `INSERT INTO "FamilyMeal" (id, family_id, date, meal_type, recipe_name, recipe_id, servings, created_by)
          VALUES ($1, $2, $3, 'lunch', 'Tomato soup', $4, 8, $5)`,

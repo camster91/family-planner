@@ -27,12 +27,12 @@ import {
   FIXTURE_EMAILS,
   FIXTURE_PASSWORD,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { LOCALE_STORAGE_KEY, messages } from "../src/i18n";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { ownFeatureAudit } from "./support/feature-audit";
 import { browserFetch, browserSend, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const PROJECTS = new Set([
   "phone-390x844",
@@ -641,7 +641,7 @@ for (const locale of ["en", "es"] as const) {
         !PROJECTS.has(info.project.name),
         "Wishlist evidence runs at the six representative responsive sizes",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       expect(LOOPBACK_HOSTS.has(new URL(baseURL!).hostname)).toBe(true);
 
       const copy = COPY[locale];

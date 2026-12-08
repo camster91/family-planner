@@ -145,11 +145,11 @@ export default defineConfig({
       JWT_SECRET: process.env.JWT_SECRET || E2E_DEFAULT_JWT_SECRET,
       NEXT_TELEMETRY_DISABLED: "1",
       // `next start` is a production server, which must name its database
-      // explicitly (src/lib/storage-backend.ts). The browser suite runs on the
-      // CI PostgreSQL service unless a job chooses otherwise.
-      HEREWOVEN_STORAGE: process.env.HEREWOVEN_STORAGE || "postgres",
-      // Real upload journeys need a writable, disposable root. Never fall back
-      // to the production /data volume on a fresh unprivileged CI runner.
+      // explicitly (src/lib/storage-backend.ts). The browser suite runs on
+      // local D1 + R2 (e2e/support/serve.mjs), like production.
+      HEREWOVEN_STORAGE: process.env.HEREWOVEN_STORAGE || "d1",
+      // Postgres-only upload root; D1 uploads go to the local R2 bucket.
+      // Never fall back to a production /data volume on a CI runner.
       UPLOAD_DIR: path.resolve(outputDir, "uploads"),
       // Shared-device mode (#241, e2e/device.spec.ts). Only requests that
       // carry device cookies behave differently, and no other spec sends one.

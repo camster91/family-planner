@@ -15,9 +15,8 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import type { TestInfo } from "@playwright/test";
-import pg from "pg";
+import { type E2EDb, withDb } from "./support/db";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { authFile } from "./support/env";
 import { browserFetch, expect, test } from "./support/test";
 
@@ -37,18 +36,9 @@ function onlyOnSomeProjects(testInfo: TestInfo) {
   );
 }
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
+const HOUR_MS = 60 * 60 * 1000;
 
-async function removeSpecRows(db: pg.Client) {
+async function removeSpecRows(db: E2EDb) {
   await db.query(`DELETE FROM "AuditLog" WHERE "id" = ANY($1)`, [
     Object.values(IDS),
   ]);
@@ -57,9 +47,10 @@ async function removeSpecRows(db: pg.Client) {
 test.beforeAll(async () => {
   await withDb(async (db) => {
     await removeSpecRows(db);
+    // created_at is Unix ms in D1; $9 is the row's age in milliseconds.
     const insert = `INSERT INTO "AuditLog"
       ("id", "family_id", "actor_user_id", "actor_kind", "action", "target_type", "target_id", "summary", "created_at")
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() - $9::interval)`;
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() - $9)`;
     await db.query(insert, [
       IDS.aFeature,
       A.family,
@@ -69,7 +60,7 @@ test.beforeAll(async () => {
       "feature",
       "wishlist",
       "Turned on Wishlist",
-      "1 hour",
+      HOUR_MS,
     ]);
     await db.query(insert, [
       IDS.aTablet,
@@ -80,7 +71,7 @@ test.beforeAll(async () => {
       "family",
       A.family,
       "Changed the Today board settings: calm display",
-      "2 hours",
+      2 * HOUR_MS,
     ]);
     await db.query(insert, [
       IDS.bCanary,
@@ -91,7 +82,7 @@ test.beforeAll(async () => {
       "feature",
       "wishlist",
       "Family B canary change",
-      "1 hour",
+      HOUR_MS,
     ]);
   });
 });

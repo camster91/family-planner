@@ -11,17 +11,16 @@
  * offline tick stays in its section and syncs, and the trip records its
  * section; the child moves an item but has no switch (403 from the API); a
  * Family B parent cannot move a Family A row. Overrides named "e2e aisles …"
- * and the ingredient's section are cleared before and after. The fixture
- * guard refuses production-like databases.
+ * and the ingredient's section are cleared before and after. Direct SQL only
+ * reaches the loopback E2E server's local D1.
  */
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { type E2EDb, withDb } from "./support/db";
 import {
   FIXTURE_IDS,
   FIXTURE_LEGACY_MEAL_IDS,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { authFile } from "./support/env";
 import { goOffline, goOnline } from "./support/network";
 import { browserSend, expect, test } from "./support/test";
@@ -41,18 +40,7 @@ const IDS = {
   tomSoup: "fx_e2e_aisles_tom_soup",
 };
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
-async function removeSpecRows(db: pg.Client) {
+async function removeSpecRows(db: E2EDb) {
   // Trips cascade with the list; items too.
   await db.query(`DELETE FROM "List" WHERE id = $1`, [IDS.list]);
   await db.query(
@@ -64,7 +52,7 @@ async function removeSpecRows(db: pg.Client) {
   ]);
 }
 
-async function insertSpecRows(db: pg.Client) {
+async function insertSpecRows(db: E2EDb) {
   const now = new Date();
   await db.query(
     `INSERT INTO "List" (id, family_id, name, type, created_by, created_at, updated_at)
@@ -137,6 +125,9 @@ const row = (page: Page, id: string) =>
 
 async function openList(page: Page) {
   await page.goto(`/dashboard/lists/${IDS.list}`);
+  // A streamed server copy of the page can sit in the DOM (hidden) for a moment
+  // after load; wait until only the live copy remains before strict locators.
+  await expect(page.getByTestId("section-sort")).toHaveCount(1);
   await expect(page.getByTestId("section-sort")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }
@@ -369,14 +360,15 @@ test.describe("store sections: Family A parent", () => {
     await expect(
       dairy.getByRole("checkbox", { name: /E2E aisles milk/ }),
     ).toHaveAttribute("aria-checked", "true");
-    const trips = await withDb(
-      async (db) =>
-        (
-          await db.query(
-            `SELECT sections FROM "GroceryShoppingSession" WHERE list_id = $1`,
-            [IDS.list],
-          )
-        ).rows,
+    const trips = await withDb(async (db) =>
+      (
+        await db.query(
+          `SELECT sections FROM "GroceryShoppingSession" WHERE list_id = $1`,
+          [IDS.list],
+        )
+      ).rows.map((trip) => ({
+        sections: JSON.parse(String(trip.sections)) as unknown,
+      })),
     );
     expect(trips).toEqual([{ sections: ["dairy_eggs"] }]);
   });

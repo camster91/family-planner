@@ -21,11 +21,10 @@ import type {
   Page,
   TestInfo,
 } from "@playwright/test";
-import pg from "pg";
+import { assertLocalE2ETarget, withDb } from "./support/db";
 import { choreFormMessages } from "../src/i18n/chore-forms";
 import { choreScheduleMessages } from "../src/i18n/chore-schedule";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { E2E_ANCHOR, E2E_TIMEZONE, authFile } from "./support/env";
 import { browserFetch, browserSend, expect, test } from "./support/test";
@@ -46,17 +45,6 @@ const MUTATING_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 type Locale = (typeof LOCALES)[number];
 
 test.use({ storageState: authFile("parentA"), timezoneId: E2E_TIMEZONE });
-
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
 
 function anchorDay(offsetDays = 0) {
   return new Date(
@@ -208,15 +196,16 @@ async function insertCompletedHistory(
       `INSERT INTO "Chore"
        (id, family_id, title, points, assigned_to, due_date, status, frequency,
         difficulty, created_by, created_at, completed_at, recurrence_id, is_template)
-       VALUES ($1, $2, $3, 10, $4, $5, 'completed', 'once', 'easy', $6, $7, $5, $8, false)`,
+       VALUES ($1, $2, $3, 10, $4, $5, 'completed', 'once', 'easy', $6, $7, $5, $8, 0)`,
+      // D1 timestamps are Unix ms; db.ts sends each Date as ms.
       [
         historyId,
         A.family,
         title,
         A.child,
-        anchorDay(-7).toISOString(),
+        anchorDay(-7),
         A.parent,
-        E2E_ANCHOR.toISOString(),
+        E2E_ANCHOR,
         anchorId,
       ],
     ),
@@ -245,13 +234,19 @@ async function cleanupOwned(
       );
     }
     await db.query(
-      `DELETE FROM "Activity" WHERE family_id = $1 AND title LIKE ANY($2::text[])`,
+      `DELETE FROM "Activity"
+        WHERE family_id = $1
+          AND EXISTS (
+            SELECT 1 FROM json_each($2) AS pattern WHERE title LIKE pattern.value
+          )`,
       [A.family, titles.map((title) => `%${title}%`)],
     );
     await db.query(
       `DELETE FROM "Notification"
         WHERE user_id IN (SELECT id FROM "User" WHERE family_id = $1)
-          AND message LIKE ANY($2::text[])`,
+          AND EXISTS (
+            SELECT 1 FROM json_each($2) AS pattern WHERE message LIKE pattern.value
+          )`,
       [A.family, titles.map((title) => `%${title}%`)],
     );
     const remaining = await db.query<{ id: string }>(
@@ -362,7 +357,7 @@ for (const locale of LOCALES) {
         !PROJECTS.includes(info.project.name as (typeof PROJECTS)[number]),
         "Lifecycle journey runs at all six representative responsive sizes",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
         new URL(baseURL!).hostname,
       );

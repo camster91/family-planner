@@ -15,7 +15,6 @@ import {
   FIXTURE_IDS,
   FIXTURE_LONG_TEXT,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import {
   navigationMessages,
   type NavigationMessage,
@@ -25,6 +24,7 @@ import {
   isPseudolocaleEnabled,
   pseudolocalizeTemplate,
 } from "../src/i18n/pseudo";
+import { assertLocalE2ETarget } from "./support/db";
 const expanded = isPseudolocaleEnabled(process.env);
 const projects = [
   "phone-390x844",
@@ -105,7 +105,7 @@ for (const role of ["parent", "teen", "child"] as const)
         !projects.includes(info.project.name),
         "Representative existing role-navigation viewports",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
         new URL(baseURL!).hostname,
       );
@@ -410,7 +410,7 @@ test.describe("Explore feature shortcut", () => {
   test("opens the feature hub without passing through Family", async ({
     page,
   }, info) => {
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     await page.goto("/dashboard/today");
     const viewport = page.viewportSize()!;
     const primaryNav =

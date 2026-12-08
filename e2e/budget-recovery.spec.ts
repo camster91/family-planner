@@ -13,9 +13,9 @@ import type { BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { budgetMessages } from "../src/i18n/budget";
 import { FIXTURE_EMAILS, FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const PROJECTS = ["desktop-1366x768", "phone-390x844"] as const;
 const FIXTURE_DATE = E2E_ANCHOR.toISOString().slice(0, 10);
@@ -464,7 +464,7 @@ for (const locale of ["en", "es"] as const) {
         !PROJECTS.includes(info.project.name as (typeof PROJECTS)[number]),
         "Budget transport recovery runs on the smallest phone and support desktop; the real budget overview retains all six responsive projects.",
       );
-      assertFixtureTargetAllowed(process.env);
+      assertLocalE2ETarget();
       expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
         new URL(baseURL!).hostname,
       );

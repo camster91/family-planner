@@ -11,9 +11,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { randomUUID } from "node:crypto";
 import type { Locator, Page, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { type E2EDb, assertLocalE2ETarget, withDb } from "./support/db";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { kidHomeMessages } from "../src/i18n/kid-home";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
@@ -61,7 +60,7 @@ function utcDay(offset: number) {
       E2E_ANCHOR.getUTCMonth(),
       E2E_ANCHOR.getUTCDate() + offset,
     ),
-  ).toISOString();
+  );
 }
 
 function copy(
@@ -74,18 +73,7 @@ function copy(
   );
 }
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
-async function cleanup(db: pg.Client) {
+async function cleanup(db: E2EDb) {
   await db.query(`DELETE FROM "Chore" WHERE id = ANY($1::text[])`, [ALL_IDS]);
   await db.query(
     `DELETE FROM "Activity" WHERE family_id = $1 AND title LIKE $2`,
@@ -122,7 +110,7 @@ async function seedRows() {
         routine: routineName,
         order: 2,
         notes: null,
-        completedAt: E2E_ANCHOR.toISOString(),
+        completedAt: E2E_ANCHOR,
         verifiedAt: null,
       },
       {
@@ -134,8 +122,8 @@ async function seedRows() {
         routine: routineName,
         order: 3,
         notes: null,
-        completedAt: E2E_ANCHOR.toISOString(),
-        verifiedAt: E2E_ANCHOR.toISOString(),
+        completedAt: E2E_ANCHOR,
+        verifiedAt: E2E_ANCHOR,
       },
       {
         id: IDS.catchup,
@@ -190,7 +178,7 @@ async function seedRows() {
           row.due,
           row.status,
           A.parent,
-          E2E_ANCHOR.toISOString(),
+          E2E_ANCHOR,
           row.icon,
           row.routine,
           row.order,
@@ -208,7 +196,7 @@ async function configureContext(
   locale: Locale,
   baseURL: string | undefined,
 ) {
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(baseURL).toBeTruthy();
   expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
     new URL(baseURL!).hostname,

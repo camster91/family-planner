@@ -12,11 +12,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { isFeatureEnabled, type FamilyFeatures } from "../src/lib/features";
 import { FIXTURE_EMAILS, FIXTURE_PASSWORD } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { browserFetch, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const PROJECTS = new Set([
@@ -392,7 +392,7 @@ test("parent, teen and child Analytics assistant discovery obey effective role g
     !PROJECTS.has(info.project.name),
     "Analytics assistant proof runs at the six representative sizes",
   );
-  assertFixtureTargetAllowed(process.env);
+  assertLocalE2ETarget();
   expect(baseURL).toBeTruthy();
   expect(LOOPBACK_HOSTS.has(new URL(baseURL!).hostname)).toBe(true);
 

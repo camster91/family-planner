@@ -11,7 +11,7 @@
  * labelled rows into Family A (ids `fx_e2e_fridge_*`) before the tests and
  * deletes them afterwards. It also inserts parent-only "canary" rows (budget,
  * medical, address, private message) whose text must never reach the board.
- * The same guard as global-setup refuses production-like databases.
+ * Direct SQL only reaches the loopback E2E server's local D1.
  *
  * Weather (#262) never touches the network here: households default to off,
  * and the weather tests turn Family A on together with a fresh, spec-owned
@@ -21,14 +21,13 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import type { Page, TestInfo } from "@playwright/test";
-import pg from "pg";
+import { bool, type E2EDb, withDb } from "./support/db";
 import {
   FIXTURE_EMAILS,
   FIXTURE_IDS,
   FIXTURE_LONG_TEXT,
   FIXTURE_PASSWORD,
 } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { E2E_ANCHOR, authFile } from "./support/env";
 import { goOffline, goOnline } from "./support/network";
 import { expect, test } from "./support/test";
@@ -81,17 +80,6 @@ const CANARIES = [
   FIXTURE_LONG_TEXT.description,
 ];
 
-async function withDb<T>(fn: (db: pg.Client) => Promise<T>): Promise<T> {
-  assertFixtureTargetAllowed(process.env);
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    return await fn(db);
-  } finally {
-    await db.end();
-  }
-}
-
 /** Coarse place and cached forecast for the weather tests (#262). */
 const WEATHER_PLACE = {
   label: "Toronto, Ontario, Canada",
@@ -122,7 +110,7 @@ const WEATHER_SNAPSHOT = {
   ],
 };
 
-async function enableWeather(db: pg.Client) {
+async function enableWeather(db: E2EDb) {
   await db.query(
     `UPDATE "Family" SET weather_enabled = true, weather_latitude = $2, weather_longitude = $3,
        weather_label = $4, weather_unit = 'celsius' WHERE id = $1`,
@@ -136,7 +124,7 @@ async function enableWeather(db: pg.Client) {
   await seedWeatherCache(db);
 }
 
-async function seedWeatherCache(db: pg.Client) {
+async function seedWeatherCache(db: E2EDb) {
   await db.query(
     `INSERT INTO "WeatherCache" (family_id, latitude, longitude, status, payload, fetched_at, updated_at)
      VALUES ($1, $2, $3, 'ok', $4, $5, now())
@@ -151,7 +139,7 @@ async function seedWeatherCache(db: pg.Client) {
   );
 }
 
-async function disableWeather(db: pg.Client) {
+async function disableWeather(db: E2EDb) {
   await db.query(
     `UPDATE "Family" SET weather_enabled = false, weather_latitude = NULL, weather_longitude = NULL,
        weather_label = NULL, weather_unit = 'celsius' WHERE id = $1`,
@@ -182,19 +170,17 @@ const USE_SOON_ROWS: Array<[string, string, string, number]> = [
 ];
 const INVENTORY_CANARY_B = "FRIDGE-CANARY-B-INVENTORY";
 
-const dayKey = (days: number) => dateOnly(days).toISOString().slice(0, 10);
-
-async function removeBoardInventory(db: pg.Client) {
+async function removeBoardInventory(db: E2EDb) {
   await db.query(`DELETE FROM "InventoryItem" WHERE id LIKE $1`, [
     `${INVENTORY_PREFIX}%`,
   ]);
   await db.query(
-    `UPDATE "Family" SET features = features - 'inventory' WHERE id = $1 AND features IS NOT NULL`,
+    `UPDATE "Family" SET features = json_remove(features, '$.inventory') WHERE id = $1 AND features IS NOT NULL`,
     [A.family],
   );
 }
 
-async function addBoardInventory(db: pg.Client) {
+async function addBoardInventory(db: E2EDb) {
   await removeBoardInventory(db);
   for (const [suffix, name, location, days] of USE_SOON_ROWS) {
     await db.query(
@@ -205,7 +191,7 @@ async function addBoardInventory(db: pg.Client) {
         A.family,
         name,
         location,
-        dayKey(days),
+        dateOnly(days),
         A.parent,
       ],
     );
@@ -214,7 +200,7 @@ async function addBoardInventory(db: pg.Client) {
   await db.query(
     `INSERT INTO "InventoryItem" (id, family_id, name, location, expires_on, date_kind, added_by)
      VALUES ($1, $2, 'Old prawns', 'fridge', $3, 'use_by', $4)`,
-    [INVENTORY_PREFIX + "a_prawns", A.family, dayKey(-1), A.parent],
+    [INVENTORY_PREFIX + "a_prawns", A.family, dateOnly(-1), A.parent],
   );
   // Another household's item, due today: must never reach Family A's board.
   await db.query(
@@ -224,19 +210,19 @@ async function addBoardInventory(db: pg.Client) {
       INVENTORY_PREFIX + "b_canary",
       FIXTURE_IDS.familyB.family,
       INVENTORY_CANARY_B,
-      dayKey(0),
+      dateOnly(0),
     ],
   );
 }
 
-async function setBoardInventoryFeature(db: pg.Client) {
+async function setBoardInventoryFeature(db: E2EDb) {
   await db.query(
     `UPDATE "Family" SET features = COALESCE(features, '{}'::jsonb) || '{"inventory":true}'::jsonb WHERE id = $1`,
     [A.family],
   );
 }
 
-async function removeSpecRows(db: pg.Client) {
+async function removeSpecRows(db: E2EDb) {
   await disableWeather(db);
   await removeBoardInventory(db);
   // Children before parents; every id is spec-owned.
@@ -296,7 +282,7 @@ test.beforeAll(async () => {
       await db.query(
         `INSERT INTO "FamilyMeal" (id, family_id, date, meal_type, recipe_name, notes, cook_id, created_by, created_at)
          VALUES ($1, $2, $3, 'dinner', $4, 'FRIDGE-CANARY-MEAL-NOTE', $5, $5, $6)`,
-        [id, A.family, dateOnly(days).toISOString(), recipe, A.parent, now],
+        [id, A.family, dateOnly(days), recipe, A.parent, now],
       );
     }
     await db.query(
@@ -316,7 +302,7 @@ test.beforeAll(async () => {
     );
     await db.query(
       `INSERT INTO "Message" (id, family_id, sender_id, content, attachments, read_by, created_at)
-       VALUES ($1, $2, $3, 'FRIDGE-CANARY-PRIVATE-MESSAGE', '{}', '{}', $4)`,
+       VALUES ($1, $2, $3, 'FRIDGE-CANARY-PRIVATE-MESSAGE', '[]', '[]', $4)`,
       [IDS.message, A.family, A.parent, now],
     );
   });
@@ -929,9 +915,10 @@ test.describe("Today board: Family A parent", () => {
       "The by-person fridge layout is for tablet sizes.",
     );
     const updated = await withDb((db) =>
-      db.query(`UPDATE "Family" SET board_view = 'people' WHERE id = $1`, [
-        A.family,
-      ]),
+      db.query(
+        `UPDATE "Family" SET board_view = 'people' WHERE id = $1 RETURNING id`,
+        [A.family],
+      ),
     );
     // A silent no-op update would leave the cards and hide a real failure.
     expect(updated.rowCount).toBe(1);
@@ -1218,7 +1205,10 @@ test.describe("Today board: Family A parent", () => {
             )
           ).rows[0],
       );
-      expect(stored).toEqual({
+      expect({
+        ...stored,
+        weather_enabled: bool(stored.weather_enabled),
+      }).toEqual({
         weather_enabled: true,
         weather_latitude: WEATHER_PLACE.latitude,
         weather_longitude: WEATHER_PLACE.longitude,
@@ -1291,9 +1281,10 @@ test.describe("Today board: Family A parent", () => {
       "Fridge baselines are kept for the tablet sizes only.",
     );
     const updated = await withDb((db) =>
-      db.query(`UPDATE "Family" SET board_view = 'people' WHERE id = $1`, [
-        A.family,
-      ]),
+      db.query(
+        `UPDATE "Family" SET board_view = 'people' WHERE id = $1 RETURNING id`,
+        [A.family],
+      ),
     );
     expect(updated.rowCount).toBe(1);
     try {

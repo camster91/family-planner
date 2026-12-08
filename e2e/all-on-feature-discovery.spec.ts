@@ -18,12 +18,12 @@ import {
 import { moreMessages } from "../src/i18n/more";
 import type { Locale } from "../src/i18n/types";
 import { FIXTURE_IDS } from "../src/lib/fixtures/dataset";
-import { assertFixtureTargetAllowed } from "../src/lib/fixtures/guard";
 import { LOCALE_STORAGE_KEY } from "../src/i18n";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";
 import { authFile } from "./support/env";
 import { ownFeatureAudit } from "./support/feature-audit";
 import { browserFetch, browserSend, expect, test } from "./support/test";
+import { assertLocalE2ETarget } from "./support/db";
 
 const ALL_ON: FamilyFeatures = Object.fromEntries(
   FEATURES.map((feature) => [feature.key, true]),
@@ -458,7 +458,7 @@ for (const locale of ["en", "es"] as const) {
     context,
     baseURL,
   }, info) => {
-    assertFixtureTargetAllowed(process.env);
+    assertLocalE2ETarget();
     expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
       new URL(baseURL!).hostname,
     );
