@@ -164,10 +164,11 @@ jobs:
       - name: Format check
         run: npm run format:check
 
-      # The *.d1.test.ts suites run in their own step below.
+      # The *.d1.test.ts suites run in their own step below. Four workers, as
+      # npm test runs locally; the Postgres-backed suites run in later steps.
       - name: Test
         run: >-
-          npm test -- --ci --runInBand --no-watchman
+          npm test -- --ci --maxWorkers=4 --no-watchman
           --testPathIgnorePatterns /node_modules/ "\.d1\.test\.ts$"
         env:
           CI: "true"
@@ -176,9 +177,10 @@ jobs:
       # database/cloudflare migrations on in-memory node:sqlite behind the D1
       # binding adapter in src/__tests__/helpers/d1-harness.ts. No Postgres.
       # Needs the generated D1 read client (npm run typecheck generates it).
+      # Each file gets its own in-memory database, so files run in parallel.
       - name: Test database-backed routes and libraries on D1
         run: >-
-          npx jest --ci --runInBand --no-watchman
+          npx jest --ci --maxWorkers=4 --no-watchman
           --testPathPattern "\.d1\.test\.ts$"
         env:
           CI: "true"
@@ -302,9 +304,6 @@ jobs:
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
 
-      - name: Build application
-        run: npm run build
-        env:
-          SKIP_ENV_VALIDATION: "true"
-          NODE_ENV: production
-          DATABASE_URL: postgresql://placeholder@localhost:5432/placeholder
+      # No separate Next.js build here: the Cloudflare build job in e2e.yml
+      # builds the production Worker (which includes the Next build) on every
+      # pull request and main push.
