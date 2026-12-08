@@ -281,13 +281,7 @@ function MessagesContent() {
     }
   }, [retireThread])
 
-  const loadData = useCallback(async () => {
-    if (retired.current) return
-    const request = ++latestLoadRef.current
-    latestAbort.current?.abort()
-    const controller = new AbortController()
-    latestAbort.current = controller
-    latestLoadPendingRef.current = true
+  const readLatest = useCallback(async (request: number, controller: AbortController) => {
     try {
       const result = await readChatPage(`/api/messages?paging=keyset-v1&limit=${PAGE_SIZE}`, controller.signal)
       const res = result.response
@@ -325,10 +319,20 @@ function MessagesContent() {
     }
   }, [markMessagesRead, retireThread])
 
+  const loadData = useCallback(() => {
+    if (retired.current) return
+    const request = ++latestLoadRef.current
+    latestAbort.current?.abort()
+    const controller = new AbortController()
+    latestAbort.current = controller
+    latestLoadPendingRef.current = true
+    void readLatest(request, controller)
+  }, [readLatest])
+
   useEffect(() => {
-    void loadData()
+    loadData()
     const interval = setInterval(() => {
-      if (!latestLoadPendingRef.current) void loadData()
+      if (!latestLoadPendingRef.current) loadData()
     }, 5000)
     return () => {
       clearInterval(interval)
@@ -628,7 +632,7 @@ function MessagesContent() {
               </div>
               <button
                 type="button"
-                onClick={() => { setLoading(true); void loadData() }}
+                onClick={() => { setLoading(true); loadData() }}
                 disabled={loading}
                 className="btn-tinted min-h-[44px] min-w-[44px]"
               >

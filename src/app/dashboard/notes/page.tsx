@@ -144,12 +144,14 @@ function NotesPageInner() {
   const [recoveredEntry, setRecoveredEntry] = React.useState<NoteEntry | null>(null)
   const [recoveryAttempt, retryRecoveryInitialization] = React.useState(0)
   const recoveryLock = React.useRef(false)
+  // Render reads this mirror of recoveryLock (an explicit storage repair).
+  const [repairingRecovery, setRepairingRecovery] = React.useState(false)
   const saveButtonRef = React.useRef<HTMLButtonElement>(null)
   const repairButtonRef = React.useRef<HTMLButtonElement>(null)
   // Keep browser Back on this route while a note save/delete or explicit storage repair is in flight.
   // Dialog dismissal is disabled separately so Escape/backdrop/close cannot
   // clear a draft before the server answers.
-  usePendingFormNavigationController(saving || (recoveryState === 'loading' && recoveryLock.current))
+  usePendingFormNavigationController(saving || (recoveryState === 'loading' && repairingRecovery))
   // Why the last save/delete failed; shown in the modal, which stays open.
   const [modalError, setModalError] = React.useState<MutationError | null>(null)
 
@@ -162,20 +164,22 @@ function NotesPageInner() {
     setFormTitle(''); setFormBody(''); setFormColor('yellow'); setModalError(null); setNotice(null)
   }, [])
 
-  const fetchNotes = React.useCallback(async (
-    preserveError = false,
-    cursor: string | null = null,
-    trail: Array<string | null> = [],
-  ) => {
-    const generation = ++readGeneration.current
+  const beginNotesRead = React.useCallback((cursor: string | null, trail: Array<string | null>) => {
     activeRead.current?.abort()
     const controller = new AbortController()
     activeRead.current = controller
     retryPage.current = { cursor, trail: [...trail] }
+    return controller
+  }, [])
+  // The caller shows the loading state; the first read starts already loading.
+  const readNotes = React.useCallback(async (
+    generation: number,
+    controller: AbortController,
+    cursor: string | null,
+    trail: Array<string | null>,
+  ) => {
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      setLoading(true)
-      if (!preserveError) setError(null)
       const params = new URLSearchParams({ limit: String(NOTE_PAGE_SIZE) })
       if (cursor !== null) params.set('cursor', cursor)
       // The deadline includes body reading, even if a transport ignores abort.
@@ -250,14 +254,25 @@ function NotesPageInner() {
       }
     }
   }, [clearPersonalSurface])
+  const fetchNotes = React.useCallback((
+    preserveError = false,
+    cursor: string | null = null,
+    trail: Array<string | null> = [],
+  ) => {
+    const generation = ++readGeneration.current
+    const controller = beginNotesRead(cursor, trail)
+    setLoading(true)
+    if (!preserveError) setError(null)
+    return readNotes(generation, controller, cursor, trail)
+  }, [beginNotesRead, readNotes])
 
   React.useEffect(() => {
-    void fetchNotes()
+    void readNotes(++readGeneration.current, beginNotesRead(null, []), null, [])
     return () => {
       ++readGeneration.current
       activeRead.current?.abort()
     }
-  }, [fetchNotes])
+  }, [beginNotesRead, readNotes])
 
   React.useEffect(() => {
     if (modalState === null && (notice || error === 'household')) headingRef.current?.focus()
@@ -276,10 +291,17 @@ function NotesPageInner() {
     if (rows[0]) setCreateHeld(true)
     setRecoveryState('ready')
   }, [])
+  // A new recovery target (or a retry) shows its state from this render;
+  // the effect below opens the journal.
+  const [shownRecovery, setShownRecovery] = React.useState({ target: recoveryTarget, attempt: recoveryAttempt })
+  if (shownRecovery.target !== recoveryTarget || shownRecovery.attempt !== recoveryAttempt) {
+    setShownRecovery({ target: recoveryTarget, attempt: recoveryAttempt })
+    if (!recoveryTarget) { setRecoveredEntry(null); setRecoveryState('off') }
+    else setRecoveryState('loading')
+  }
   React.useEffect(() => {
-    if (!recoveryTarget) { recoveryJournal.current = null; setRecoveredEntry(null); setRecoveryState('off'); return }
+    if (!recoveryTarget) { recoveryJournal.current = null; return }
     let active = true
-    setRecoveryState('loading')
     void (async () => {
       try {
         const recoveryApi = await import('@/lib/note-create-recovery-browser')
@@ -312,14 +334,14 @@ function NotesPageInner() {
     if (recoveryLock.current || mutationLock.current) return
     const journal = recoveryJournal.current
     if (!journal) { retryRecoveryInitialization(value => value + 1); return }
-    recoveryLock.current = true; setRecoveryState('loading')
+    recoveryLock.current = true; setRepairingRecovery(true); setRecoveryState('loading')
     try {
       const rows = journal.hasUncertainStorage() ? await journal.recoverStorage() : await journal.initialize()
       adoptRecoveredRows(rows)
       if (!rows.length && pendingCreate.current?.terminal) await finishCreate(pendingCreate.current.terminal)
     } catch (cause) {
       if (isRecoveryOwnerChange(cause)) { clearPersonalSurface(); setError('load') } else setRecoveryState('blocked')
-    } finally { recoveryLock.current = false }
+    } finally { recoveryLock.current = false; setRepairingRecovery(false) }
   }
 
   const openAddModal = () => {
