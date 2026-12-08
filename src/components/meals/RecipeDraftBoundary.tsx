@@ -66,9 +66,11 @@ export function RecipeDraftBoundary(
     router = useRouter();
   const recoveryText = useReviewRecoveryText();
   const recoveryTextRef = React.useRef(recoveryText);
-  recoveryTextRef.current = recoveryText;
   const callbacks = React.useRef(props);
-  callbacks.current = props;
+  React.useLayoutEffect(() => {
+    recoveryTextRef.current = recoveryText;
+    callbacks.current = props;
+  });
   const originalRecipeOwner = React.useRef(props.expectedRecipeOwner ? Object.freeze({ ...props.expectedRecipeOwner }) : null);
   const inspectRecipeReceipt = React.useCallback((
     request: Parameters<typeof inspectReviewDocumentReceipt>[0], reviewContext: ReviewDocumentContext,
@@ -83,6 +85,22 @@ export function RecipeDraftBoundary(
     body: string;
     code: "RECIPE_SOURCE_EXISTS" | "RECIPE_SOURCE_CHECK_UNAVAILABLE";
   } | null>(null);
+  // Render reads this mirror of the owned review refs; the refs stay
+  // authoritative for async work and handlers.
+  const [shown, setShown] = React.useState<{
+    context: ReviewDocumentContext | null;
+    entry: ReviewDocumentEntry | null;
+    uncertain: boolean;
+    terminalRefusal: { body: string; code: string } | null;
+  }>({ context: null, entry: null, uncertain: false, terminalRefusal: null });
+  function publish() {
+    setShown({
+      context: context.current,
+      entry: entry.current,
+      uncertain: Boolean(store.current?.hasUncertainStorage()),
+      terminalRefusal: terminalRefusal.current,
+    });
+  }
   const discardedWhileHidden = React.useRef(false);
   const acknowledged = React.useRef("");
   const mounted = React.useRef(false),
@@ -145,6 +163,7 @@ export function RecipeDraftBoundary(
     if ((next.adopted && !next.owner) || changed)
       throw new OwnedRequestRecoveryError("OWNER_CHANGED");
     context.current = next;
+    publish();
     return next;
   }
   async function run(task: (token: number) => Promise<void>) {
@@ -189,6 +208,7 @@ export function RecipeDraftBoundary(
       flight.current = false;
       finishIdle();
       if (mounted.current) {
+        publish();
         setBusy(false);
         callbacks.current.onSavingChange?.(
           viewRef.current === "editing" &&
@@ -228,6 +248,7 @@ export function RecipeDraftBoundary(
       return;
     }
     store.current ??= browserReviewDocument(next, originalRecipeOwner.current ?? undefined);
+    publish();
     const rows = initialized.current
       ? await store.current.refresh()
       : await store.current.initialize();
@@ -235,6 +256,7 @@ export function RecipeDraftBoundary(
     await current();
     if (!live(token)) return;
     entry.current = rows[0] ?? null;
+    publish();
     if (discardedWhileHidden.current) {
       discardedWhileHidden.current = false;
       setSeed(undefined);
@@ -326,9 +348,9 @@ export function RecipeDraftBoundary(
       ? await store.current!.save(saved.key, saved.body, draft, provenance)
       : await store.current!.begin(
           newIdempotencyKey(),
-          // eslint-disable-next-line react-hooks/purity -- flush runs from effects and handlers, not during render
           newReviewDocument(next, draft, provenance, Date.now()),
         );
+    publish();
     acknowledged.current = JSON.stringify(draft);
   }
   const onDraftChange = React.useCallback((draft: RecipeEditableDocument) => {
@@ -399,7 +421,7 @@ export function RecipeDraftBoundary(
     );
   }
   useOwnedDraftExit(
-    view !== "legacy" && context.current?.adopted !== false,
+    view !== "legacy" && shown.context?.adopted !== false,
     prepareLeave,
     releaseLeave,
   );
@@ -431,6 +453,7 @@ export function RecipeDraftBoundary(
       if (!live(token)) return;
       initialized.current = true;
       entry.current = rows[0] ?? null;
+      publish();
       const saved = entry.current ? documentOf(entry.current) : null;
       setReceipt(null);
       setDuplicate(null);
@@ -476,6 +499,7 @@ export function RecipeDraftBoundary(
       if (!saved) return;
       await store.current!.discardEditable(saved.key, saved.body);
       entry.current = null;
+      publish();
       latest.current = null;
       acknowledged.current = "";
       discardedWhileHidden.current = true;
@@ -501,6 +525,7 @@ export function RecipeDraftBoundary(
             : "RECIPE_SOURCE_CHECK_UNAVAILABLE",
       };
     } else terminalRefusal.current = null;
+    publish();
     setReceipt(proof);
     setNotice(null);
   }
@@ -559,6 +584,7 @@ export function RecipeDraftBoundary(
           body: saved.body,
           code: "RECIPE_SOURCE_EXISTS",
         };
+        publish();
         setNotice(text("draftSourceRefused"));
       } else if (
         refusal.success &&
@@ -571,6 +597,7 @@ export function RecipeDraftBoundary(
           body: saved.body,
           code: "RECIPE_SOURCE_CHECK_UNAVAILABLE",
         };
+        publish();
       } else setNotice(text("uncertainCreate"));
       return;
     }
@@ -590,6 +617,7 @@ export function RecipeDraftBoundary(
       return;
     }
     entry.current = null;
+    publish();
     setDirty(false);
     setConfirmedCompletion(true);
     setView("completed");
@@ -619,8 +647,10 @@ export function RecipeDraftBoundary(
           body: JSON.stringify(body),
         },
       ]);
+      publish();
       if (!live(token)) return;
       terminalRefusal.current = null;
+      publish();
       setDirty(false);
       setView("submitted");
       setReceipt(null);
@@ -661,8 +691,10 @@ export function RecipeDraftBoundary(
       );
       if (!released) return;
       entry.current = released;
+      publish();
       if (!live(token)) return;
       terminalRefusal.current = null;
+      publish();
       latest.current = document.draft;
       acknowledged.current = JSON.stringify(document.draft);
       setSeed(document.draft);
@@ -703,6 +735,7 @@ export function RecipeDraftBoundary(
         return;
       if (!live(token)) return;
       entry.current = null;
+      publish();
       if ((await navigation.releaseBeforeNavigation()) && live(token))
         callbacks.current.onCancel();
     });
@@ -745,10 +778,10 @@ export function RecipeDraftBoundary(
         </p>
       )}
       <div hidden={!visible} className="space-y-3">
-        {view === "editing" && !context.current?.enabled && (
+        {view === "editing" && !shown.context?.enabled && (
           <p role="status">{text("draftPaused")}</p>
         )}
-        {view === "editing" && !context.current?.enabled && (
+        {view === "editing" && !shown.context?.enabled && (
           <button
             type="button"
             className="btn-plain min-h-11"
@@ -785,10 +818,10 @@ export function RecipeDraftBoundary(
           <div key={formGeneration}>
             {view === "editing" && (
               <p role="status" className="text-caption-1 text-label-secondary">
-                {text(dirty || !entry.current ? "draftSaving" : "draftSaved")}
+                {text(dirty || !shown.entry ? "draftSaving" : "draftSaved")}
               </p>
             )}
-            {view === "editing" && entry.current && (
+            {view === "editing" && shown.entry && (
               <button
                 type="button"
                 className="btn-plain min-h-11"
@@ -801,22 +834,25 @@ export function RecipeDraftBoundary(
                 {text("draftDiscard")}
               </button>
             )}
-            {props.renderForm(
-              view === "legacy"
-                ? {}
-                : {
-                    initialOwnedDraft: seed,
-                    onDraftChange,
-                    onOwnedSubmit: submit,
-                    onCancel: () => {
-                      void close();
-                    },
-                    disabled:
-                      props.disabled ||
-                      !context.current?.enabled ||
-                      store.current?.hasUncertainStorage(),
-                  },
-            )}
+            <RenderSlot
+              render={props.renderForm}
+              value={
+                view === "legacy"
+                  ? {}
+                  : {
+                      initialOwnedDraft: seed,
+                      onDraftChange,
+                      onOwnedSubmit: submit,
+                      onCancel: () => {
+                        void close();
+                      },
+                      disabled:
+                        props.disabled ||
+                        !shown.context?.enabled ||
+                        shown.uncertain,
+                    }
+              }
+            />
           </div>
         )}
         {view === "completed" && (
@@ -854,13 +890,13 @@ export function RecipeDraftBoundary(
               <button
                 type="button"
                 className="btn-tinted min-h-11"
-                disabled={busy || !context.current?.enabled}
+                disabled={busy || !shown.context?.enabled}
                 onClick={() => void run(send)}
               >
                 {text("retryCreate")}
               </button>
-              {terminalRefusal.current &&
-                terminalRefusal.current.body === entry.current?.body && (
+              {shown.terminalRefusal &&
+                shown.terminalRefusal.body === shown.entry?.body && (
                   <button
                     type="button"
                     className="btn-plain min-h-11"
@@ -917,4 +953,16 @@ export function RecipeDraftBoundary(
       )}
     </section>
   );
+}
+
+/** Calls a render prop from its own render, so the owner never hands its
+ * ref-backed handlers to a function while it is rendering. */
+function RenderSlot<T>({
+  render,
+  value,
+}: {
+  render: (value: T) => React.ReactNode;
+  value: T;
+}) {
+  return render(value);
 }
