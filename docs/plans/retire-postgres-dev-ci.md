@@ -23,12 +23,9 @@ every `*.integration.test.ts`, `RUN_DB_INTEGRATION`, `storageBackend()`,
 `backfill:meals-groceries`, the two rehearse scripts and the `pg`,
 `@types/pg` and `@prisma/adapter-pg` packages are removed. `release.yml` and
 `e2e.yml` have no Postgres. `prisma/schema.prisma` stays only as the type
-source for the generated D1 read client. Remaining follow-up: delete the
-unreachable Prisma-typed helper code still in about 14 library files
-(household-lock, event-preparation runtime/storage/state-store, ai/meter,
-ai/household-setting, recurringChores, routine-schedule-expansion,
-routine-occurrence-policy, chore-complete, assistant-source-proof authorize,
-calendar-planning/schedule-source, ai-usage-server). The text below is the
+source for the generated D1 read client. The last follow-up, deleting the
+unreachable Prisma-typed helper code in about 14 library files, was done
+in #685. The text below is the
 plan as written; the step 3 tables and "D1/Postgres differences" are
 history (those differences are now fixed, see `docs/CURRENT_STATE.md`).
 

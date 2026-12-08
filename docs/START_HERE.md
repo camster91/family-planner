@@ -66,7 +66,7 @@ If an active issue conflicts with a higher authority, reconcile the issue before
 - Grounded food planning (#123/#122/#144): `docs/plans/grounded-food-planning-v1.md` (canonical reads/planner, internal atomic write composition and signed read-review/source renewal authored; positive-row version source also authored; strict save/inspection and exact owned browser journal also authored; compact UI/inbox/grocery outcomes and optional metered AI ranking/draft adoption also authored; fixed chat handoff and opt-in choice counts also authored; wider semantic evaluation, migration acceptance and QA remain).
 
 - Local setup: `SETUP.md` (`npm run dev` runs on local D1 + R2; there is no Postgres path)
-- Retiring Postgres from dev and CI (inventory, order, risks; all steps done 2026-12-08, one follow-up left): `docs/plans/retire-postgres-dev-ci.md`
+- Retiring Postgres from dev and CI (inventory, order, risks; all steps and the Prisma-helper follow-up done 2026-12-08): `docs/plans/retire-postgres-dev-ci.md`
 - Execution order: `docs/engineering/EXECUTION_ORDER.md`
 - Agent backlog: `docs/engineering/AGENT_BACKLOG.md`
 - Definition of done: `docs/engineering/DEFINITION_OF_DONE.md`
