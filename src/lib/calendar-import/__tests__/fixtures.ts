@@ -1,9 +1,10 @@
-// Test-only seed for calendar subscriptions on top of the two-household fake
-// (src/__tests__/helpers/two-household.ts). Not a test file.
+// Test-only seed for calendar subscriptions on the D1 harness: rows go into
+// the open harness database (`useD1()` in the test file, `activeD1()` here).
+// The two households (family-A with parent-a, family-B with parent-b) must be
+// seeded first. Not a test file.
 
+import { activeD1 } from "@/__tests__/helpers/d1-harness";
 import {
-  db,
-  fakePrisma,
   FAMILY_A,
   FAMILY_B,
   FOREIGN,
@@ -19,18 +20,15 @@ const T0 = new Date("2026-09-01T00:00:00Z");
 
 /** Add one subscription per family, plus one imported event for family B. */
 export function seedSubscriptions() {
-  db.rows("calendarSubscription").push(
+  const d1 = activeD1();
+  d1.insert("CalendarSubscription", [
     {
       id: "sub-a",
       family_id: FAMILY_A,
       name: "School",
       url_enc: encryptSecret(SECRET_URL_A),
       color: "#2563eb",
-      last_fetched_at: null,
       last_status: "pending",
-      last_error: null,
-      etag: null,
-      last_modified: null,
       created_by: "parent-a",
       created_at: T0,
       updated_at: T0,
@@ -41,51 +39,40 @@ export function seedSubscriptions() {
       name: `${FOREIGN} league`,
       url_enc: encryptSecret(SECRET_URL_B),
       color: null,
-      last_fetched_at: null,
       last_status: "pending",
-      last_error: null,
-      etag: null,
-      last_modified: null,
       created_by: "parent-b",
       created_at: T0,
       updated_at: T0,
     },
-  );
-  db.rows("event").push({
+  ]);
+  const start = new Date(Date.now() + 86400000);
+  d1.insert("Event", {
     id: "event-imported-b",
     family_id: FAMILY_B,
     title: `${FOREIGN} game`,
-    description: null,
-    start_time: new Date(Date.now() + 86400000),
+    start_time: start,
     end_time: new Date(Date.now() + 90000000),
-    location: null,
     event_type: "other",
-    recurrence: null,
     created_by: "parent-b",
-    project_id: null,
     is_task: false,
     created_at: T0,
     source_subscription_id: "sub-b",
     source_uid: "game-1",
-    source_occurrence_start: new Date(Date.now() + 86400000),
+    source_occurrence_start: start,
   });
 }
 
 /** Add an imported event for family A (sub-a). */
 export function seedImportedEventA(id = "event-imported-a") {
   const start = new Date(Date.now() + 2 * 86400000);
-  db.rows("event").push({
+  activeD1().insert("Event", {
     id,
     family_id: FAMILY_A,
     title: "Imported assembly",
-    description: null,
     start_time: start,
     end_time: new Date(start.getTime() + 3600000),
-    location: null,
     event_type: "other",
-    recurrence: null,
     created_by: "parent-a",
-    project_id: null,
     is_task: false,
     created_at: T0,
     source_subscription_id: "sub-a",
@@ -94,40 +81,12 @@ export function seedImportedEventA(id = "event-imported-a") {
   });
 }
 
-/** The fake has no createMany; add one honouring the (subscription, uid, occurrence) unique index. */
-export function installCreateMany() {
-  const events = fakePrisma.event;
-  events.createMany = async ({
-    data,
-    skipDuplicates,
-  }: {
-    data: any[];
-    skipDuplicates?: boolean;
-  }) => {
-    let count = 0;
-    for (const row of data) {
-      const dup = db
-        .rows("event")
-        .some(
-          (r) =>
-            r.source_subscription_id != null &&
-            r.source_subscription_id === row.source_subscription_id &&
-            r.source_uid === row.source_uid &&
-            new Date(r.source_occurrence_start).getTime() ===
-              new Date(row.source_occurrence_start).getTime(),
-        );
-      if (dup) {
-        if (skipDuplicates) continue;
-        throw Object.assign(new Error("Unique constraint failed"), {
-          code: "P2002",
-        });
-      }
-      await events.create({ data: row });
-      count++;
-    }
-    return { count };
-  };
-}
+/**
+ * No-op kept for callers written against the fake Prisma, which had no
+ * createMany. On D1 the real (subscription, uid, occurrence) unique index
+ * applies.
+ */
+export function installCreateMany() {}
 
 export function ics(...events: string[]): string {
   return [
