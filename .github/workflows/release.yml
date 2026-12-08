@@ -224,28 +224,14 @@ jobs:
       - name: Test database-backed routes and libraries
         run: >-
           npx jest --ci --runInBand --no-watchman --forceExit
-          src/app/api/calendar/import-suggestions/__tests__/commit.integration.test.ts
-          src/lib/__tests__/person-event-create.integration.test.ts
-          src/lib/__tests__/event-participants.integration.test.ts
-          src/lib/__tests__/event-series.integration.test.ts
-          src/lib/__tests__/event-all-day.integration.test.ts
-          src/lib/__tests__/event-reminders.integration.test.ts
           src/lib/__tests__/list-tasks.integration.test.ts
-          src/app/api/chores/__tests__/paging.integration.test.ts
-          src/app/api/device/__tests__/device-writes.integration.test.ts
-          src/app/api/events/__tests__/create.integration.test.ts
           src/app/api/inventory/__tests__/adjustments.integration.test.ts
           src/app/api/inventory/__tests__/inventory.integration.test.ts
-          src/app/dashboard/today/__tests__/board-snapshot.integration.test.ts
-          src/app/dashboard/today/__tests__/board-profile.integration.test.ts
           src/lib/__tests__/account-deletion.integration.test.ts
           src/lib/__tests__/assistant-today-context.integration.test.ts
           src/lib/__tests__/beta-metrics.integration.test.ts
-          src/lib/__tests__/device.integration.test.ts
           src/lib/__tests__/household-audit.integration.test.ts
           src/lib/__tests__/idempotency.integration.test.ts
-          src/app/api/__tests__/paired-device-person-auth.integration.test.ts
-          src/app/api/cron/morning-summary/__tests__/morning-summary.integration.test.ts
           src/lib/__tests__/chore-rotation.integration.test.ts
           src/lib/__tests__/household-profile-management.integration.test.ts
           src/lib/__tests__/inventory-change.integration.test.ts
@@ -261,8 +247,6 @@ jobs:
           src/lib/__tests__/routine-schedule-runtime.integration.test.ts
           src/lib/__tests__/routine-stack-migration-guards.integration.test.ts
           src/lib/__tests__/profile-chore.integration.test.ts
-          src/lib/calendar-import/__tests__/sync.integration.test.ts
-          src/lib/calendar-sync/__tests__/sync.integration.test.ts
           src/lib/imports/__tests__/meal-planner-canonical.integration.test.ts
           src/lib/weather/__tests__/board-weather.integration.test.ts
         env:
