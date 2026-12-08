@@ -50,6 +50,11 @@ const { DatabaseSync } = require('node:sqlite') as { DatabaseSync: new (path: st
 
 export type Row = Record<string, unknown>
 
+// Every file using the harness: the first D1 read loads the generated read
+// client and its wasm query compiler, and migrations run per test; give cold,
+// parallel workers room for that.
+jest.setTimeout(30_000)
+
 const MIGRATIONS = path.join(process.cwd(), 'database/cloudflare')
 // SQLite 3.51 (Node 24's bundled build) refuses a table alias on DELETE inside
 // a trigger body, which D1 and Node 22's SQLite accept and 0008 uses. Only on
@@ -259,9 +264,6 @@ export interface D1TestContext extends SqliteD1 {
  * describe/file scope. The returned object forwards to the current database.
  */
 export function useD1(options: { env?: Record<string, unknown>; perFile?: boolean } = {}): D1TestContext {
-  // The first route call in a file loads the generated read client and its
-  // query compiler; give cold, parallel CI workers room for that.
-  jest.setTimeout(30_000)
   let current: SqliteD1 | null = null
   const priorStorage = process.env.HEREWOVEN_STORAGE
   const open = () => {
