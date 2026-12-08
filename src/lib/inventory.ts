@@ -33,7 +33,7 @@
  */
 import { z } from 'zod'
 import { cookSuggestionSchema } from '@/lib/inventory-cook-contract'
-import type { Prisma, PrismaClient } from '@prisma/client'
+import type { D1ReadClient } from '@/lib/cloudflare/read-client'
 import { normalizeName } from '@/lib/meal-grocery-normalize'
 import { cleanIngredientName } from '@/lib/recipes'
 import { DATE_ONLY_RE, addUTCDays, parseDateOnly, startOfTodayUTC, toDateOnlyUTC } from '@/lib/dates'
@@ -324,7 +324,7 @@ export function toInventoryDto(row: InventoryRow, today: Date, days = DEFAULT_US
 // ---------------------------------------------------------------------------
 // Ingredient link
 
-type IngredientReader = Pick<PrismaClient, 'ingredient'> | Prisma.TransactionClient
+type IngredientReader = Pick<D1ReadClient, 'ingredient'>
 
 /**
  * The ingredient id to store for an item:
@@ -378,7 +378,7 @@ export interface UseSoonItem {
   label: string
 }
 
-type InventoryReader = Pick<PrismaClient, 'inventoryItem'> | Prisma.TransactionClient
+type InventoryReader = Pick<D1ReadClient, 'inventoryItem'>
 
 /**
  * Active items of one household to use soon, deterministically ordered:
@@ -646,7 +646,7 @@ export function rankCookableRecipes(
   )
 }
 
-type CookReader = Pick<PrismaClient, 'inventoryItem' | 'recipe'> | Prisma.TransactionClient
+type CookReader = Pick<D1ReadClient, 'inventoryItem' | 'recipe'>
 
 export interface CookSuggestionsResult {
   suggestions: CookSuggestion[]
@@ -672,7 +672,7 @@ export interface CookSuggestionsResult {
  * board's dinner line (#122).
  */
 export async function loadCookInventory(
-  db: Pick<PrismaClient, 'inventoryItem'> | Prisma.TransactionClient,
+  db: InventoryReader,
   familyId: string,
   opts: { from: Date; cap?: number }
 ): Promise<{ items: CookInventoryInput[]; truncated: boolean }> {
