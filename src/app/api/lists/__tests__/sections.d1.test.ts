@@ -8,6 +8,7 @@
  * The Postgres advisory lock serialising trips becomes D1's guarded batch.
  */
 import { json, routeRequest, useD1 } from "@/__tests__/helpers/d1-harness";
+import { d1Snapshot } from "@/__tests__/helpers/d1-rows";
 import { GET as itemsGET } from "../items/route";
 import { PATCH as updatePATCH } from "../items/update/route";
 import { PATCH as sectionPATCH } from "../items/section/route";
@@ -41,6 +42,16 @@ describe("grocery store sections on D1", () => {
       { id: LIST, family_id: FAM, name: "Groceries", type: "grocery", created_by: PARENT },
       { id: LIST2, family_id: FAM2, name: "Groceries", type: "shopping", created_by: OTHER },
     ]);
+  });
+
+  // Folded in from the fake-Prisma sections.test.ts.
+  it("returns 401 to an unauthenticated caller on both section routes, writing nothing", async () => {
+    row("secint-anon-item", LIST, "Milk");
+    const anonymous = (path: string, body: unknown) => routeRequest(path, { body, method: "PATCH" });
+    const before = d1Snapshot(d1);
+    expect((await sectionPATCH(anonymous("/api/lists/items/section", { itemId: "secint-anon-item", section: "household" }))).status).toBe(401);
+    expect((await sortPATCH(anonymous("/api/lists/section-sort", { listId: LIST, sortBySection: false }))).status).toBe(401);
+    expect(d1Snapshot(d1)).toEqual(before);
   });
 
   it("a new list sorts by section by default; parent switches it off, a child cannot", async () => {
