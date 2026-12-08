@@ -47,7 +47,9 @@ export function CaptureSheet({
     }
   }, [requested, available]);
   const openRef = React.useRef(open);
-  openRef.current = open;
+  React.useLayoutEffect(() => {
+    openRef.current = open;
+  });
   const pageLock = React.useRef<{
     background: HTMLElement | null;
     wasInert: boolean;
