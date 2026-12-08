@@ -1,16 +1,13 @@
-import { authorizeMealBatchInTx } from "@/lib/meal-batch-api";
-import { storageBackend } from "@/lib/storage-backend";
 import {
   addD1RecipeToGroceries,
   D1PersonReceiptError,
 } from "@/lib/cloudflare/recipe-grocery";
-import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { featureGate } from '@/lib/feature-gate-server'
 import { authenticateWithFamily } from '@/lib/api-auth'
 import { refusePairedDevice } from '@/lib/device-route'
-import { idempotencyError, readIdempotencyKey, withIdempotency } from '@/lib/idempotency'
-import { ADD_FROM_RECIPE_ACTION, addFromRecipeSchema, addRecipeToGroceries } from '@/lib/grocery-from-recipe'
+import { idempotencyError, readIdempotencyKey } from '@/lib/idempotency'
+import { addFromRecipeSchema } from '@/lib/grocery-from-recipe'
 import { logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
 
@@ -61,38 +58,22 @@ export async function POST(request: NextRequest) {
     }
 
     const actor = { id: auth.user.id, family_id: auth.user.family_id, tokenVersion: auth.payload.tv ?? 0 }
-    if (storageBackend() === "d1") {
-      const result = await addD1RecipeToGroceries(
-        {
-          userId: auth.user.id,
-          familyId: auth.user.family_id,
-          role: auth.user.role,
-          generation: auth.payload.tv ?? 0,
-        },
-        parsed.data,
-        key,
-      );
-      return NextResponse.json(result.body, {
-        status: result.status,
-        headers: result.replayed
-          ? { "Idempotency-Replayed": "true" }
-          : undefined,
-      });
-    }
-    return await withIdempotency(
-      prisma!,
-      key,
+    const result = await addD1RecipeToGroceries(
       {
-        scope: `user:${auth.user.id}`,
-        familyId: auth.user.family_id,
         userId: auth.user.id,
-        action: ADD_FROM_RECIPE_ACTION,
+        familyId: auth.user.family_id,
+        role: auth.user.role,
+        generation: auth.payload.tv ?? 0,
       },
       parsed.data,
-      // With a key, withIdempotency always holds a record, so recordId is set.
-      ({ recordId }) => addRecipeToGroceries(prisma!, parsed.data, actor, recordId!),
-      { beforeReplay: () => prisma!.$transaction(tx => authorizeMealBatchInTx(tx, { userId: actor.id, familyId: actor.family_id, tokenVersion: actor.tokenVersion }, true)) }
-    )
+      key,
+    );
+    return NextResponse.json(result.body, {
+      status: result.status,
+      headers: result.replayed
+        ? { "Idempotency-Replayed": "true" }
+        : undefined,
+    });
   } catch (error) {
     if (error instanceof D1PersonReceiptError)
       return idempotencyError(error.code);

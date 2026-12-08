@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { featureGate } from "@/lib/feature-gate-server";
-import { storageBackend } from "@/lib/storage-backend";
 import { LIST_TASKS_UNSUPPORTED, isDueDay, listTasksReady } from "@/lib/list-tasks";
-import { setListItemTask } from "@/lib/list-tasks-db";
 import { setD1ListItemTask } from "@/lib/cloudflare/list-tasks";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
@@ -38,9 +35,7 @@ export async function PATCH(request: NextRequest) {
     const parsed = patchSchema.safeParse(input);
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400, headers: NO_STORE });
     const actor = { familyId: auth.user.family_id, role: auth.user.role, generation: auth.payload.tv ?? 0 };
-    const result = storageBackend() === "d1"
-      ? await setD1ListItemTask({ ...actor, userId: auth.user.id }, parsed.data)
-      : await setListItemTask(prisma!, { ...actor, addedBy: auth.user.id }, parsed.data);
+    const result = await setD1ListItemTask({ ...actor, userId: auth.user.id }, parsed.data);
     return NextResponse.json(result.body, { status: result.status, headers: NO_STORE });
   } catch (error) {
     // Repeated write conflicts are a retryable conflict, not a server fault.

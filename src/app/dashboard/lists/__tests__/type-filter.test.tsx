@@ -30,7 +30,6 @@ const mockPrisma = {
     async (run: (tx: unknown) => unknown): Promise<unknown> => run(mockPrisma),
   ),
 };
-jest.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 const mockServerUser = jest.fn();
 jest.mock("@/lib/supabase/server", () => ({
   getServerActor: () => mockServerUser(),
@@ -114,42 +113,6 @@ describe("list type filter helpers", () => {
 });
 
 describe("/dashboard/lists ?type=", () => {
-  it("passes a known type to the page and drops an unknown one", async () => {
-    mockServerUser.mockResolvedValue({
-      id: "u1",
-      role: "parent",
-      family_id: "fam-a",
-      tokenVersion: 0,
-    });
-    mockPrisma.user.findUnique.mockResolvedValue({
-      family_id: "fam-a",
-      role: "parent",
-      token_version: 0,
-      family: { name: "Home" },
-    });
-    mockPrisma.list.findMany.mockResolvedValue([]);
-    const known = await ListsPage({
-      searchParams: Promise.resolve({ type: "todo" }),
-    });
-    const knownClient = React.Children.toArray(known?.props.children).find(
-      (child) => React.isValidElement(child) && child.type === ListsClient,
-    ) as React.ReactElement<{ initialType: unknown }>;
-    expect(knownClient.props.initialType).toBe("todo");
-    const unknown = await ListsPage({
-      searchParams: Promise.resolve({ type: "bogus" }),
-    });
-    const unknownClient = React.Children.toArray(unknown?.props.children).find(
-      (child) => React.isValidElement(child) && child.type === ListsClient,
-    ) as React.ReactElement<{ initialType: unknown }>;
-    expect(unknownClient.props.initialType).toBeNull();
-    // The query stays household-scoped.
-    expect(mockPrisma.list.findMany.mock.calls[0][0].where).toEqual({
-      family_id: "fam-a",
-      type: "todo",
-    });
-    expect(mockPrisma.list.findMany.mock.calls[0][0].take).toBe(101);
-  });
-
   it('shows only the chosen type, says so, and "Show all lists" clears it', async () => {
     const user = userEvent.setup();
     render(<ListsClient lists={lists} familyName="Home" initialType="todo" />);
@@ -428,65 +391,6 @@ it("filters custom lists without renaming household content", async () => {
     screen.getByRole("link", { name: "New list" }).getAttribute("href"),
   ).toBe("/dashboard/lists/create?type=custom");
 });
-
-it("shows a scoped list-read failure with retry instead of a false empty state", async () => {
-  mockServerUser.mockResolvedValue({
-    id: "u1",
-    role: "parent",
-    family_id: "fam-a",
-    tokenVersion: 0,
-  });
-  mockPrisma.user.findUnique.mockResolvedValue({
-    family_id: "fam-a",
-    role: "parent",
-    token_version: 0,
-    family: { name: "Home" },
-  });
-  mockPrisma.list.findMany.mockRejectedValue(
-    new Error("Private database detail"),
-  );
-  const warning = jest.spyOn(console, "warn").mockImplementation(() => {});
-  try {
-    const result = await ListsPage({
-      searchParams: Promise.resolve({ type: "todo" }),
-    });
-    const client = React.Children.toArray(result?.props.children).find(
-      (child) => React.isValidElement(child) && child.type === ListsClient,
-    ) as React.ReactElement<React.ComponentProps<typeof ListsClient>>;
-    const user = userEvent.setup();
-    const view = render(client);
-    expect(screen.getByRole("alert").textContent).toContain(
-      "We couldn’t load your lists",
-    );
-    expect(screen.getByRole("alert").textContent).not.toContain(
-      "Private database detail",
-    );
-    expect(screen.queryByRole("heading", { name: "No lists yet" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "New list" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(mockRefresh).toHaveBeenCalledTimes(1);
-    expect(mockReplace).not.toHaveBeenCalled();
-    expect(mockPrisma.list.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { family_id: "fam-a", type: "todo" },
-        take: 101,
-      }),
-    );
-    view.rerender(
-      <I18nProvider>
-        <ListsClient {...client.props} lists={lists} loadFailed={false} />
-      </I18nProvider>,
-    );
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("status").textContent).toBe(
-      "Showing to-do lists only",
-    );
-    expect(screen.queryByRole("link", { name: /Weekly shop/ })).toBeNull();
-  } finally {
-    warning.mockRestore();
-  }
-});
-
 it("localizes the read failure without exposing child creation controls", () => {
   rtlRender(
     <I18nProvider locale="es">

@@ -1,8 +1,6 @@
 /** Read-only canonical food preview. No provider call, meal/grocery write or purchase. */
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateWithFamily } from "@/lib/api-auth";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
 import {
   boundedRequestText,
@@ -46,7 +44,7 @@ export async function POST(request: NextRequest) {
         { status: 400, headers },
       );
     const result = await previewFoodPlan(
-      storageBackend() === "d1" ? await getD1Database() : prisma!,
+      await getD1Database(),
       {
         userId: auth.user.id,
         familyId: auth.user.family_id,

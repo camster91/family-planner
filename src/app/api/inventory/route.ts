@@ -3,17 +3,13 @@ import {
   inventoryScopedResponse,
 } from "@/lib/inventory-read-http";
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { featureGate } from "@/lib/feature-gate-server";
 import { refusePairedDevice } from "@/lib/device-route";
-import { escapeLikePattern } from "@/lib/household-search";
-import { addUTCDays, parseDateOnly } from "@/lib/dates";
+import { addUTCDays } from "@/lib/dates";
 import {
   DEFAULT_USE_SOON_DAYS,
   INVENTORY_DEFAULT_LIMIT,
-  INVENTORY_CREATE_ACTION,
-  INVENTORY_ITEM_SELECT,
   INVENTORY_CATEGORIES,
   INVENTORY_LOCATIONS,
   INVENTORY_MAX_LIMIT,
@@ -22,9 +18,7 @@ import {
   canWriteInventory,
   cleanItemName,
   createInventorySchema,
-  parseDays,
-  resolveInventoryIngredient,
-  toInventoryDto,
+  parseDays
 } from "@/lib/inventory";
 import {
   inventoryError,
@@ -33,10 +27,9 @@ import {
   todayFrom,
   writeForbidden,
 } from "@/lib/inventory-http";
-import { readIdempotencyKey, withIdempotency } from "@/lib/idempotency";
+import { readIdempotencyKey } from "@/lib/idempotency";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
-import { storageBackend } from "@/lib/storage-backend";
 import { readD1Inventory, createD1Inventory } from "@/lib/cloudflare/inventory";
 import { D1PersonReceiptError } from "@/lib/cloudflare/person-effect";
 import { idempotencyError } from "@/lib/idempotency";
@@ -130,65 +123,31 @@ async function handleInventoryRead(request: NextRequest) {
       );
     }
 
-    if (storageBackend() === "d1") {
-      const native = await readD1Inventory(
-        {
-          userId: auth.user.id,
-          familyId: auth.user.family_id,
-          role: auth.user.role,
-          generation: auth.payload.tv ?? 0,
-        },
-        {
-          today,
-          location,
-          category,
-          query: q || undefined,
-          expiresBy:
-            expiring === null ? null : addUTCDays(today, expiring),
-          limit,
-          offset,
-        },
-      );
-      if (native.refusal)
-        return NextResponse.json(native.refusal.body, {
-          status: native.refusal.status,
-          headers: { "Cache-Control": "private, no-store" },
-        });
-      return inventoryScopedResponse(
-        inventoryJson(native.page),
-        readScope,
-      );
-    }
-
-    const rows = await prisma!.inventoryItem.findMany({
-      where: {
-        family_id: auth.user.family_id,
-        status: "active",
-        ...(location ? { location } : {}),
-        ...(category ? { category } : {}),
-        ...(q
-          ? {
-              name: {
-                contains: escapeLikePattern(q),
-                mode: "insensitive" as const,
-              },
-            }
-          : {}),
-        ...(expiring !== null
-          ? { expires_on: { not: null, lte: addUTCDays(today, expiring) } }
-          : {}),
+    const native = await readD1Inventory(
+      {
+        userId: auth.user.id,
+        familyId: auth.user.family_id,
+        role: auth.user.role,
+        generation: auth.payload.tv ?? 0,
       },
-      select: INVENTORY_ITEM_SELECT,
-      orderBy: [{ name: "asc" }, { id: "asc" }],
-      skip: offset,
-      take: limit + 1,
-    });
-    const hasMore = rows.length > limit;
-    const items = (hasMore ? rows.slice(0, limit) : rows).map((r) =>
-      toInventoryDto(r, today),
+      {
+        today,
+        location,
+        category,
+        query: q || undefined,
+        expiresBy:
+          expiring === null ? null : addUTCDays(today, expiring),
+        limit,
+        offset,
+      },
     );
+    if (native.refusal)
+      return NextResponse.json(native.refusal.body, {
+        status: native.refusal.status,
+        headers: { "Cache-Control": "private, no-store" },
+      });
     return inventoryScopedResponse(
-      inventoryJson({ items, nextOffset: hasMore ? offset + limit : null }),
+      inventoryJson(native.page),
       readScope,
     );
   } catch (err) {
@@ -242,77 +201,33 @@ export async function POST(request: NextRequest) {
     const familyId = auth.user.family_id;
     const name = cleanItemName(data.name);
 
-    if (storageBackend() === "d1") {
-      try {
-        const result = await createD1Inventory(
-          {
-            userId: auth.user.id,
-            familyId,
-            role: auth.user.role,
-            generation: auth.payload.tv ?? 0,
-          },
-          data,
-          today,
-          key,
-        );
-        const response = NextResponse.json(result.body, {
-          status: result.status,
-          headers: result.replayed
-            ? { "Idempotency-Replayed": "true" }
-            : undefined,
-        });
-        response.headers.set("Cache-Control", "private, no-store");
-        return response;
-      } catch (error) {
-        if (error instanceof D1PersonReceiptError)
-          return idempotencyError(error.code);
-        if (error instanceof InventoryInputError)
-          return inventoryError(400, "INGREDIENT_NOT_FOUND", error.message);
-        throw error;
-      }
-    }
-
-    const res = await withIdempotency(
-      prisma!,
-      key,
-      {
-        scope: `user:${auth.user.id}`,
-        familyId,
-        userId: auth.user.id,
-        action: INVENTORY_CREATE_ACTION,
-      },
-      data,
-      async () => {
-        const ingredientId = await resolveInventoryIngredient(
-          prisma!,
+    try {
+      const result = await createD1Inventory(
+        {
+          userId: auth.user.id,
           familyId,
-          name,
-          data.ingredient_id,
-        );
-        const created = await prisma!.inventoryItem.create({
-          data: {
-            family_id: familyId,
-            name,
-            ingredient_id: ingredientId,
-            amount: data.amount ?? null,
-            unit: data.unit ?? null,
-            location: data.location ?? "fridge",
-            expires_on: data.expires_on ? parseDateOnly(data.expires_on) : null,
-            date_kind: data.date_kind ?? "best_before",
-            category: data.category ?? null,
-            purchased_on: data.purchased_on
-              ? parseDateOnly(data.purchased_on)
-              : null,
-            opened_on: data.opened_on ? parseDateOnly(data.opened_on) : null,
-            added_by: auth.user.id,
-          },
-          select: INVENTORY_ITEM_SELECT,
-        });
-        return { status: 201, body: { item: toInventoryDto(created, today) } };
-      },
-    );
-    res.headers.set("Cache-Control", "private, no-store");
-    return res;
+          role: auth.user.role,
+          generation: auth.payload.tv ?? 0,
+        },
+        data,
+        today,
+        key,
+      );
+      const response = NextResponse.json(result.body, {
+        status: result.status,
+        headers: result.replayed
+          ? { "Idempotency-Replayed": "true" }
+          : undefined,
+      });
+      response.headers.set("Cache-Control", "private, no-store");
+      return response;
+    } catch (error) {
+      if (error instanceof D1PersonReceiptError)
+        return idempotencyError(error.code);
+      if (error instanceof InventoryInputError)
+        return inventoryError(400, "INGREDIENT_NOT_FOUND", error.message);
+      throw error;
+    }
   } catch (err) {
     if (err instanceof InventoryInputError)
       return inventoryError(400, "INGREDIENT_NOT_FOUND", err.message);

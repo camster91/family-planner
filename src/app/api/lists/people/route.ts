@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { featureGate } from "@/lib/feature-gate-server";
-import { storageBackend } from "@/lib/storage-backend";
 import { getD1Database } from "@/lib/cloudflare/database";
 import { readD1HouseholdPeople } from "@/lib/cloudflare/event-participants";
-import { readHouseholdPeople } from "@/lib/event-participants-db";
 import { listTasksReady } from "@/lib/list-tasks";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
@@ -27,9 +24,7 @@ export async function GET(request: NextRequest) {
     const headers = { "Cache-Control": "private, no-store" };
     if (!listTasksReady()) return NextResponse.json({ supported: false, people: [] }, { headers });
     const familyId = auth.user.family_id;
-    const people = storageBackend() === "d1"
-      ? await readD1HouseholdPeople((await getD1Database()).withSession("first-primary"), familyId)
-      : await readHouseholdPeople(prisma!, familyId);
+    const people = await readD1HouseholdPeople((await getD1Database()).withSession("first-primary"), familyId);
     return NextResponse.json({ supported: true, people: [...people.values()] }, { headers });
   } catch (error) {
     logRouteError("GET /api/lists/people", error, getRequestId(request));

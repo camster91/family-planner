@@ -15,7 +15,6 @@ const mockPrisma = {
 jest.mock("@/lib/supabase/server", () => ({
   getServerActor: () => mockSession(),
 }));
-jest.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
 }));

@@ -1,6 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "./prisma";
-import { storageBackend } from "./storage-backend";
 import { getD1Database } from "./cloudflare/database";
 import { resolveCaptureConfig, type CaptureSettingsRow } from "./capture";
 import { approvedGoogleRecipePricing } from "./google-recipe-search-config";
@@ -39,26 +37,17 @@ export async function discoverGoogleRecipes(
         403,
         "Google recipe discovery requires a personal parent or teen account.",
       );
-    const d1 = storageBackend() === "d1" ? await getD1Database() : null;
-    const database = storageBackend() === "d1" ? d1 : prisma;
+    const d1 = await getD1Database();
+    const database = d1;
     if (!database)
       return failure(503, "Recipe search is unavailable. Try a recipe link.");
-    const family = d1
-      ? await d1
-          .withSession("first-primary")
-          .prepare(
-            'SELECT capture_ai_key_enc,capture_ai_base_url,capture_ai_model FROM "Family" WHERE id=?1',
-          )
-          .bind(original.familyId)
-          .first<CaptureSettingsRow>()
-      : await prisma!.family.findUnique({
-          where: { id: original.familyId },
-          select: {
-            capture_ai_key_enc: true,
-            capture_ai_base_url: true,
-            capture_ai_model: true,
-          },
-        });
+    const family = await d1
+      .withSession("first-primary")
+      .prepare(
+        'SELECT capture_ai_key_enc,capture_ai_base_url,capture_ai_model FROM "Family" WHERE id=?1',
+      )
+      .bind(original.familyId)
+      .first<CaptureSettingsRow>();
     const config = resolveCaptureConfig(family);
     if (!config || !["https://generativelanguage.googleapis.com/v1beta", "https://generativelanguage.googleapis.com/v1beta/openai"].includes(config.baseUrl)) return null;
     const pricing = approvedGoogleRecipePricing(config);

@@ -1,8 +1,6 @@
 import { guardReviewDocumentSubmission } from "@/lib/review-document-submit-server";
 import { captureGrocerySchema } from "@/lib/capture-grocery-contract";
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { storageBackend } from "@/lib/storage-backend";
 import {
   createD1CapturedGrocery,
   d1AssistantIdempotencyError,
@@ -10,11 +8,7 @@ import {
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { featureGate } from "@/lib/feature-gate-server";
 import { canCreateList } from "@/lib/role-capabilities";
-import {
-  createCapturedGrocery,
-  authorizePersonListItemReplay,
-} from "@/lib/person-list-item-create";
-import { readIdempotencyKey, withIdempotency } from "@/lib/idempotency";
+import { readIdempotencyKey } from "@/lib/idempotency";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
 import { RequestBodyTooLargeError, readBoundedJson } from "@/lib/bounded-body";
@@ -72,58 +66,34 @@ export async function POST(request: NextRequest) {
       role: auth.user.role,
       generation: auth.payload?.tv ?? 0,
     };
-    if (storageBackend() === "d1") {
-      try {
-        const result = await createD1CapturedGrocery(
-          {
-            userId: actor.addedBy,
-            familyId: actor.familyId,
-            role: actor.role,
-            generation: actor.generation,
-            name: auth.user.name,
-          },
-          parsed.data,
-          key,
-        );
-        const response = NextResponse.json(result.body, {
-          status: result.status,
-          headers: result.replayed
-            ? { "Idempotency-Replayed": "true" }
-            : undefined,
+    try {
+      const result = await createD1CapturedGrocery(
+        {
+          userId: actor.addedBy,
+          familyId: actor.familyId,
+          role: actor.role,
+          generation: actor.generation,
+          name: auth.user.name,
+        },
+        parsed.data,
+        key,
+      );
+      const response = NextResponse.json(result.body, {
+        status: result.status,
+        headers: result.replayed
+          ? { "Idempotency-Replayed": "true" }
+          : undefined,
+      });
+      response.headers.set("Cache-Control", "private, no-store");
+      return response;
+    } catch (error) {
+      const idempotency = d1AssistantIdempotencyError(error);
+      if (idempotency)
+        return NextResponse.json(idempotency.body, {
+          status: idempotency.status,
         });
-        response.headers.set("Cache-Control", "private, no-store");
-        return response;
-      } catch (error) {
-        const idempotency = d1AssistantIdempotencyError(error);
-        if (idempotency)
-          return NextResponse.json(idempotency.body, {
-            status: idempotency.status,
-          });
-        throw error;
-      }
+      throw error;
     }
-    const response = await withIdempotency(
-      prisma!,
-      key,
-      {
-        scope: `user:${auth.user.id}`,
-        familyId: auth.user.family_id,
-        userId: auth.user.id,
-        action: "capture.grocery.add",
-      },
-      parsed.data,
-      ({ recordId }) =>
-        createCapturedGrocery(prisma!, parsed.data, actor, recordId),
-      {
-        beforeReplay: () =>
-          authorizePersonListItemReplay(prisma!, actor, null, {
-            requireListCreation: true,
-            groceryOnly: true,
-          }),
-      },
-    );
-    response.headers.set("Cache-Control", "private, no-store");
-    return response;
   } catch (error) {
     logRouteError("POST /api/capture/grocery", error, getRequestId(request));
     return NextResponse.json(

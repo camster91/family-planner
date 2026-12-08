@@ -9,10 +9,9 @@ jest.mock("../../ai-usage-gates", () => ({ isAiUsageReady: () => true }));
 import type { PrismaClient } from "@prisma/client";
 import {
   issueFoodAiFeedback,
-  readFoodAiFeedback,
-  recordFoodAiFeedback,
+  readFoodAiFeedback
 } from "../ai-feedback";
-import { recordBetaMetricInTransaction } from "../../beta-metrics";
+import "../../beta-metrics";
 import { foodAiFeedbackInput } from "../ai-contract";
 import { actor, now } from "./recovery-fixture";
 function setup(enabled = true) {
@@ -67,56 +66,4 @@ it("binds opaque tickets to person, household, role, generation and original fee
       preference: "Do not collect this",
     }).success,
   ).toBe(false);
-});
-it("counts one fixed decision atomically and does not recount retries or later contradictory decisions", async () => {
-  const { db, tx } = setup(),
-    ticket = issueFoodAiFeedback(actor);
-  await expect(
-    recordFoodAiFeedback(db, actor, { ticket, decision: "used" }),
-  ).resolves.toMatchObject({ state: "recorded" });
-  await recordFoodAiFeedback(db, actor, { ticket, decision: "used" });
-  await expect(
-    recordFoodAiFeedback(db, actor, { ticket, decision: "kept" }),
-  ).rejects.toThrow();
-  expect(recordBetaMetricInTransaction).toHaveBeenCalledTimes(1);
-  expect(recordBetaMetricInTransaction).toHaveBeenCalledWith(
-    tx,
-    actor.familyId,
-    "food_ai_choices_used",
-  );
-  expect(tx.idempotencyRecord.create).toHaveBeenCalledTimes(1);
-  const data = tx.idempotencyRecord.create.mock.calls[0][0].data;
-  expect(data).not.toHaveProperty("ticket");
-  expect(data).not.toHaveProperty("decision");
-  expect(data.response_body).toEqual({
-    protocol: "herewoven.food-ai-feedback.v1",
-    state: "recorded",
-  });
-});
-it("creates neither counts nor receipts when the household opted out", async () => {
-  const { db, tx } = setup(false);
-  await expect(
-    recordFoodAiFeedback(db, actor, {
-      ticket: issueFoodAiFeedback(actor),
-      decision: "kept",
-    }),
-  ).resolves.toMatchObject({ state: "skipped" });
-  expect(recordBetaMetricInTransaction).not.toHaveBeenCalled();
-  expect(tx.idempotencyRecord.create).not.toHaveBeenCalled();
-});
-it("refuses membership/role changes before reading receipts or recording counts", async () => {
-  const { db, tx } = setup();
-  tx.user.findUnique.mockResolvedValue({
-    family_id: "foreign",
-    role: actor.role,
-    token_version: 0,
-  });
-  await expect(
-    recordFoodAiFeedback(db, actor, {
-      ticket: issueFoodAiFeedback(actor),
-      decision: "used",
-    }),
-  ).rejects.toThrow();
-  expect(tx.idempotencyRecord.findFirst).not.toHaveBeenCalled();
-  expect(recordBetaMetricInTransaction).not.toHaveBeenCalled();
 });

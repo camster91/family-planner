@@ -3,18 +3,11 @@ import {
   inventoryScopedResponse,
 } from "@/lib/inventory-read-http";
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { featureGate } from "@/lib/feature-gate-server";
-import {
-  ADJUSTMENT_SELECT,
-  isUndoable,
-  toAdjustmentDto,
-} from "@/lib/inventory-adjust";
 import { inventoryError, inventoryJson } from "@/lib/inventory-http";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
-import { storageBackend } from "@/lib/storage-backend";
 import { readD1InventoryAdjustments } from "@/lib/cloudflare/inventory";
 
 export const dynamic = "force-dynamic";
@@ -65,53 +58,23 @@ async function handleInventoryRead(request: NextRequest) {
       );
     }
 
-    if (storageBackend() === "d1") {
-      const native = await readD1InventoryAdjustments(
-        {
-          userId: auth.user.id,
-          familyId: auth.user.family_id,
-          role: auth.user.role,
-          generation: auth.payload.tv ?? 0,
-        },
-        { itemId, limit, offset },
-      );
-      if (native.refusal)
-        return NextResponse.json(native.refusal.body, {
-          status: native.refusal.status,
-        });
-      return inventoryScopedResponse(
-        inventoryJson({
-          adjustments: native.adjustments,
-          nextOffset: native.nextOffset,
-        }),
-        readScope,
-      );
-    }
-
-    const rows = await prisma!.inventoryAdjustment.findMany({
-      where: {
-        family_id: auth.user.family_id,
-        ...(itemId ? { item_id: itemId } : {}),
+    const native = await readD1InventoryAdjustments(
+      {
+        userId: auth.user.id,
+        familyId: auth.user.family_id,
+        role: auth.user.role,
+        generation: auth.payload.tv ?? 0,
       },
-      select: {
-        ...ADJUSTMENT_SELECT,
-        item: { select: { name: true, status: true, updated_at: true } },
-      },
-      orderBy: [{ created_at: "desc" }, { id: "desc" }],
-      skip: offset,
-      take: limit + 1,
-    });
-    const hasMore = rows.length > limit;
-    const adjustments = (hasMore ? rows.slice(0, limit) : rows).map((r) => ({
-      ...toAdjustmentDto(r),
-      item_name: r.item?.name ?? "",
-      item_status: r.item?.status ?? "active",
-      undoable: isUndoable(r, r.item),
-    }));
+      { itemId, limit, offset },
+    );
+    if (native.refusal)
+      return NextResponse.json(native.refusal.body, {
+        status: native.refusal.status,
+      });
     return inventoryScopedResponse(
       inventoryJson({
-        adjustments,
-        nextOffset: hasMore ? offset + limit : null,
+        adjustments: native.adjustments,
+        nextOffset: native.nextOffset,
       }),
       readScope,
     );

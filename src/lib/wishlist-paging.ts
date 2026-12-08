@@ -1,6 +1,5 @@
 /** Additive wishlist paging. Bound positions never grant household authority. */
 import { z } from "zod";
-import type { Prisma } from "@prisma/client";
 type Scope = { familyId: string; requesterId: string | null };
 type Position = { createdAt: Date; id: string };
 export const WISHLIST_PAGE_MAX = 100;
@@ -43,10 +42,4 @@ export function parseWishlistPaging(params: URLSearchParams, scope: Scope): Wish
     } catch { return { ok: false, error: "Invalid cursor for this wishlist filter" }; }
   }
   return { ok: true, paged: true, limit: Number(limit), cursor: position };
-}
-export function afterWishlistCursor(position: Position): Prisma.WishlistItemWhereInput {
-  return { OR: [
-    { created_at: { lt: position.createdAt } },
-    { created_at: position.createdAt, id: { gt: position.id } },
-  ] };
 }

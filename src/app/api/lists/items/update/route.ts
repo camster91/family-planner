@@ -1,16 +1,11 @@
-import { storageBackend } from "@/lib/storage-backend";
 import { updateD1ListItem } from "@/lib/cloudflare/list-write";
 import { D1PersonReceiptError } from "@/lib/cloudflare/person-effect";
 import { idempotencyError } from "@/lib/idempotency";
-import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { featureGate } from "@/lib/feature-gate-server";
 import { authenticateWithFamily } from "@/lib/api-auth";
 import { updateListItemSchema } from "@/lib/validations";
-import { readIdempotencyKey, withIdempotency } from "@/lib/idempotency";
-import { authorizePersonListItemInTx } from "@/lib/person-list-item-authority";
-import { authorizePersonListItemReplay } from "@/lib/person-list-item-create";
-import { updateListItemAndNoteTick } from "@/lib/list-item-update";
+import { readIdempotencyKey } from "@/lib/idempotency";
 import { apiError, logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
 import { personQueueOwner, queueOwnerMatches } from "@/lib/queue-owner-server";
@@ -24,9 +19,6 @@ export const dynamic = "force-dynamic";
 
 /** Fields a child may send: a tick or untick, nothing that changes the item. */
 const TICK_FIELDS = new Set(["itemId", "checked", "expectedUpdatedAt"]);
-
-/** Idempotency action name (#162); part of the stored request hash. */
-const LIST_ITEM_UPDATE_ACTION = "list-item.update";
 
 /**
  * PATCH /api/lists/items/update
@@ -101,43 +93,22 @@ export async function PATCH(request: NextRequest) {
       role: auth.user.role,
       generation: auth.payload?.tv ?? 0,
     };
-    if (storageBackend() === "d1") {
-      const result = await updateD1ListItem(
-        {
-          userId: actor.addedBy,
-          familyId: actor.familyId,
-          role: actor.role,
-          generation: actor.generation,
-        },
-        parsed.data,
-        key,
-      );
-      return NextResponse.json(result.body, {
-        status: result.status,
-        headers: result.replayed
-          ? { "Idempotency-Replayed": "true" }
-          : undefined,
-      });
-    }
-    return await withIdempotency(
-      prisma!,
-      key,
+    const result = await updateD1ListItem(
       {
-        scope: `user:${auth.user.id}`,
-        familyId: auth.user.family_id,
-        userId: auth.user.id,
-        action: LIST_ITEM_UPDATE_ACTION,
+        userId: actor.addedBy,
+        familyId: actor.familyId,
+        role: actor.role,
+        generation: actor.generation,
       },
       parsed.data,
-      ({ recordId }) =>
-        updateListItemAndNoteTick(prisma!, parsed.data, auth.user, {
-          authorize: (tx) => authorizePersonListItemInTx(tx, actor, {}),
-          receipt: { recordId, action: LIST_ITEM_UPDATE_ACTION },
-        }),
-      {
-        beforeReplay: () => authorizePersonListItemReplay(prisma!, actor, null),
-      },
+      key,
     );
+    return NextResponse.json(result.body, {
+      status: result.status,
+      headers: result.replayed
+        ? { "Idempotency-Replayed": "true" }
+        : undefined,
+    });
   } catch (error) {
     if (error instanceof D1PersonReceiptError)
       return idempotencyError(error.code);

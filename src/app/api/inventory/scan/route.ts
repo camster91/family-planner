@@ -1,7 +1,6 @@
 import { readInventoryPhotoProvider, foodDocumentsAllowed } from "@/lib/inventory-photo-provider";
 import { CaptureError, draftFoodFromImage } from "@/lib/capture";
 import { createAiUsageJob, AiUsageError, type AiUsageJob } from "@/lib/ai-usage-server";
-import { prisma } from "@/lib/prisma";
 import { NextRequest } from "next/server";
 import {
   FOOD_PHOTO_PROTOCOL,
@@ -27,7 +26,6 @@ import {
   scanFridgePhoto,
   type InventoryScanMime,
 } from "@/lib/inventory-scan";
-import { storageBackend } from "@/lib/storage-backend";
 import { checkD1RateLimit } from "@/lib/cloudflare/rate-limit";
 import { getD1Database } from "@/lib/cloudflare/database";
 
@@ -282,7 +280,7 @@ async function handlePOST(request: NextRequest, setMeter: (job: AiUsageJob) => v
 
     const userId = auth.user.id;
     const familyId = auth.user.family_id;
-    const d1 = storageBackend() === "d1" ? await getD1Database() : null;
+    const d1 = await getD1Database();
     const checkScanRate = (key: string, max: number, window: number) =>
       d1
         ? checkD1RateLimit(d1, key, max, window, Date.now())
@@ -336,7 +334,7 @@ async function handlePOST(request: NextRequest, setMeter: (job: AiUsageJob) => v
     try {
       const image = { bytes, mime: sniffed.mime as InventoryScanMime };
       const meter = provider.kind === "household"
-        ? createAiUsageJob(d1 ?? prisma!, {
+        ? createAiUsageJob(d1, {
             userId, familyId, role: auth.user.role, generation: auth.payload?.tv ?? 0,
           }, provider.config, "capture_photo")
         : undefined;

@@ -1,4 +1,3 @@
-import { storageBackend } from "@/lib/storage-backend";
 import { createD1List } from "@/lib/cloudflare/list-write";
 import { D1PersonReceiptError } from "@/lib/cloudflare/person-effect";
 import { idempotencyError } from "@/lib/idempotency";
@@ -6,12 +5,7 @@ import {
   assistantSourceGuard,
   AssistantSourceRefused,
 } from "@/lib/assistant-source-proof";
-import { readIdempotencyKey, withIdempotency } from "@/lib/idempotency";
-import {
-  createPersonList,
-  authorizeContentCreateReplay,
-} from "@/lib/person-content-create";
-import { prisma } from "@/lib/prisma";
+import { readIdempotencyKey } from "@/lib/idempotency";
 import { NextRequest, NextResponse } from "next/server";
 import { featureGate } from "@/lib/feature-gate-server";
 import { authenticateWithFamily } from "@/lib/api-auth";
@@ -63,32 +57,13 @@ export async function POST(request: NextRequest) {
       generation: auth.payload?.tv ?? 0,
     };
     const sourceGuard = assistantSourceGuard(request, actor, "list_create");
-    if (storageBackend() === "d1") {
-      const result = await createD1List(actor, parsed.data, key, sourceGuard);
-      return NextResponse.json(result.body, {
-        status: result.status,
-        headers: result.replayed
-          ? { "Idempotency-Replayed": "true" }
-          : undefined,
-      });
-    }
-    return await withIdempotency(
-      prisma!,
-      key,
-      {
-        scope: `user:${actor.userId}`,
-        familyId: actor.familyId,
-        userId: actor.userId,
-        action: "list.create",
-      },
-      parsed.data,
-      ({ recordId }) =>
-        createPersonList(prisma!, parsed.data, actor, recordId, sourceGuard),
-      {
-        beforeReplay: () =>
-          authorizeContentCreateReplay(prisma!, actor, "lists"),
-      },
-    );
+    const result = await createD1List(actor, parsed.data, key, sourceGuard);
+    return NextResponse.json(result.body, {
+      status: result.status,
+      headers: result.replayed
+        ? { "Idempotency-Replayed": "true" }
+        : undefined,
+    });
   } catch (error) {
     if (error instanceof D1PersonReceiptError)
       return idempotencyError(error.code);
