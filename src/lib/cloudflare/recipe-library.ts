@@ -24,7 +24,7 @@ import {
   canDeleteRecipe,
   canEditRecipe,
 } from "@/lib/recipes";
-import { normalizeName, cleanContent } from "@/lib/backfill/meals-groceries";
+import { normalizeName, cleanContent } from "@/lib/meal-grocery-normalize";
 import { isFeatureEnabled, normalizeFeatures } from "@/lib/feature-flags";
 import {
   executeD1PersonEffect,

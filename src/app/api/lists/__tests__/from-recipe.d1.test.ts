@@ -183,10 +183,10 @@ describe("recipe -> grocery add on D1", () => {
   });
 
   it("a failure while planning writes nothing, so a same-key retry writes undoable rows", async () => {
-    const backfill = require("@/lib/backfill/meals-groceries");
+    const normalize = require("@/lib/meal-grocery-normalize");
     // An open list row makes the lookalike scan run normalizeName.
     d1.insert("ListItem", { id: "frint-free-bread", list_id: LIST, content: "Bread", added_by: PARENT, checked: true });
-    const spy = jest.spyOn(backfill, "normalizeName").mockImplementationOnce(() => {
+    const spy = jest.spyOn(normalize, "normalizeName").mockImplementationOnce(() => {
       throw new Error("lookalike scan failed");
     });
     const key = newKey();

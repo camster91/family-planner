@@ -2,7 +2,7 @@ import { planFoodTiming } from "./timing";
 /** Canonical ingredient matching + exact same-unit virtual reservations.
  * Produces reviewed proposals only; never consumes food or schedules a meal. */
 import { indexCookInventory, matchRecipeIngredients } from "../inventory";
-import { normalizeName } from "../backfill/meals-groceries";
+import { normalizeName } from "@/lib/meal-grocery-normalize";
 import { scaleRecipeAmount } from "../recipe-scaling";
 import { parseDateOnly } from "../dates";
 import {

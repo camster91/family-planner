@@ -10,7 +10,7 @@ import {
   sectionOrder,
   singularForms,
 } from '@/lib/grocery-sections'
-import { normalizeName } from '@/lib/backfill/meals-groceries'
+import { normalizeName } from '@/lib/meal-grocery-normalize'
 
 describe('store sections (#273)', () => {
   it('has the fixed sections in store order, each with a label', () => {

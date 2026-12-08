@@ -12,7 +12,7 @@ import {
   matchIngredient,
   mealNamesMatch,
   normalizeMealType,
-} from "@/lib/backfill/meals-groceries";
+} from "@/lib/meal-grocery-normalize";
 import { HouseholdMemberIdentityConflict } from "@/lib/household-member-lifecycle";
 import { d1WriteCheck, isD1WriteConflict } from "./write-check";
 import { getD1Database, type D1Store, type D1Statement } from "./database";

@@ -68,7 +68,7 @@ import {
   UNDO_WINDOW_MS,
 } from "../grocery-from-recipe-contract";
 import { batchPortionCounts } from "../meal-batches";
-import { normalizeName } from "../backfill/meals-groceries";
+import { normalizeName } from "@/lib/meal-grocery-normalize";
 import { POSSIBLE_DUPLICATES_LIMIT } from "../grocery-from-recipe-contract";
 import { foodApplyReceipt } from "../food-planning/apply-contract";
 import {

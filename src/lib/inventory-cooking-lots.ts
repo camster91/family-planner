@@ -1,4 +1,4 @@
-import { normalizeName } from "@/lib/backfill/meals-groceries";
+import { normalizeName } from "@/lib/meal-grocery-normalize";
 import type { InventoryItemDto } from "@/lib/inventory";
 /** Same presence semantics as inventory suggestions. Never a quantity allocation. */
 export function cookingLots(

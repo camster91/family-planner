@@ -12,8 +12,6 @@ const NO_STORE = { "Cache-Control": "no-store, max-age=0" } as const;
  */
 export async function GET() {
   try {
-    const databaseConfigured =
-      true;
     const jwtSecretConfigured = Boolean(process.env.JWT_SECRET);
     let databaseReady = false;
 
@@ -27,9 +25,7 @@ export async function GET() {
     }
 
     const status =
-      databaseReady && databaseConfigured && jwtSecretConfigured
-        ? "healthy"
-        : "degraded";
+      databaseReady && jwtSecretConfigured ? "healthy" : "degraded";
 
     return NextResponse.json(
       { status },

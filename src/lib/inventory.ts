@@ -34,7 +34,7 @@
 import { z } from 'zod'
 import { cookSuggestionSchema } from '@/lib/inventory-cook-contract'
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { normalizeName } from '@/lib/backfill/meals-groceries'
+import { normalizeName } from '@/lib/meal-grocery-normalize'
 import { cleanIngredientName } from '@/lib/recipes'
 import { DATE_ONLY_RE, addUTCDays, parseDateOnly, startOfTodayUTC, toDateOnlyUTC } from '@/lib/dates'
 

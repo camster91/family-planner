@@ -12,7 +12,7 @@ import type { EffectResult } from "@/lib/idempotency";
 import { hashIdempotentRequest } from "@/lib/idempotency-hash";
 import { IDEMPOTENCY_TTL_MS } from "@/lib/idempotency-key";
 import { normalizeFeatures, isFeatureEnabled } from "@/lib/features";
-import { normalizeName } from "@/lib/backfill/meals-groceries";
+import { normalizeName } from "@/lib/meal-grocery-normalize";
 import { canWriteInventory } from "@/lib/inventory";
 import {
   mealRecipeSnapshot,
