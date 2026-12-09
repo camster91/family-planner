@@ -66,6 +66,13 @@ The run stops on:
 
 These are test stop rules. They are not product SLOs.
 
+## Providers
+
+The assistant scenario never fakes a model reply. A child gets 403
+(`refused`). With no provider configured it is `unavailable`. Do not start the
+server with a real `CAPTURE_AI_KEY` in your shell: then `POST /api/assistant`
+would call a live model. The runner cannot see the server's environment.
+
 ## Limits (read before quoting numbers)
 
 - **Server:** `npm run dev` is `next dev`, which compiles on first hit and is
@@ -79,6 +86,9 @@ These are test stop rules. They are not product SLOs.
   credit and some other dimensions (see `SKIPPED` in
   `src/lib/load-test/dataset.ts`). Shared-device traffic and provider fakes
   are not included.
+- **Leftovers:** some writes by teens and children stay behind, for
+  example grocery items and events they may create but not delete. Re-seed
+  between runs. Seeding deletes every `lt_` household's rows first.
 - **Scale:** one machine. Never extrapolate to production or to large
   concurrent-session numbers.
 
