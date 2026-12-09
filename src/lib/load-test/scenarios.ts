@@ -451,7 +451,9 @@ const OPEN_CHORE = new Set(['pending', 'in_progress', 'overdue'])
 
 const chores = scenario(async (ctx) => {
   const { household, account } = ctx.session
-  const page = await step(ctx, 'GET /api/chores', { path: '/api/chores?limit=50' }, { ok: [200] })
+  // Pages run oldest due date first, so ask for open chores only: otherwise
+  // the first page is all finished history and there is nothing to complete.
+  const page = await step(ctx, 'GET /api/chores', { path: '/api/chores?limit=50&status=pending' }, { ok: [200] })
   const body = asObject(page.json)
   check(Array.isArray(body.chores), 'GET /api/chores: no chores array')
   const rows = asArray(body.chores)
