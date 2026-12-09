@@ -252,11 +252,18 @@ const calendar = scenario(async (ctx) => {
 // ---------------------------------------------------------------------------
 // Shared groceries: two sessions of one household on `sharedListId`.
 
-/** Reads the shared list's items page by page (at most 5 pages). */
+/**
+ * Reads the whole shared list page by page. New items go after the highest
+ * position and pages run in position order, so the item just added is on the
+ * last page: a grocery-profile list (2,000 items) needs ten pages. The cap
+ * only guards against a runaway cursor.
+ */
+const MAX_LIST_PAGES = 25
+
 async function readListItems(ctx: ScenarioContext, listId: string): Promise<Json[]> {
   const items: Json[] = []
   let cursor: string | null = null
-  for (let pageNo = 0; pageNo < 5; pageNo++) {
+  for (let pageNo = 0; pageNo < MAX_LIST_PAGES; pageNo++) {
     const query = `listId=${encodeURIComponent(listId)}&limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`
     const page = await step(ctx, 'GET /api/lists/items', { path: `/api/lists/items?${query}` }, { ok: [200] })
     const body = asObject(page.json)

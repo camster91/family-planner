@@ -382,6 +382,26 @@ describe('load-test scenarios', () => {
     expect(twice.outcome).toBe('failed')
   })
 
+  it('groceries reads every page, so a new item on page 10 of a 2,000-item list is found', async () => {
+    let added: Record<string, unknown> | null = null
+    const result = await run('groceries', session('teen'), {
+      'POST /api/lists/items/grocery-add': (spec) => {
+        const body = spec.body as { listId: string; content: string }
+        added ??= { id: 'item_new', list_id: body.listId, content: body.content }
+        return ok({ success: true, item: added })
+      },
+      'GET /api/lists/items': (spec) => {
+        const page = Number(new URL(spec.path, 'http://x').searchParams.get('cursor') ?? '0')
+        const filler = Array.from({ length: 200 }, (_, i) => ({ id: `item_${page}_${i}`, content: 'seeded' }))
+        return page < 9
+          ? ok({ items: filler, nextCursor: String(page + 1) })
+          : ok({ items: [...filler, added], nextCursor: null })
+      },
+    })
+    expect(result.outcome).toBe('ok')
+    expect(result.calls.filter((c) => c.route === 'GET /api/lists/items')).toHaveLength(10)
+  })
+
   it('a child completes and undoes only its own chore', async () => {
     const result = await run('chores', session('child'))
     expect(['ok', 'refused']).toContain(result.outcome)
