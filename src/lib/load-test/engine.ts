@@ -13,7 +13,6 @@
  * Must load under plain Node type stripping: `import type` for types, relative
  * `.ts` imports, no enums, namespaces or parameter properties.
  */
-import { percentile } from '../perf-target.ts'
 import type {
   LatencySummary,
   LoadAccount,
@@ -31,6 +30,14 @@ import type {
 } from './types.ts'
 
 export const LOAD_REPORT_VERSION = '1'
+
+/** Nearest-rank percentile (same rule as src/lib/perf-target.ts). */
+function percentile(samples: readonly number[], p: number): number {
+  if (samples.length === 0) return NaN
+  const sorted = [...samples].sort((a, b) => a - b)
+  const rank = Math.ceil((p / 100) * sorted.length)
+  return sorted[Math.min(sorted.length, Math.max(1, rank)) - 1]
+}
 
 /** Max stored samples per route and per scenario. Past this, reservoir sampling keeps percentiles fair. */
 export const SAMPLE_CAP = 100_000
