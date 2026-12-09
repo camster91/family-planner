@@ -278,6 +278,8 @@ type StopReason = LoadRun['stopReason']
 interface ScenarioRun {
   measured: boolean
   closed: boolean
+  /** Error-window entries of this run's 5xx or failed requests, judged when the scenario ends. */
+  suspect: Array<{ t: number; request: boolean; bad: boolean }>
 }
 
 /** Sanitise free text for notes: no query strings, emails, cookies or long ids. */
@@ -360,7 +362,10 @@ export async function runStage(options: RunStageOptions): Promise<LoadRun> {
   const buckets = new Map<string, number>()
   const bump = (key: string) => buckets.set(key, (buckets.get(key) ?? 0) + 1)
 
-  // Error-rate window: every request and scenario end, by completion time.
+  // Error-rate window: every request and scenario end, by completion time. A
+  // 5xx or failed request only counts as bad once its scenario ends failed,
+  // unknown or unsafe: a scenario may expect it (e.g. 503 when no AI provider
+  // is configured locally is `unavailable`, not an outage).
   const window: Array<{ t: number; request: boolean; bad: boolean }> = []
   let windowHead = 0
   const checkErrorRate = () => {
@@ -468,7 +473,9 @@ export async function runStage(options: RunStageOptions): Promise<LoadRun> {
         stats.statuses[key] = (stats.statuses[key] ?? 0) + 1
         stats.bytes += result.bytes
       }
-      window.push({ t: now(), request: true, bad: result.failed || result.status >= 500 })
+      const entry = { t: now(), request: true, bad: false }
+      window.push(entry)
+      if (result.failed || result.status >= 500) run.suspect.push(entry)
       checkErrorRate()
     }
     return result
@@ -476,7 +483,7 @@ export async function runStage(options: RunStageOptions): Promise<LoadRun> {
 
   const runScenario = async (session: LoadSession, scenario: ScenarioDefinition, iteration: number): Promise<void> => {
     const start = now()
-    const run: ScenarioRun = { measured: start >= warmupEnd && start < end, closed: false }
+    const run: ScenarioRun = { measured: start >= warmupEnd && start < end, closed: false, suspect: [] }
     if (run.measured) {
       scenarioStarts++
       byRole[session.account.role]++
@@ -527,6 +534,9 @@ export async function runStage(options: RunStageOptions): Promise<LoadRun> {
       stats.starts++
       stats.byOutcome[outcome]++
       stats.duration.add(duration)
+    }
+    if (outcome === 'failed' || outcome === 'unknown' || outcome === 'unsafe') {
+      for (const entry of run.suspect) entry.bad = true
     }
     window.push({ t: now(), request: false, bad: outcome === 'failed' || outcome === 'unknown' })
 

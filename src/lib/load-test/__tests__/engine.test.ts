@@ -444,6 +444,23 @@ describe('runStage', () => {
     expect(run.notes.join('\n')).toMatch(/Stopped by error rate/)
   })
 
+  it('does not count a 5xx that its scenario expected (unavailable) toward the error rate', async () => {
+    const clock = new VirtualClock()
+    const { fetch } = fakeFetch(clock, { status: (n) => (n % 20 === 0 ? 503 : 200) }) // 5% 503s
+    const expects503 = scenario('assistant', async (ctx) => {
+      const r = await ctx.request('POST /api/assistant', { method: 'POST', path: '/api/assistant' })
+      if (r.failed) return { outcome: 'unknown' }
+      if (r.status === 503) return { outcome: 'unavailable' }
+      return { outcome: r.status < 400 ? 'ok' : 'failed' }
+    })
+    const p = plan({ trafficHouseholds: 5, sessions: 20, warmupMs: 10_000, measuredMs: 180_000 })
+    const run = await clock.run(
+      runStage(options(clock, { plan: p, sessions: sessionsFor(p, households(5)), fetch, scenarios: [expects503] })),
+    )
+    expect(run.stopReason).toBe('completed')
+    expect(run.measured.byOutcome.unavailable).toBeGreaterThan(0)
+  })
+
   it('does not stop on error rate with fewer than 100 requests in the window', async () => {
     const clock = new VirtualClock()
     const { fetch } = fakeFetch(clock, { status: () => 500 })
