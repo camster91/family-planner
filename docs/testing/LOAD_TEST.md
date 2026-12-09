@@ -92,6 +92,26 @@ would call a live model. The runner cannot see the server's environment.
 - **Scale:** one machine. Never extrapolate to production or to large
   concurrent-session numbers.
 
+## First runs (2026-12-09, `next dev`, one laptop)
+
+These are dev-server numbers. Use them to compare later runs, not as product
+latency.
+
+- **smoke** (2 households / 4 sessions): completed. There were 0 failed,
+  unknown or unsafe outcomes; the refusals were the expected role 403s.
+- **beta** (5 households / 10 sessions): stopped on the error-rate rule
+  after 6 of 10 measured minutes.
+  - **Outcomes:** 394 scenario starts, with 352 ok, 22 expected refusals,
+    16 unavailable (assistant, no provider), 4 unknown, 0 failed and 0
+    unsafe.
+  - **What stopped it:** all 4 unknowns were `GET /dashboard/today` hitting
+    the 15 s request deadline. Today had a median of 6.9 s and p95 of 13.8 s,
+    and returned about 100 KiB of HTML per load. Every other route stayed at
+    about 2 s or less at p95, apart from rare spikes.
+  - **First measured bottleneck:** the Today page under concurrent load.
+    Check it against a production build (`next build` + `next start`) before
+    treating it as a product problem.
+
 ## Code
 
 - `src/lib/load-test/types.ts`: the shared contract.

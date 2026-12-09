@@ -78,8 +78,9 @@ One page. Update it when something here stops being true; put history in
 - A local load-test runner exists (`npm run load:seed`, `npm run
   load:test`; `testing/LOAD_TEST.md`). It runs against the local D1 dev
   server only, with fabricated households, and reports client-side timings.
-  There are no server/DB metrics or shared-device traffic yet, and no stage
-  above `smoke` has a recorded run.
+  There are no server/DB metrics or shared-device traffic yet. A first
+  `beta` run on `next dev` stopped early: the Today page passed the 15 s
+  request deadline under 10 sessions (not yet checked on a production build).
 - The D1 read smoke and list smoke bundle React (lucide icons from
   `src/lib/features.ts`), so they build with `NODE_ENV=production`.
 
