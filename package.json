@@ -36,6 +36,8 @@
     "verify:app": "prisma generate && npm run typecheck && npm run lint && npm test -- --runInBand && npm run build && npm audit --omit=dev --audit-level=high",
     "health": "curl -f http://localhost:3000/api/health || exit 1",
     "perf:baseline": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning scripts/perf-baseline.mjs",
+    "load:seed": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning scripts/load-test.mjs seed",
+    "load:test": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning scripts/load-test.mjs run",
     "beta:scorecard": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning scripts/beta-scorecard.mjs",
     "play:screenshots": "node --experimental-strip-types --experimental-loader=./scripts/node-ts-loader.mjs --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning scripts/play-store/screenshots.ts",
     "cloudflare:inventory": "node scripts/cloudflare/inventory.mjs",
