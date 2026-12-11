@@ -3,4 +3,4 @@ Allow: /
 Disallow: /api/
 Disallow: /dashboard/settings
 
-Sitemap: https://family.ashbi.ca/sitemap.xml
+Sitemap: https://herewoven.com/sitemap.xml
