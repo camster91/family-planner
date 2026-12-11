@@ -65,12 +65,12 @@
     "count": 1
   },
   {
-    "file": "src/app/not-found.tsx",
+    "file": "src/app/not-found-actions.tsx",
     "text": "Go to the home page",
     "count": 1
   },
   {
-    "file": "src/app/not-found.tsx",
+    "file": "src/app/not-found-actions.tsx",
     "text": "Open my household",
     "count": 1
   },
