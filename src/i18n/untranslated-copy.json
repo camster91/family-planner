@@ -65,6 +65,31 @@
     "count": 1
   },
   {
+    "file": "src/app/not-found.tsx",
+    "text": "Go to the home page",
+    "count": 1
+  },
+  {
+    "file": "src/app/not-found.tsx",
+    "text": "Open my household",
+    "count": 1
+  },
+  {
+    "file": "src/app/not-found.tsx",
+    "text": "Page not found",
+    "count": 1
+  },
+  {
+    "file": "src/app/not-found.tsx",
+    "text": "The link may be old or mistyped. Everything in your household is still where you left it.",
+    "count": 1
+  },
+  {
+    "file": "src/app/not-found.tsx",
+    "text": "We couldn’t find that page.",
+    "count": 1
+  },
+  {
     "file": "src/app/page.tsx",
     "text": "3:30",
     "count": 1
