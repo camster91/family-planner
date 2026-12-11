@@ -296,7 +296,7 @@ export default function JoinFamilyPage() {
 
   if (token) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background px-4">
+      <div className="flex flex-1 items-center justify-center px-4 pb-16">
         <div className="max-w-md w-full space-y-6">
           <div className="text-center">
             <div className="flex justify-center mb-6">
@@ -360,7 +360,7 @@ export default function JoinFamilyPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
+    <div className="flex flex-1 items-center justify-center px-4 pb-16">
       <div className="max-w-md w-full space-y-8">
         <div className="text-center">
           <div className="flex justify-center mb-6">

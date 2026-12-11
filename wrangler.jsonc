@@ -51,6 +51,12 @@
     }
   ],
   "triggers": { "crons": ["0 9 * * *"] },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false }
+  },
   "vars": {
     "NEXT_PUBLIC_APP_URL": "https://herewoven.com",
     "HEREWOVEN_STORAGE": "d1",
