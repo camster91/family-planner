@@ -12,6 +12,8 @@ export const authEntryEnglish = {
   checkEmail: "Check Your Email",
   verificationGuidance:
     "Check your email for a verification link. Open the link to activate your account, then sign in.",
+  sentTo: "We sent it to {email}.",
+  wrongEmail: "Wrong email? Sign up again",
   signIn: "Go to Sign In",
   householdDeleted: "Your household and its accounts have been deleted.",
   accountDeleted: "Your account has been deleted.",
@@ -40,6 +42,8 @@ export const authEntrySpanish: Record<AuthEntryMessage, string> = {
   checkEmail: "Revisa tu correo",
   verificationGuidance:
     "Revisa tu correo para encontrar un enlace de verificación. Abre el enlace para activar tu cuenta y luego inicia sesión.",
+  sentTo: "Lo enviamos a {email}.",
+  wrongEmail: "¿Correo equivocado? Regístrate de nuevo",
   signIn: "Ir a iniciar sesión",
   householdDeleted: "Tu hogar y sus cuentas han sido eliminados.",
   accountDeleted: "Tu cuenta ha sido eliminada.",
