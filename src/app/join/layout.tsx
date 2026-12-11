@@ -1,6 +1,14 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { BrandMark } from '@/components/ui/brand-illustration'
 import { PRODUCT_BRAND } from '@/lib/brand'
+
+// Family-code links are personal, so they stay out of search results.
+export const metadata: Metadata = {
+  title: 'Join a household',
+  description: `Join your family's ${PRODUCT_BRAND.name} household with a family code.`,
+  robots: { index: false, follow: true },
+}
 
 /**
  * /join sits outside the auth frame, so it supplies its own main landmark and

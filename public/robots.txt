@@ -1,6 +1,9 @@
 User-agent: *
 Allow: /
 Disallow: /api/
-Disallow: /dashboard/settings
+Disallow: /dashboard
+Disallow: /device/
+Disallow: /handoff/
+Disallow: /dev/
 
 Sitemap: https://herewoven.com/sitemap.xml

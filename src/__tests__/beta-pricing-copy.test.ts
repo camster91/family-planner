@@ -5,7 +5,7 @@ import fs from 'fs'
 import path from 'path'
 
 const SRC = path.join(__dirname, '..')
-const FILES = ['i18n/index.tsx', 'app/page.tsx', 'app/(auth)/register/page.tsx']
+const FILES = ['i18n/index.tsx', 'app/page.tsx', 'app/landing-page.tsx', 'app/(auth)/register/page.tsx']
 const BANNED = /free trial|\d+[- ]day trial|credit card|cancel anytime|prueba gratuita de|tarjeta de credito/i
 
 describe('beta pricing copy', () => {

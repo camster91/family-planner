@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useHydrated } from "@/components/ui/use-hydrated";
 import Link from "next/link";
-import { UserPlus, CheckCircle } from "lucide-react";
+import { UserPlus, CheckCircle, Eye, EyeOff } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import {
   authEntryMessages,
@@ -32,6 +32,8 @@ export default function RegisterPage() {
     "idle",
   );
   const [email, setEmail] = useState("");
+  // One switch shows both password fields, so a typo is easy to spot.
+  const [showPassword, setShowPassword] = useState(false);
   // Uncontrolled DOM values preserve password-manager autofill without events.
   // Invitation authority stays in state and overrides FormData on submission.
   const emailInput = useRef<HTMLInputElement>(null);
@@ -164,9 +166,19 @@ export default function RegisterPage() {
           </div>
           <div className="card-apple p-6">
             <h1 className="text-title-2 mb-2">{copy("checkEmail")}</h1>
-            <p className="text-[15px] text-[var(--label-secondary)] mb-6">
-              {copy("verificationGuidance")}
-            </p>
+            <div className="mb-6">
+              <p className="text-[15px] text-[var(--label-secondary)]">
+                {copy("verificationGuidance")}
+              </p>
+              {email && (
+                <p
+                  data-testid="register-sent-to"
+                  className="text-[15px] font-semibold text-[var(--label-primary)] mt-2 break-words"
+                >
+                  {copy("sentTo", { email })}
+                </p>
+              )}
+            </div>
             <Link
               href={withJoinRedirect("/login", joinPath)}
               className="btn-filled w-full py-3"
@@ -185,6 +197,18 @@ export default function RegisterPage() {
                   ? copy("sending")
                   : copy("resend")}
             </button>
+            {!emailLocked && (
+              <button
+                type="button"
+                className="btn-plain w-full py-3 mt-3"
+                onClick={() => {
+                  setShowVerificationNotice(false);
+                  setResendState("idle");
+                }}
+              >
+                {copy("wrongEmail")}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -257,7 +281,7 @@ export default function RegisterPage() {
                 required
                 autoComplete="username"
                 ref={emailInput}
-                defaultValue=""
+                defaultValue={email}
                 onChange={(e) => setEmail(e.target.value)}
                 onInput={(e) => setEmail(e.currentTarget.value)}
                 className="input-apple"
@@ -270,16 +294,32 @@ export default function RegisterPage() {
               <label htmlFor="password" className="label-apple">
                 {t("auth.password")}
               </label>
-              <input
-                id="password"
-                name="password"
-                type="password"
-                required
-                minLength={8}
-                autoComplete="new-password"
-                className="input-apple"
-                placeholder="••••••••"
-              />
+              <div className="relative">
+                <input
+                  id="password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  className="input-apple pr-12"
+                  placeholder="••••••••"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute inset-y-0 right-0 flex min-h-11 min-w-11 items-center justify-center text-[var(--label-tertiary)] hover:text-[var(--label-primary)] transition-colors"
+                  aria-label={copy(
+                    showPassword ? "hidePassword" : "showPassword",
+                  )}
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
               <p className="text-[13px] text-[var(--label-tertiary)] mt-2">
                 {t("auth.passwordHint")}
               </p>
@@ -292,7 +332,7 @@ export default function RegisterPage() {
               <input
                 id="confirmPassword"
                 name="confirmPassword"
-                type="password"
+                type={showPassword ? "text" : "password"}
                 required
                 minLength={8}
                 autoComplete="new-password"
