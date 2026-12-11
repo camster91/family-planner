@@ -52,7 +52,8 @@ it('describes the site and app in structured data with public brand facts only',
   const json = JSON.stringify(LANDING_STRUCTURED_DATA)
   expect(LANDING_STRUCTURED_DATA.map(item => item['@type'])).toEqual(['WebSite', 'WebApplication'])
   expect(LANDING_STRUCTURED_DATA[0]).toMatchObject({ name: PRODUCT_BRAND.name, url: 'https://herewoven.com/' })
-  expect(json).not.toMatch(/offers|price|rating|family\.ashbi\.ca/i)
+  // Match whole JSON keys: a bare "rating" would also match "operatingSystem".
+  expect(json).not.toMatch(/"(offers|price|aggregateRating|ratingValue)"|family\.ashbi\.ca/i)
   expect(JSON.parse(landingStructuredDataJson())).toEqual(LANDING_STRUCTURED_DATA)
   expect(landingStructuredDataJson()).not.toContain('<')
 })
