@@ -90,10 +90,9 @@ export const onboardingEnglish = {
     "See school, work and activities on Today, next to the chores.",
   calendarLinkTitle: "Paste a calendar link",
   calendarLinkHint:
-    "Works with iCloud, Google and Outlook: copy the calendar's public or ICS link (it often starts with webcal:// or ends in .ics). Herewoven reads it; changes stay in the original calendar.",
+    "Paste a calendar link from iCloud, Google or Outlook. It usually starts with webcal:// or ends in .ics. Herewoven only reads it.",
   calendarLinkLabel: "Calendar link",
   calendarLinkPlaceholder: "webcal://…",
-  calendarNameLabel: "Name on Herewoven",
   calendarDefaultName: "Family calendar",
   calendarAdd: "Add calendar",
   calendarAdding: "Adding calendar…",
@@ -194,10 +193,9 @@ export const onboardingSpanish = {
     "Ve el colegio, el trabajo y las actividades en Hoy, junto a las tareas.",
   calendarLinkTitle: "Pega el enlace de un calendario",
   calendarLinkHint:
-    "Funciona con iCloud, Google y Outlook: copia el enlace público o ICS del calendario (suele empezar por webcal:// o terminar en .ics). Herewoven lo lee; los cambios se hacen en el calendario original.",
+    "Pega un enlace de calendario de iCloud, Google u Outlook. Suele empezar por webcal:// o terminar en .ics. Herewoven solo lo lee.",
   calendarLinkLabel: "Enlace del calendario",
   calendarLinkPlaceholder: "webcal://…",
-  calendarNameLabel: "Nombre en Herewoven",
   calendarDefaultName: "Calendario familiar",
   calendarAdd: "Añadir calendario",
   calendarAdding: "Añadiendo calendario…",

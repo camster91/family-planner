@@ -215,6 +215,8 @@ describe("FirstCalendarStep", () => {
     });
     render(<FirstCalendarStep />);
     expect(screen.getByRole("link", { name: "Skip for now" }).getAttribute("href")).toBe("/dashboard/today");
+    // One field: the calendar is named "Family calendar" and can be renamed in Settings.
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
     fireEvent.change(screen.getByLabelText("Calendar link"), {
       target: { value: "webcal://p01-caldav.icloud.com/published/2/abc" },
     });
