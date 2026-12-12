@@ -582,6 +582,9 @@
   .marketing-hero h1 { font-family: var(--font-family-serif); font-optical-sizing: auto; font-size: clamp(2.75rem, 4.6vw, 4.75rem); line-height: 1.04; letter-spacing: -0.035em; font-weight: 600; text-wrap: balance; max-width: 10ch; }
   .marketing-intro { margin-top: 1.75rem; font-size: 1.125rem; line-height: 1.65; color: var(--label-secondary); max-width: 38ch; }
   .marketing-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 2rem; }
+  /* Beta price line under the sign-up buttons (O-23): plain fact, no badge. */
+  .marketing-price { color: var(--label-secondary); font-size: 0.875rem; font-weight: 600; line-height: 1.65; margin-top: 0.75rem; max-width: 45ch; }
+  .marketing-page .marketing-start p.marketing-price { margin-top: 0.75rem; }
   .marketing-note { color: var(--label-tertiary); font-size: 0.875rem; line-height: 1.65; margin-top: 1.25rem; max-width: 45ch; }
   .marketing-hero-art { min-width: 0; }
   .marketing-hero-art :is(img, video) { width: 100%; height: auto; aspect-ratio: 2560 / 1664; object-fit: contain; border-radius: var(--radius-xl); }

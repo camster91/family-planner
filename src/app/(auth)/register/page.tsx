@@ -231,6 +231,15 @@ export default function RegisterPage() {
                   })
                 : t("auth.createAccountSubtitle")}
             </p>
+            {/* Answers "what does it cost?" before the form (O-23). */}
+            <p
+              data-testid="register-price"
+              className="text-[13px] font-semibold text-[var(--label-secondary)] mt-2"
+            >
+              {t("auth.freeDuringBeta")}
+              {" · "}
+              {t("auth.noPaymentDetails")}
+            </p>
             {joinPath && (
               <p
                 data-testid="register-join-note"
