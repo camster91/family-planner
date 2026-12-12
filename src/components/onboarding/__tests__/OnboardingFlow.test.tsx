@@ -291,7 +291,7 @@ describe("family creation next step", () => {
       await screen.findByRole("button", { name: /add a household profile/i }),
     ).toBeTruthy();
     expect(
-      screen.getByText(/without an email or personal device/i),
+      screen.getByText(/can get chores but can't sign in/i),
     ).toBeTruthy();
   });
 
@@ -649,7 +649,7 @@ describe("family creation next step", () => {
       screen.getByRole("button", { name: /invitar una cuenta/i }),
     ).toBeTruthy();
     expect(
-      screen.getByText(/sin correo electrónico o dispositivo personal/i),
+      screen.getByText(/enlace por correo para crear su propio inicio de sesión/i),
     ).toBeTruthy();
   });
 });
