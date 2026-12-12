@@ -447,10 +447,11 @@ test.describe.serial("family onboarding recovery", () => {
       await createFamily(page, "/dashboard/family/create", x.family);
 
       await expect(
-        page.getByText(
-          "Shared-screen profiles are unavailable on this server.",
-        ),
+        page.getByRole("button", { name: "Invite an account" }),
       ).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "No phone or email" }),
+      ).toHaveCount(0);
       await expect(
         page.getByRole("button", { name: "Add a household profile" }),
       ).toHaveCount(0);
@@ -496,7 +497,7 @@ test.describe.serial("family onboarding recovery", () => {
       await expect(
         page
           .getByRole("status")
-          .filter({ hasText: "2 household people added" }),
+          .filter({ hasText: "2 people in your household" }),
       ).toBeVisible();
       await expect.poll(surface.rosterReads).toBeGreaterThan(0);
       await profileDialog.getByRole("button", { name: "Close" }).click();

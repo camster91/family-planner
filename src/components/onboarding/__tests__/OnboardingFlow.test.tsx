@@ -219,9 +219,11 @@ describe("family creation next step", () => {
     expect(
       screen.getByRole("button", { name: /invite an account/i }),
     ).toBeTruthy();
+    // No profile support here: the no-email card is hidden, not a dead end.
     expect(
-      screen.getByText(/shared-screen profiles are unavailable/i),
-    ).toBeTruthy();
+      screen.queryByRole("heading", { name: "No phone or email" }),
+    ).toBeNull();
+    expect(screen.queryByText(/unavailable/i)).toBeNull();
     // One way on, to the chores step; not "Finish later" and "Continue to Today" side by side.
     expect(screen.getByRole("button", { name: "Next" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Done" })).toBeNull();
