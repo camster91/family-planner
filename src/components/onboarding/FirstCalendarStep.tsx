@@ -34,7 +34,6 @@ export function FirstCalendarStep() {
   const text = useOnboardingText();
   const headingId = useId();
   const [url, setUrl] = useState("");
-  const [name, setName] = useState(() => text("calendarDefaultName"));
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
   const [added, setAdded] = useState(false);
@@ -61,7 +60,8 @@ export function FirstCalendarStep() {
   async function addLink(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const link = url.trim();
-    const label = name.trim() || text("calendarDefaultName");
+    // Named "Family calendar"; it can be renamed later in Settings.
+    const label = text("calendarDefaultName");
     if (!link || addingRef.current) return;
     addingRef.current = true;
     setAdding(true);
@@ -165,20 +165,6 @@ export function FirstCalendarStep() {
               disabled={adding}
               onChange={(event) => setUrl(event.target.value)}
               placeholder={text("calendarLinkPlaceholder")}
-              className="input-apple"
-            />
-          </div>
-          <div>
-            <label htmlFor="first-calendar-name" className="label-apple">
-              {text("calendarNameLabel")}
-            </label>
-            <input
-              id="first-calendar-name"
-              type="text"
-              value={name}
-              maxLength={60}
-              disabled={adding}
-              onChange={(event) => setName(event.target.value)}
               className="input-apple"
             />
           </div>
