@@ -19,21 +19,17 @@ export const onboardingEnglish = {
   joinExisting: "Join an existing family",
   addEveryoneTitle: "Add everyone in your family",
   addEveryoneDescription:
-    "Choose how each person will use Herewoven. You can invite an account, add a shared-screen profile when supported, or do it later from Family.",
-  accountOptionTitle: "Their own account or phone",
+    "Add the people you plan for. You can skip this and do it later from Family.",
+  accountOptionTitle: "Has their own phone",
   accountOptionDescription:
-    "Send an email invite for a login, or use the in-person code on another phone. Choose a parent, teen, or child role.",
+    "We email them a link to make their own login.",
   addAccount: "Invite an account",
-  openFullInvitePage: "Open the full invite page",
-  profileOptionTitle: "Shared household screen",
+  profileOptionTitle: "No phone or email",
   profileOptionDescription:
-    "For someone without an email or personal device. This creates a name-only presentation profile with no login or invitation; it never grants parent access.",
-  profileUnavailable:
-    "Shared-screen profiles are unavailable on this server. Use an account invite instead.",
-  profileChecking: "Checking shared-screen support…",
-  checkAgain: "Check again",
-  peopleAddedOne: "{count} household person added",
-  peopleAddedMany: "{count} household people added",
+    "Add them by name, like a young child. They can get chores but can't sign in.",
+  profileChecking: "Checking…",
+  peopleAddedOne: "{count} person in your household",
+  peopleAddedMany: "{count} people in your household",
   accountInviteTitle: "Invite someone with an account",
   accountInviteDescription:
     "They will receive a one-time link and create their own login. This sends an email.",
@@ -123,21 +119,17 @@ export const onboardingSpanish = {
   joinExisting: "Unirse a una familia existente",
   addEveryoneTitle: "Añade a todas las personas de tu familia",
   addEveryoneDescription:
-    "Elige cómo usará Herewoven cada persona. Puedes invitar una cuenta, añadir un perfil para una pantalla compartida cuando esté disponible o hacerlo más tarde desde Familia.",
-  accountOptionTitle: "Su propia cuenta o teléfono",
+    "Añade a las personas para las que planificas. Puedes omitirlo y hacerlo más tarde desde Familia.",
+  accountOptionTitle: "Tiene su propio teléfono",
   accountOptionDescription:
-    "Envía una invitación por correo para crear un inicio de sesión o usa el código en otro teléfono. Elige el rol de padre o madre, adolescente o niño o niña.",
+    "Le enviamos un enlace por correo para crear su propio inicio de sesión.",
   addAccount: "Invitar una cuenta",
-  openFullInvitePage: "Abrir la página completa de invitaciones",
-  profileOptionTitle: "Pantalla compartida del hogar",
+  profileOptionTitle: "Sin teléfono ni correo",
   profileOptionDescription:
-    "Para alguien sin correo electrónico o dispositivo personal. Crea un perfil de presentación con solo nombre, sin inicio de sesión ni invitación; nunca concede acceso de padre o madre.",
-  profileUnavailable:
-    "Los perfiles para pantallas compartidas no están disponibles en este servidor. Usa una invitación con cuenta.",
-  profileChecking: "Comprobando la compatibilidad con pantallas compartidas…",
-  checkAgain: "Comprobar de nuevo",
-  peopleAddedOne: "{count} persona del hogar añadida",
-  peopleAddedMany: "{count} personas del hogar añadidas",
+    "Añádelo por su nombre, como a un niño pequeño. Puede tener tareas, pero no puede iniciar sesión.",
+  profileChecking: "Comprobando…",
+  peopleAddedOne: "{count} persona en tu hogar",
+  peopleAddedMany: "{count} personas en tu hogar",
   accountInviteTitle: "Invita a alguien con una cuenta",
   accountInviteDescription:
     "Recibirá un enlace de un solo uso y creará su propio inicio de sesión. Esto envía un correo electrónico.",
