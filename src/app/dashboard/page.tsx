@@ -77,7 +77,7 @@ export default async function DashboardPage() {
   if (!user?.family_id) {
     return (
       <div className="min-h-[80vh] flex items-center justify-center">
-        <OnboardingFlow userId={sessionUser.id} />
+        <OnboardingFlow userId={sessionUser.id} personName={user?.name} />
       </div>
     );
   }
