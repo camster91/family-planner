@@ -77,6 +77,11 @@ export default function RegisterPage() {
       .catch(() => setError({ owned: "inviteLoadFailed" }));
   }, []);
 
+  // "Sign in" keeps an email invite (the login page sends ?token= on to /join).
+  const loginHref = inviteToken
+    ? `/login?token=${encodeURIComponent(inviteToken)}`
+    : withJoinRedirect("/login", joinPath);
+
   const handleRegister = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     // Password managers can fill fields without firing React change events.
@@ -180,7 +185,7 @@ export default function RegisterPage() {
               )}
             </div>
             <Link
-              href={withJoinRedirect("/login", joinPath)}
+              href={loginHref}
               className="btn-filled w-full py-3"
             >
               {copy("signIn")}
@@ -406,7 +411,7 @@ export default function RegisterPage() {
             <p className="text-[15px] text-[var(--label-secondary)]">
               {t("auth.alreadyHaveAccount")}{" "}
               <Link
-                href={withJoinRedirect("/login", joinPath)}
+                href={loginHref}
                 className="btn-plain inline-flex min-h-11 items-center py-1 px-2 -my-1"
               >
                 {t("auth.signInLink")}

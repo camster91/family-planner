@@ -239,9 +239,11 @@ export default function ImportsClient({
       }
       // Metadata can be incomplete on bridges; refuse decoded overflow BEFORE
       // JSON.parse. A text-only bridge has already allocated the source string.
+      // TextEncoder counts UTF-8 bytes natively; `new Blob([text]).size` did the
+      // same but was slow enough under jsdom to make the 10 MB test flaky.
       if (
         contents.length > IMPORT_FILE_BYTES ||
-        new Blob([contents]).size > IMPORT_FILE_BYTES
+        new TextEncoder().encode(contents).byteLength > IMPORT_FILE_BYTES
       ) {
         setError("fileTooLarge");
         if (fileInput.current) fileInput.current.value = "";
