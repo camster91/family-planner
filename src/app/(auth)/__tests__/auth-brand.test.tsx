@@ -32,12 +32,13 @@ it('names the Herewoven account while retaining sign-in and recovery controls', 
   )
 })
 
-it('announces a registration mismatch without losing entered values or promising pricing', () => {
+it('announces a registration mismatch without losing entered values and states the beta price', () => {
   const { container } = render(<I18nProvider><RegisterPage /></I18nProvider>)
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'synthetic-long-password' } })
   fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: 'different-synthetic-password' } })
   fireEvent.submit(container.querySelector('form')!)
   expect(screen.getByRole('alert')).toHaveTextContent('Passwords do not match')
   expect(screen.getByLabelText('Password')).toHaveValue('synthetic-long-password')
-  expect(document.body).not.toHaveTextContent(/Free during the beta|Never ask for payment details/i)
+  expect(screen.getByTestId('register-price')).toHaveTextContent('Free during the beta · We never ask for payment details')
+  expect(document.body).not.toHaveTextContent(/free trial|credit card/i)
 })

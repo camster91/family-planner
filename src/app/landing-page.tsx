@@ -33,6 +33,7 @@ export default function LandingPage() {
               <Link href="/register" className="btn-filled">{t('landing.createHousehold')} <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
               <Link href="#everyday" className="btn-plain">{t('landing.seeDay')}</Link>
             </div>
+            <p className="marketing-price">{t('landing.ctaDisclaimer')}</p>
             <p className="marketing-note">{t('landing.startSmall')}</p>
             <FamilyCodeEntry className="marketing-note" linkClassName="btn-plain px-2" />
           </div>
@@ -70,7 +71,7 @@ export default function LandingPage() {
           <div><p>{t('landing.sharedDescription')}</p><p className="marketing-note">{t('landing.sharedPrivacy')}</p></div>
         </section>
         <section className="marketing-start marketing-width" aria-labelledby="start-title">
-          <div><p className="marketing-eyebrow">{t('landing.startEyebrow')}</p><h2 id="start-title">{t('landing.startTitle')}</h2><p>{t('landing.startDescription')}</p></div>
+          <div><p className="marketing-eyebrow">{t('landing.startEyebrow')}</p><h2 id="start-title">{t('landing.startTitle')}</h2><p>{t('landing.startDescription')}</p><p className="marketing-price">{t('landing.ctaDisclaimer')}</p></div>
           <Link href="/register" className="btn-filled">{t('landing.createHousehold')} <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
         </section>
 
