@@ -32,6 +32,11 @@ interface OnboardingFlowProps {
    * through /dashboard/welcome?step=… (a reload, or the Get started card).
    */
   initialStep?: OnboardingStep;
+  /**
+   * The signed-up person's name. Step 1 starts with "{first name}'s family"
+   * filled in, so naming the household is one tap; it can still be changed.
+   */
+  personName?: string | null;
 }
 
 type Member = { id: string };
@@ -154,9 +159,16 @@ async function readProfileAvailability(): Promise<number | null> {
   }
 }
 
+/** The first word of a person's name, for the suggested family name. */
+function firstNameOf(personName: string | null | undefined): string {
+  if (typeof personName !== "string") return "";
+  return (personName.trim().split(/\s+/)[0] ?? "").slice(0, 60);
+}
+
 export default function OnboardingFlow({
   userId: _userId,
   initialStep = 1,
+  personName = null,
 }: OnboardingFlowProps) {
   const text = useOnboardingText();
   // The server-rendered button has no React handler yet. Keep it inert until
@@ -173,7 +185,13 @@ export default function OnboardingFlow({
     }
     if (typeof window !== "undefined") window.scrollTo?.({ top: 0 });
   }, []);
-  const [familyName, setFamilyName] = useState("");
+  // null until the parent types: the field shows the suggested name, which
+  // follows the language if it changes after the page loads.
+  const [typedFamilyName, setFamilyName] = useState<string | null>(null);
+  const firstName = firstNameOf(personName);
+  const familyName =
+    typedFamilyName ??
+    (firstName ? text("suggestedFamilyName", { name: firstName }) : "");
   const [loading, setLoading] = useState(false);
   const creatingFamilyRef = useRef(false);
   const [error, setError] = useState("");
@@ -311,7 +329,7 @@ export default function OnboardingFlow({
     if (creatingFamilyRef.current) return;
     const trimmedName = familyName.trim();
     if (!trimmedName) {
-      setError(text("createError"));
+      setError(text("familyNameRequired"));
       return;
     }
     // Enter/click can reach this handler before the loading render commits.

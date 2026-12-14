@@ -52,6 +52,60 @@ describe("OnboardingFlow", () => {
     ).toHaveLength(4);
   });
 
+  it("fills in a family name from the person's first name, so step 1 is one tap", async () => {
+    global.fetch = jest.fn(
+      () => new Promise(() => {}),
+    ) as unknown as typeof fetch;
+    render(<OnboardingFlow userId="u1" personName="  Sam Rivera " />);
+    const name = screen.getByRole("textbox", {
+      name: /family name/i,
+    }) as HTMLInputElement;
+    expect(name.value).toBe("Sam's family");
+    fireEvent.click(screen.getByRole("button", { name: /create family/i }));
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/family",
+      expect.objectContaining({
+        body: JSON.stringify({ name: "Sam's family" }),
+      }),
+    );
+  });
+
+  it("keeps what the parent types instead of the suggested name", async () => {
+    render(<OnboardingFlow userId="u1" personName="Sam Rivera" />);
+    const name = screen.getByRole("textbox", {
+      name: /family name/i,
+    }) as HTMLInputElement;
+    await userEvent.clear(name);
+    await userEvent.type(name, "The Riveras");
+    expect(name.value).toBe("The Riveras");
+  });
+
+  it("suggests the family name in Spanish", () => {
+    render(
+      <I18nProvider locale="es">
+        <OnboardingFlow userId="u1" personName="Sam Rivera" />
+      </I18nProvider>,
+    );
+    expect(
+      (screen.getByRole("textbox", { name: /nombre de la familia/i }) as HTMLInputElement)
+        .value,
+    ).toBe("Familia de Sam");
+  });
+
+  it("asks for a name, not a retry, when the family name is empty", async () => {
+    global.fetch = jest.fn() as unknown as typeof fetch;
+    render(<OnboardingFlow userId="u1" />);
+    expect(
+      (screen.getByRole("textbox", { name: /family name/i }) as HTMLInputElement)
+        .value,
+    ).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: /create family/i }));
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Type a name for your family.",
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("offers joining an existing family next to creating one", async () => {
     render(<OnboardingFlow userId="u1" />);
     expect(screen.getByRole("button", { name: /create family/i })).toBeTruthy();
