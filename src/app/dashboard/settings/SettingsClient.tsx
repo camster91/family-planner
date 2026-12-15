@@ -73,6 +73,7 @@ const LazyCalendarFeedReview = lazy(() => import("./CalendarFeedReview"));
 const LazyCalendarSyncSection = lazy(() => import("./CalendarSyncSection"));
 const LazySharedDeviceSettings = lazy(() => import("./SharedDeviceSettings"));
 const LazySmartHelpersSettings = lazy(() => import("./SmartHelpersSettings"));
+const LazyAiAppsSettings = lazy(() => import("./AiAppsSettings"));
 const LazyAiUsagePanel = lazy(() =>
   import("@/components/assistant/AiUsagePanel").then(({ AiUsagePanel }) => ({
     default: AiUsagePanel,
@@ -1190,6 +1191,14 @@ export default function SettingsClient({
           {isParent && smartHelpers && familyContentReady && (
             <Suspense fallback={null}>
               <LazySmartHelpersSettings />
+            </Suspense>
+          )}
+
+          {/* AI apps over MCP: parent-only. Connector address plus this
+              parent's connected apps (Claude, ChatGPT, ...) with Disconnect. */}
+          {isParent && familyContentReady && (
+            <Suspense fallback={null}>
+              <LazyAiAppsSettings />
             </Suspense>
           )}
 

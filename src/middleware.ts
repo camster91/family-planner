@@ -50,6 +50,14 @@ const CSRF_EXEMPT_PATHS = new Set([
   // Morning summary (O-40): the same machine-called, `x-cron-secret`-only,
   // fail-closed shape as the route above.
   '/api/cron/morning-summary',
+  // AI app connections over MCP. These are called by AI apps' servers, not a
+  // browser session: /api/mcp is authenticated by a Bearer token only, and the
+  // OAuth token/registration endpoints by the PKCE code/refresh token. None of
+  // them reads a cookie, so the cookie-CSRF threat does not apply. The
+  // cookie-authenticated consent and connections routes keep the check.
+  '/api/mcp',
+  '/api/mcp/oauth/token',
+  '/api/mcp/oauth/register',
 ])
 
 // The pre-auth endpoints above skip the double-submit check because the caller
