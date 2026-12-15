@@ -107,6 +107,8 @@ export interface ApiResult {
   body: unknown
   /** Response headers an AI may need (idempotency replay, versions). */
   headers?: Record<string, string>
+  /** The Idempotency-Key a write used. Send it again to retry the same write safely. */
+  idempotency_key?: string
   error?: string
 }
 
@@ -206,5 +208,6 @@ export async function callApi(actor: McpActor, call: ApiCall, origin: string): P
   }
   const result: ApiResult = { status: response.status, ok: response.ok, body: parsed }
   if (Object.keys(kept).length) result.headers = kept
+  if (method !== 'GET') result.idempotency_key = headers.get('idempotency-key') ?? undefined
   return result
 }

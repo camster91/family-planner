@@ -173,6 +173,26 @@ describe('MCP AI app connections on D1', () => {
     expect(d1.count('Message', 'family_id = ?', FAM)).toBe(1)
   })
 
+  it('a retried write with the same idempotency_key is not done twice', async () => {
+    const { access_token } = await connect()
+    const first = await tool(access_token, 'create_chore', { title: 'Take out recycling', assigned_to: KID, due_date: '2026-12-21' })
+    expect(first.structuredContent).toMatchObject({ ok: true })
+    const key = (first.structuredContent as { idempotency_key?: string }).idempotency_key
+    expect(key).toMatch(/^[A-Za-z0-9_-]{16,128}$/)
+    const retry = await tool(access_token, 'create_chore', { title: 'Take out recycling', assigned_to: KID, due_date: '2026-12-21', idempotency_key: key })
+    expect(retry.structuredContent).toMatchObject({ ok: true })
+    expect(d1.count('Chore', 'family_id = ? AND title = ?', FAM, 'Take out recycling')).toBe(1)
+  })
+
+  it('reaches routes that read the session from the request cookie header (medications, sick days, features, travel)', async () => {
+    d1.run('UPDATE "Family" SET features = ? WHERE id = ?', JSON.stringify({ notes: true, 'sick-days': true, travel: true }), FAM)
+    const { access_token } = await connect()
+    for (const path of ['/api/medications', '/api/sick-days', '/api/family/features', '/api/family/travel']) {
+      const res = await tool(access_token, 'call_api', { method: 'GET', path })
+      expect([path, res.structuredContent.status]).toEqual([path, 200])
+    }
+  })
+
   it('cannot touch another household and refuses blocked routes', async () => {
     const { access_token } = await connect()
     const before = d1.get('SELECT title FROM "PinnedNote" WHERE id = ?', 'mcpd1-foreign')

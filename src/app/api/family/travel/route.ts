@@ -1,6 +1,6 @@
 import { readD1Travel, updateD1Travel } from '@/lib/cloudflare/family-preferences'
 import { D1FamilySettingsError } from '@/lib/cloudflare/family-settings'
-import { getServerActor } from '@/lib/supabase/server'
+import { getRequestActor } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
 import { refusePairedDevice } from '@/lib/device-refusal'
 import { featureGate } from '@/lib/feature-gate-server'
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
   const deviceRefusal = await refusePairedDevice(request)
   if (deviceRefusal) return deviceRefusal
 
-  const user = (await getServerActor()) as SessionUser | null
+  const user = (await getRequestActor(request)) as SessionUser | null
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
@@ -42,7 +42,7 @@ export async function PATCH(request: Request) {
     const deviceRefusal = await refusePairedDevice(request as NextRequest)
     if (deviceRefusal) return deviceRefusal
 
-    const user = (await getServerActor()) as SessionUser | null
+    const user = (await getRequestActor(request)) as SessionUser | null
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }

@@ -1,4 +1,4 @@
-import { getServerActor } from '@/lib/supabase/server'
+import { getRequestActor } from '@/lib/supabase/server'
 import { readD1FamilyFeatures, updateD1FamilyFeatures, D1FamilySettingsError } from '@/lib/cloudflare/family-settings'
 import { NextRequest, NextResponse } from 'next/server'
 import { refusePairedDevice } from '@/lib/device-refusal'
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
   const deviceRefusal = await refusePairedDevice(request)
   if (deviceRefusal) return deviceRefusal
 
-  const user = (await getServerActor()) as SessionUser | null
+  const user = (await getRequestActor(request)) as SessionUser | null
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (!user.family_id) {
     return NextResponse.json({ features: defaultFeatures() })
@@ -48,7 +48,7 @@ export async function PATCH(request: Request) {
     const deviceRefusal = await refusePairedDevice(request as NextRequest)
     if (deviceRefusal) return deviceRefusal
 
-    const user = (await getServerActor()) as SessionUser | null
+    const user = (await getRequestActor(request)) as SessionUser | null
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     if (user.role !== 'parent') {
       return NextResponse.json({ error: 'Only parents can change features' }, { status: 403 })

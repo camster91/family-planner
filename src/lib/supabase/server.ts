@@ -27,7 +27,49 @@ type ServerUser = {
 export async function getServerActor(): Promise<
   (ServerUser & { tokenVersion: number }) | null
 > {
-  const cookieStore = await cookies();
+  return actorFromCookies(await cookies());
+}
+
+/**
+ * The same check as getServerActor(), but read from the route handler's own
+ * request instead of Next's request-scoped cookie store. Route handlers should
+ * use this: it authenticates exactly the request being handled, including a
+ * request the MCP server builds in-process for a connected AI app
+ * (src/lib/mcp/dispatch.ts), which has no request scope of its own.
+ */
+export async function getRequestActor(
+  request: Pick<Request, "headers">,
+): Promise<(ServerUser & { tokenVersion: number }) | null> {
+  const jar = parseCookieHeader(request.headers.get("cookie"));
+  return actorFromCookies({
+    get: (name: string) => {
+      const value = jar.get(name);
+      return value === undefined ? undefined : { value };
+    },
+  });
+}
+
+function parseCookieHeader(header: string | null): Map<string, string> {
+  const jar = new Map<string, string>();
+  if (!header) return jar;
+  for (const part of header.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq <= 0) continue;
+    const name = part.slice(0, eq).trim();
+    if (!name || jar.has(name)) continue;
+    const raw = part.slice(eq + 1).trim();
+    try {
+      jar.set(name, decodeURIComponent(raw));
+    } catch {
+      jar.set(name, raw);
+    }
+  }
+  return jar;
+}
+
+async function actorFromCookies(cookieStore: {
+  get: (name: string) => { value: string } | undefined;
+}): Promise<(ServerUser & { tokenVersion: number }) | null> {
   // Server components cannot return an API response, so they treat a live
   // paired tablet as anonymous. API route handlers that need the stable 403
   // contract call refusePairedDevice(request) before this helper.

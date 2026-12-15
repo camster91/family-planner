@@ -45,6 +45,13 @@ const queryProp: JsonSchema = {
   additionalProperties: { type: ['string', 'number', 'boolean'] },
 }
 
+const RETRY_KEY_PROP: JsonSchema = {
+  type: 'string',
+  pattern: '^[A-Za-z0-9_-]{16,128}$',
+  description:
+    'Optional. To retry a write whose result you did not get, send the idempotency_key from the first result (or a key you chose for it, 16-128 letters, digits, - or _) so it is not done twice.',
+}
+
 /** Copy only the listed keys that the AI actually set. */
 function pick(args: Record<string, unknown>, keys: string[]): Record<string, unknown> {
   const out: Record<string, unknown> = {}
@@ -61,13 +68,33 @@ function apiTool(spec: {
   destructive?: boolean
   build: (args: Record<string, unknown>, actor: McpActor) => ApiCall
 }): McpTool {
+  // Writes take an optional retry key: if a call's answer is lost, calling
+  // again with the idempotency_key from the first try (or one chosen up front)
+  // is answered from the app's receipt instead of doing the write twice.
+  const inputSchema = spec.readOnly
+    ? spec.inputSchema
+    : {
+        ...spec.inputSchema,
+        properties: { ...(spec.inputSchema.properties as Record<string, JsonSchema>), idempotency_key: RETRY_KEY_PROP },
+      }
   return {
     name: spec.name,
     title: spec.title,
     description: spec.description,
-    inputSchema: spec.inputSchema,
-    annotations: { readOnlyHint: Boolean(spec.readOnly), destructiveHint: Boolean(spec.destructive), openWorldHint: false },
-    run: (args, ctx) => callApi(ctx.actor, spec.build(args, ctx.actor), ctx.origin),
+    inputSchema,
+    annotations: {
+      readOnlyHint: Boolean(spec.readOnly),
+      destructiveHint: Boolean(spec.destructive),
+      idempotentHint: !spec.readOnly,
+      openWorldHint: false,
+    },
+    run: (args, ctx) => {
+      const call = spec.build(args, ctx.actor)
+      if (!spec.readOnly && typeof args.idempotency_key === 'string') {
+        call.headers = { ...(call.headers ?? {}), 'Idempotency-Key': args.idempotency_key }
+      }
+      return callApi(ctx.actor, call, ctx.origin)
+    },
   }
 }
 
@@ -351,14 +378,15 @@ const CATCH_ALL_TOOLS: McpTool[] = [
     name: 'call_api',
     title: 'Use any feature',
     description:
-      'Calls any app API endpoint as the connected parent, with the same rules as the app. Writes are safe to retry: each gets an idempotency key unless you pass your own in headers["Idempotency-Key"].',
+      'Calls any app API endpoint as the connected parent, with the same rules as the app. Each write result includes idempotency_key; to retry a write whose result you did not get, call again with that idempotency_key so it is not done twice.',
     inputSchema: obj(
       {
         method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
         path: str('Concrete path, e.g. /api/budget/transactions or /api/notes/abc123.'),
         query: queryProp,
         body: { description: 'JSON request body for POST, PUT, PATCH or DELETE.' },
-        headers: { type: 'object', additionalProperties: { type: 'string' }, description: 'Optional extra headers such as Idempotency-Key.' },
+        headers: { type: 'object', additionalProperties: { type: 'string' }, description: 'Optional extra headers some endpoints need.' },
+        idempotency_key: RETRY_KEY_PROP,
       },
       ['method', 'path'],
     ),
@@ -371,7 +399,10 @@ const CATCH_ALL_TOOLS: McpTool[] = [
           path: String(args.path),
           query: args.query as Record<string, unknown> | undefined,
           body: args.body,
-          headers: args.headers as Record<string, unknown> | undefined,
+          headers: {
+            ...((args.headers as Record<string, unknown> | undefined) ?? {}),
+            ...(typeof args.idempotency_key === 'string' ? { 'Idempotency-Key': args.idempotency_key } : {}),
+          },
         },
         ctx.origin,
       ),
