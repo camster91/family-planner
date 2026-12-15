@@ -75,9 +75,12 @@ One page. Update it when something here stops being true; put history in
   client. Every route test now runs on the in-memory D1 harness
   (`src/__tests__/helpers/d1-harness.ts`); the old fake Prisma test
   database is deleted.
-- `src/lib/capacity` and the Postgres fixture guard are deleted. There is
-  no load-test runner; a future one should target local dev D1 or the E2E
-  server (`testing/CAPACITY_RUNNER.md`).
+- A local load-test runner exists (`npm run load:seed`, `npm run
+  load:test`; `testing/LOAD_TEST.md`). It runs against the local D1 dev
+  server only, with fabricated households, and reports client-side timings.
+  There are no server/DB metrics or shared-device traffic yet. A first
+  `beta` run on `next dev` stopped early: the Today page passed the 15 s
+  request deadline under 10 sessions (not yet checked on a production build).
 - The D1 read smoke and list smoke bundle React (lucide icons from
   `src/lib/features.ts`), so they build with `NODE_ENV=production`.
 

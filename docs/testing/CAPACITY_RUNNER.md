@@ -1,5 +1,8 @@
 # Capacity engine implementation — #137
 
+> **Replaced (2026-12-09)** by the local load-test runner in `LOAD_TEST.md`
+> (`npm run load:seed`, `npm run load:test`).
+>
 > **Removed (2026-12-08).** `src/lib/capacity/` was deleted. It was never run,
 > had no CLI or script, and its target check (`src/lib/fixtures/guard.ts`,
 > also deleted) only accepted a Postgres `DATABASE_URL`, which no longer

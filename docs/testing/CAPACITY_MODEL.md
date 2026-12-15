@@ -154,6 +154,10 @@ then propose one reversible optimization and an objective capacity trigger.
 Without a completed run these fields are **unmeasured**, not “no bottleneck”.
 Keep frontend, database, native, provider and production evidence separate.
 
+Since 2026-12-09 a simplified runner exists: `LOAD_TEST.md` (local dev D1,
+fabricated households, eight scenarios, stop rules, client-side report). The
+gaps it lists are still open.
+
 Still required: completion/adoption of the partial deterministic dataset builder,
 canonical mixed-session
 adapters/adoption around the authored engine (`CAPACITY_RUNNER.md`),
