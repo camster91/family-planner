@@ -2488,6 +2488,20 @@ export async function deleteD1MemberAccount(
       statements.push(
         session
           .prepare(
+            'DELETE FROM "McpOAuthCode" WHERE family_id=?1 AND user_id=?2',
+          )
+          .bind(familyId, userId),
+      );
+      statements.push(
+        session
+          .prepare(
+            'DELETE FROM "McpConnection" WHERE family_id=?1 AND user_id=?2',
+          )
+          .bind(familyId, userId),
+      );
+      statements.push(
+        session
+          .prepare(
             'DELETE FROM "FamilyInvite" WHERE family_id=?1 AND created_by=?2 AND accepted_at IS NULL',
           )
           .bind(familyId, userId),
@@ -2829,6 +2843,20 @@ export async function deleteD1MemberAccount(
       );
       statements.push(
         session
+          .prepare(
+            'DELETE FROM "McpOAuthCode" WHERE user_id=?1',
+          )
+          .bind(userId),
+      );
+      statements.push(
+        session
+          .prepare(
+            'DELETE FROM "McpConnection" WHERE user_id=?1',
+          )
+          .bind(userId),
+      );
+      statements.push(
+        session
           .prepare('DELETE FROM "HouseholdMember" WHERE erasure_user_id=?1')
           .bind(userId),
       );
@@ -2955,6 +2983,8 @@ const HOUSEHOLD_DELETE_ORDER = [
   "HouseholdDevice",
   "HouseholdMember",
   "PushSubscription",
+  "McpOAuthCode",
+  "McpConnection",
   "IdempotencyRecord",
   "BetaMetricDaily",
 ] as const;
@@ -3457,6 +3487,20 @@ export async function removeD1HouseholdMember(
       session
         .prepare(
           'DELETE FROM "IdempotencyRecord" WHERE family_id=?1 AND user_id=?2',
+        )
+        .bind(args.familyId, target.id),
+    );
+    statements.push(
+      session
+        .prepare(
+          'DELETE FROM "McpOAuthCode" WHERE family_id=?1 AND user_id=?2',
+        )
+        .bind(args.familyId, target.id),
+    );
+    statements.push(
+      session
+        .prepare(
+          'DELETE FROM "McpConnection" WHERE family_id=?1 AND user_id=?2',
         )
         .bind(args.familyId, target.id),
     );

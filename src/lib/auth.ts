@@ -142,6 +142,16 @@ export function signToken(payload: TokenPayload): string {
   return jwt.sign({ ...payload, sid: randomUUID() }, getJwtSecret(), { algorithm: JWT_ALGORITHM, expiresIn: '7d' })
 }
 
+/**
+ * A session token that lives for `seconds` only. Used by the MCP server
+ * (src/lib/mcp/dispatch.ts) to call an API route in-process as the connected
+ * parent; it never leaves the worker. It carries the same `tv` claim, so the
+ * usual session-generation check still applies.
+ */
+export function signShortLivedToken(payload: TokenPayload, seconds: number): string {
+  return jwt.sign({ ...payload, sid: randomUUID() }, getJwtSecret(), { algorithm: JWT_ALGORITHM, expiresIn: seconds })
+}
+
 export function verifyToken(token: string): TokenPayload | null {
   try {
     const decoded = jwt.verify(token, getJwtSecret(), { algorithms: [JWT_ALGORITHM] }) as jwt.JwtPayload

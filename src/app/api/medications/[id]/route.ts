@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { getServerActor } from '@/lib/supabase/server'
+import { getRequestActor } from '@/lib/supabase/server'
 import { updateD1Medication, deleteD1Medication } from '@/lib/cloudflare/health'
 import { refusePairedDevice } from '@/lib/device-refusal'
 import { featureGate } from '@/lib/feature-gate-server'
@@ -44,7 +44,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (deviceRefusal) return deviceRefusal
 
     const { id } = await params
-    const serverActor = await getServerActor()
+    const serverActor = await getRequestActor(request)
     if (!serverActor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const user: SessionUser = serverActor
     const gate = await featureGate(user.family_id, 'sick-days')
@@ -82,7 +82,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     if (deviceRefusal) return deviceRefusal
 
     const { id } = await params
-    const serverActor = await getServerActor()
+    const serverActor = await getRequestActor(request)
     if (!serverActor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const user: SessionUser = serverActor
     const gate = await featureGate(user.family_id, 'sick-days')

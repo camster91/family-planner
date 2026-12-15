@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerActor } from '@/lib/supabase/server'
+import { getRequestActor } from '@/lib/supabase/server'
 import { readD1Medications, createD1Medication } from '@/lib/cloudflare/health'
 import { refusePairedDevice } from '@/lib/device-refusal'
 import { featureGate } from '@/lib/feature-gate-server'
@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
   const deviceRefusal = await refusePairedDevice(request)
   if (deviceRefusal) return deviceRefusal
 
-  const serverActor = await getServerActor()
+  const serverActor = await getRequestActor(request)
   if (!serverActor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const user: SessionUser = serverActor
   const gate = await featureGate(user.family_id, 'sick-days')
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     const deviceRefusal = await refusePairedDevice(request as NextRequest)
     if (deviceRefusal) return deviceRefusal
 
-    const serverActor = await getServerActor()
+    const serverActor = await getRequestActor(request)
     if (!serverActor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const user: SessionUser = serverActor
     const gate = await featureGate(user.family_id, 'sick-days')

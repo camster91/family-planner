@@ -19,7 +19,7 @@ jest.mock("next/server", () => {
 });
 const mockActor = jest.fn();
 jest.mock("@/lib/supabase/server", () => ({
-  getServerActor: () => mockActor(),
+  getRequestActor: () => mockActor(),
   getServerUser: jest.fn(),
 }));
 jest.mock("@/lib/device-route", () => ({ refusePairedDevice: async () => null }));
