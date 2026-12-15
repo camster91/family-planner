@@ -456,7 +456,8 @@ describe("owned file read recovery source (unrun)", () => {
       fixture: "€".repeat(Math.floor((10 * 1024 * 1024) / 3) + 1),
     });
     choose(file("synthetic-overflow.json", async () => text));
-    // Encoding >10MiB of text can pass the 1 s default on a busy CI runner.
+    // Building and measuring a 10 MB string is slow on a busy CI runner, so
+    // allow more than the default 1s for the error to appear.
     await screen.findByText(
       "Export files must be 10 MB or smaller.",
       {},
@@ -465,7 +466,7 @@ describe("owned file read recovery source (unrun)", () => {
     expect(screen.queryByText("synthetic-overflow.json")).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(global.fetch).not.toHaveBeenCalled();
-  });
+  }, 20_000);
 });
 
 // Raw JSON ambiguity cases authored only; deferred with the rest of QA.

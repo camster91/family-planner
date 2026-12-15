@@ -13,11 +13,14 @@ jest.mock('@/components/providers/csrf-fetch-patch', () => ({}))
 jest.mock('@/components/providers/service-worker-registration', () => ({}))
 jest.mock('@/components/ui/site-offline-banner', () => ({}))
 
-it('uses the display brand in metadata without changing the production origin or advertising legacy OG artwork', () => {
+it('uses the display brand and the herewoven.com origin in metadata without advertising legacy OG artwork', () => {
   expect(metadata.title).toEqual({ default: `${PRODUCT_BRAND.name} — Household organizer`, template: `%s — ${PRODUCT_BRAND.name}` })
   expect(metadata.description).toBe(PRODUCT_BRAND.description)
-  expect(String(metadata.metadataBase)).toBe('https://family.ashbi.ca/')
-  expect(metadata.openGraph).toMatchObject({ siteName: PRODUCT_BRAND.name, description: PRODUCT_BRAND.description })
+  expect(String(metadata.metadataBase)).toBe('https://herewoven.com/')
+  expect(metadata.openGraph).toMatchObject({ siteName: PRODUCT_BRAND.name, description: PRODUCT_BRAND.description, url: 'https://herewoven.com' })
+  // './' makes each page name its own address instead of the homepage.
+  expect(metadata.alternates).toMatchObject({ canonical: './' })
+  expect(JSON.stringify(metadata)).not.toContain('family.ashbi.ca')
   expect(metadata.twitter).toMatchObject({ title: `${PRODUCT_BRAND.name} — Household organizer`, description: PRODUCT_BRAND.description })
   expect(JSON.stringify(metadata)).not.toMatch(/Free family|Kids earn XP|\/og-image.jpg/)
   expect(viewport.themeColor).toContainEqual({ media: '(prefers-color-scheme: dark)', color: '#11211E' })

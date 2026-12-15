@@ -154,7 +154,7 @@ const messages = {
       ctaSubtitle: `${PRODUCT_BRAND.name} is in beta. Try it with your household and tell us what works.`,
       ctaPrimary: 'Join the Free Beta',
       ctaSecondary: 'See Features',
-      ctaDisclaimer: 'Free during the beta • No payment details',
+      ctaDisclaimer: 'Free during the beta · No payment details',
     },
     join: {
       title: 'Join Family',
@@ -787,7 +787,7 @@ const messages = {
       ctaSubtitle: `${PRODUCT_BRAND.name} esta en beta. Pruebalo con tu familia y cuentanos que funciona.`,
       ctaPrimary: 'Unete a la Beta Gratuita',
       ctaSecondary: 'Ver Funciones',
-      ctaDisclaimer: 'Gratis durante la beta • Sin datos de pago',
+      ctaDisclaimer: 'Gratis durante la beta · Sin datos de pago',
     },
     join: {
       title: 'Unirse a familia',

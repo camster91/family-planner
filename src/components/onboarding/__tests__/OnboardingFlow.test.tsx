@@ -52,6 +52,60 @@ describe("OnboardingFlow", () => {
     ).toHaveLength(4);
   });
 
+  it("fills in a family name from the person's first name, so step 1 is one tap", async () => {
+    global.fetch = jest.fn(
+      () => new Promise(() => {}),
+    ) as unknown as typeof fetch;
+    render(<OnboardingFlow userId="u1" personName="  Sam Rivera " />);
+    const name = screen.getByRole("textbox", {
+      name: /family name/i,
+    }) as HTMLInputElement;
+    expect(name.value).toBe("Sam's family");
+    fireEvent.click(screen.getByRole("button", { name: /create family/i }));
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/family",
+      expect.objectContaining({
+        body: JSON.stringify({ name: "Sam's family" }),
+      }),
+    );
+  });
+
+  it("keeps what the parent types instead of the suggested name", async () => {
+    render(<OnboardingFlow userId="u1" personName="Sam Rivera" />);
+    const name = screen.getByRole("textbox", {
+      name: /family name/i,
+    }) as HTMLInputElement;
+    await userEvent.clear(name);
+    await userEvent.type(name, "The Riveras");
+    expect(name.value).toBe("The Riveras");
+  });
+
+  it("suggests the family name in Spanish", () => {
+    render(
+      <I18nProvider locale="es">
+        <OnboardingFlow userId="u1" personName="Sam Rivera" />
+      </I18nProvider>,
+    );
+    expect(
+      (screen.getByRole("textbox", { name: /nombre de la familia/i }) as HTMLInputElement)
+        .value,
+    ).toBe("Familia de Sam");
+  });
+
+  it("asks for a name, not a retry, when the family name is empty", async () => {
+    global.fetch = jest.fn() as unknown as typeof fetch;
+    render(<OnboardingFlow userId="u1" />);
+    expect(
+      (screen.getByRole("textbox", { name: /family name/i }) as HTMLInputElement)
+        .value,
+    ).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: /create family/i }));
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Type a name for your family.",
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("offers joining an existing family next to creating one", async () => {
     render(<OnboardingFlow userId="u1" />);
     expect(screen.getByRole("button", { name: /create family/i })).toBeTruthy();
@@ -219,9 +273,11 @@ describe("family creation next step", () => {
     expect(
       screen.getByRole("button", { name: /invite an account/i }),
     ).toBeTruthy();
+    // No profile support here: the no-email card is hidden, not a dead end.
     expect(
-      screen.getByText(/shared-screen profiles are unavailable/i),
-    ).toBeTruthy();
+      screen.queryByRole("heading", { name: "No phone or email" }),
+    ).toBeNull();
+    expect(screen.queryByText(/unavailable/i)).toBeNull();
     // One way on, to the chores step; not "Finish later" and "Continue to Today" side by side.
     expect(screen.getByRole("button", { name: "Next" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Done" })).toBeNull();
@@ -289,7 +345,7 @@ describe("family creation next step", () => {
       await screen.findByRole("button", { name: /add a household profile/i }),
     ).toBeTruthy();
     expect(
-      screen.getByText(/without an email or personal device/i),
+      screen.getByText(/can get chores but can't sign in/i),
     ).toBeTruthy();
   });
 
@@ -647,7 +703,7 @@ describe("family creation next step", () => {
       screen.getByRole("button", { name: /invitar una cuenta/i }),
     ).toBeTruthy();
     expect(
-      screen.getByText(/sin correo electrónico o dispositivo personal/i),
+      screen.getByText(/enlace por correo para crear su propio inicio de sesión/i),
     ).toBeTruthy();
   });
 });

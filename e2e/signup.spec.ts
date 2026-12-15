@@ -353,11 +353,11 @@ test.describe("new household sign-up journey", () => {
         }),
       ).toBeVisible();
       await expect(
-        page.getByRole("link", {
-          name: onboardingEnglish.openFullInvitePage,
+        page.getByRole("button", {
+          name: onboardingEnglish.addAccount,
           exact: true,
         }),
-      ).toHaveAttribute("href", "/dashboard/family/invite");
+      ).toBeVisible();
       await expectNoHorizontalOverflow(page, "add everyone onboarding");
       await page
         .getByRole("button", { name: onboardingEnglish.next, exact: true })

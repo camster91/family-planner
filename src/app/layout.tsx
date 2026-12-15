@@ -50,7 +50,7 @@ const socialPreview = {
 }
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://family.ashbi.ca'),
+  metadataBase: new URL('https://herewoven.com'),
   title: {
     default: `${PRODUCT_BRAND.name} — Household organizer`,
     template: `%s — ${PRODUCT_BRAND.name}`,
@@ -74,7 +74,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: 'en_US',
-    url: 'https://family.ashbi.ca',
+    url: 'https://herewoven.com',
     siteName: PRODUCT_BRAND.name,
     title: `${PRODUCT_BRAND.name} — Household organizer`,
     description: PRODUCT_BRAND.description,
@@ -88,7 +88,9 @@ export const metadata: Metadata = {
     images: [socialPreview],
   },
   alternates: {
-    canonical: 'https://family.ashbi.ca',
+    // './' resolves against each page's own path, so every page names its own
+    // herewoven.com address (and family.ashbi.ca proxy copies point here).
+    canonical: './',
   },
   icons: {
     icon: [

@@ -32,6 +32,11 @@ interface OnboardingFlowProps {
    * through /dashboard/welcome?step=… (a reload, or the Get started card).
    */
   initialStep?: OnboardingStep;
+  /**
+   * The signed-up person's name. Step 1 starts with "{first name}'s family"
+   * filled in, so naming the household is one tap; it can still be changed.
+   */
+  personName?: string | null;
 }
 
 type Member = { id: string };
@@ -154,9 +159,16 @@ async function readProfileAvailability(): Promise<number | null> {
   }
 }
 
+/** The first word of a person's name, for the suggested family name. */
+function firstNameOf(personName: string | null | undefined): string {
+  if (typeof personName !== "string") return "";
+  return (personName.trim().split(/\s+/)[0] ?? "").slice(0, 60);
+}
+
 export default function OnboardingFlow({
   userId: _userId,
   initialStep = 1,
+  personName = null,
 }: OnboardingFlowProps) {
   const text = useOnboardingText();
   // The server-rendered button has no React handler yet. Keep it inert until
@@ -173,7 +185,13 @@ export default function OnboardingFlow({
     }
     if (typeof window !== "undefined") window.scrollTo?.({ top: 0 });
   }, []);
-  const [familyName, setFamilyName] = useState("");
+  // null until the parent types: the field shows the suggested name, which
+  // follows the language if it changes after the page loads.
+  const [typedFamilyName, setFamilyName] = useState<string | null>(null);
+  const firstName = firstNameOf(personName);
+  const familyName =
+    typedFamilyName ??
+    (firstName ? text("suggestedFamilyName", { name: firstName }) : "");
   const [loading, setLoading] = useState(false);
   const creatingFamilyRef = useRef(false);
   const [error, setError] = useState("");
@@ -206,10 +224,6 @@ export default function OnboardingFlow({
     },
     [],
   );
-  const loadProfileAvailability = () => {
-    setProfileAvailability("checking");
-    void readProfileAvailability().then(showProfileAvailability);
-  };
   const refreshRoster = useCallback(async () => {
     setRosterRefresh("refreshing");
     try {
@@ -315,7 +329,7 @@ export default function OnboardingFlow({
     if (creatingFamilyRef.current) return;
     const trimmedName = familyName.trim();
     if (!trimmedName) {
-      setError(text("createError"));
+      setError(text("familyNameRequired"));
       return;
     }
     // Enter/click can reach this handler before the loading render commits.
@@ -592,7 +606,11 @@ export default function OnboardingFlow({
             </div>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          {/* The no-email card shows only where this server supports it; an
+              "unavailable" card was a dead end for a new parent. */}
+          <div
+            className={`grid gap-4 ${profileAvailability === "unavailable" ? "mx-auto w-full max-w-md" : "sm:grid-cols-2"}`}
+          >
             <section className="rounded-2xl border border-[var(--surface-separator)] bg-card p-5">
               <Mail className="mb-3 h-6 w-6 text-primary" aria-hidden="true" />
               <h3 className="text-lg font-semibold text-foreground">
@@ -612,50 +630,32 @@ export default function OnboardingFlow({
                 <UserPlus className="mr-2 h-4 w-4" aria-hidden="true" />
                 {text("addAccount")}
               </button>
-              <Link
-                href="/dashboard/family/invite"
-                className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl px-3 text-sm font-medium text-primary hover:bg-[var(--surface-fill)]"
-              >
-                {text("openFullInvitePage")}
-              </Link>
             </section>
 
-            <section className="rounded-2xl border border-[var(--surface-separator)] bg-card p-5">
-              <UserPlus
-                className="mb-3 h-6 w-6 text-primary"
-                aria-hidden="true"
-              />
-              <h3 className="text-lg font-semibold text-foreground">
-                {text("profileOptionTitle")}
-              </h3>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {text("profileOptionDescription")}
-              </p>
-              {profileAvailability === "checking" && (
-                <p className="mt-4 text-sm text-muted-foreground" role="status">
-                  {text("profileChecking")}
+            {profileAvailability !== "unavailable" && (
+              <section className="rounded-2xl border border-[var(--surface-separator)] bg-card p-5">
+                <UserPlus
+                  className="mb-3 h-6 w-6 text-primary"
+                  aria-hidden="true"
+                />
+                <h3 className="text-lg font-semibold text-foreground">
+                  {text("profileOptionTitle")}
+                </h3>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {text("profileOptionDescription")}
                 </p>
-              )}
-              {profileAvailability === "available" && (
-                <div className="mt-4">
-                  <ProfileSetupPanel onProfilesChanged={refreshRoster} />
-                </div>
-              )}
-              {profileAvailability === "unavailable" && (
-                <div className="mt-4 space-y-3">
-                  <p className="text-sm text-muted-foreground" role="status">
-                    {text("profileUnavailable")}
+                {profileAvailability === "checking" && (
+                  <p className="mt-4 text-sm text-muted-foreground" role="status">
+                    {text("profileChecking")}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => void loadProfileAvailability()}
-                    className="btn-secondary min-h-[44px] w-full"
-                  >
-                    {text("checkAgain")}
-                  </button>
-                </div>
-              )}
-            </section>
+                )}
+                {profileAvailability === "available" && (
+                  <div className="mt-4">
+                    <ProfileSetupPanel onProfilesChanged={refreshRoster} />
+                  </div>
+                )}
+              </section>
+            )}
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">

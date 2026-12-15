@@ -28,6 +28,15 @@ const errorKeys: Record<JoinError, string> = {
 function refusalKey(status: number): JoinError {
   return status === 404 ? 'invalid' : status === 401 || status === 403 ? 'auth' : 'retry'
 }
+// When the join itself is refused, the server's reason ("You already belong to
+// a family…", "This invite was sent to a different email address") is clearer
+// than a generic "Please try again".
+type JoinRefusal = JoinError | { raw: string }
+function joinRefusal(status: number, data: unknown): JoinRefusal {
+  const message = (data as { error?: unknown } | null)?.error
+  if ((status === 400 || status === 403) && typeof message === 'string' && message.trim()) return { raw: message }
+  return refusalKey(status)
+}
 
 export default function JoinFamilyPage() {
   const { t } = useTranslation()
@@ -37,7 +46,7 @@ export default function JoinFamilyPage() {
   const [token, setToken] = useState<string | null>(null)
   const [emailInvite, setEmailInvite] = useState<EmailInvite | null>(null)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<JoinError | null>(null)
+  const [error, setError] = useState<JoinRefusal | null>(null)
   const [success, setSuccess] = useState<{ kind: 'email' | 'code'; family: string | null } | null>(null)
   const [familyInfo, setFamilyInfo] = useState<{ name: string; code: string } | null>(null)
   const [checking, setChecking] = useState(false)
@@ -200,7 +209,7 @@ export default function JoinFamilyPage() {
       if (own !== pageGeneration.current) return
       if (!joinRes.ok) {
         submittingRef.current = false
-        setError(refusalKey(joinRes.status))
+        setError(joinRefusal(joinRes.status, joinData))
         return
       }
       clearPendingJoin()
@@ -260,7 +269,7 @@ export default function JoinFamilyPage() {
       if (own !== pageGeneration.current) return
       if (!joinRes.ok) {
         submittingRef.current = false
-        setError(refusalKey(joinRes.status))
+        setError(joinRefusal(joinRes.status, joinData))
         return
       }
       clearPendingJoin()
@@ -296,7 +305,7 @@ export default function JoinFamilyPage() {
 
   if (token) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background px-4">
+      <div className="flex flex-1 items-center justify-center px-4 pb-16">
         <div className="max-w-md w-full space-y-6">
           <div className="text-center">
             <div className="flex justify-center mb-6">
@@ -308,7 +317,7 @@ export default function JoinFamilyPage() {
           </div>
           <div className="card space-y-4">
             {error && (
-              <div role="alert" aria-live="assertive" className="bg-[var(--danger-tint)] border border-[var(--danger-tint)] text-danger-text px-4 py-3 rounded-md">{t(errorKeys[error])}</div>
+              <div role="alert" aria-live="assertive" className="bg-[var(--danger-tint)] border border-[var(--danger-tint)] text-danger-text px-4 py-3 rounded-md">{typeof error === 'string' ? t(errorKeys[error]) : error.raw}</div>
             )}
             {success && (
               <div role="status" className="bg-[var(--success-tint)] border border-[var(--success-tint)] text-success-text px-4 py-3 rounded-md">
@@ -360,7 +369,7 @@ export default function JoinFamilyPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
+    <div className="flex flex-1 items-center justify-center px-4 pb-16">
       <div className="max-w-md w-full space-y-8">
         <div className="text-center">
           <div className="flex justify-center mb-6">
@@ -378,7 +387,7 @@ export default function JoinFamilyPage() {
           <form onSubmit={handleJoinFamily} className="space-y-6">
             {error && (
               <div role="alert" aria-live="assertive" className="bg-[var(--danger-tint)] border border-[var(--danger-tint)] text-danger-text px-4 py-3 rounded-md">
-                {t(errorKeys[error])}
+                {typeof error === 'string' ? t(errorKeys[error]) : error.raw}
               </div>
             )}
             {success && (

@@ -18,7 +18,7 @@ const imageUrl = '/brand/woven-grove/herewoven-social.png'
 const alt = 'Herewoven — Everyday life, held together. A woven H above interwoven bands.'
 
 it('advertises the same accurately described large image for Open Graph and Twitter', () => {
-  expect(String(metadata.metadataBase)).toBe('https://family.ashbi.ca/')
+  expect(String(metadata.metadataBase)).toBe('https://herewoven.com/')
   expect(metadata.openGraph).toMatchObject({
     images: [{ url: imageUrl, width: 1200, height: 630, type: 'image/png', alt }],
   })
