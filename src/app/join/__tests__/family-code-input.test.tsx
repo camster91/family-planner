@@ -20,6 +20,8 @@ jest.mock('@/components/layout/pending-form-navigation', () => ({
 
 import JoinFamilyPage from '../page'
 
+const READY = 'Who is joining? Your role in the family follows what you pick.'
+
 const renderJoin = () => render(<I18nProvider locale="en"><JoinFamilyPage /></I18nProvider>)
 
 const reply = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body }) as Response
@@ -59,13 +61,46 @@ it('looks up and joins with the code as typed (XXXX-XXXX-XXXX)', async () => {
   renderJoin()
   await user.type(screen.getByLabelText('Family Code'), 'K7QM-4XPD-2HNA')
   await user.click(screen.getByRole('button', { name: 'Continue' }))
-  await screen.findByText('Ready to join as a child or teen.')
+  await screen.findByText(READY)
+  await user.click(screen.getByRole('radio', { name: /child or teen/ }))
   expect(calls.some((c) => c.url === '/api/family/lookup?code=K7QM-4XPD-2HNA')).toBe(true)
 
   await user.click(screen.getByRole('button', { name: 'Join The Smiths' }))
   await screen.findByText('Successfully joined The Smiths!')
   const joinCall = calls.find((c) => c.url === '/api/family/join')
-  expect(JSON.parse(joinCall!.body!)).toEqual({ inviteCode: 'K7QM-4XPD-2HNA' })
+  expect(JSON.parse(joinCall!.body!)).toEqual({ inviteCode: 'K7QM-4XPD-2HNA', joinAs: 'child' })
+})
+
+// A second parent (a spouse) joins by code the obvious way and stays a
+// parent. Nothing is picked for them, so Join waits for their choice.
+it('asks who is joining before a code join and sends the choice', async () => {
+  const user = userEvent.setup()
+  renderJoin()
+  await user.type(screen.getByLabelText('Family Code'), 'K7QM-4XPD-2HNA')
+  await user.click(screen.getByRole('button', { name: 'Continue' }))
+  const group = await screen.findByRole('radiogroup', { name: READY })
+  const parent = screen.getByRole('radio', { name: /I’m a parent or guardian/ }) as HTMLInputElement
+  const child = screen.getByRole('radio', { name: /I’m a child or teen/ }) as HTMLInputElement
+  expect(group).toBeTruthy()
+  expect(parent.checked).toBe(false)
+  expect(child.checked).toBe(false)
+  const join = screen.getByRole('button', { name: 'Join The Smiths' }) as HTMLButtonElement
+  expect(join.disabled).toBe(true)
+  await user.click(join)
+  expect(calls.some((c) => c.url === '/api/family/join')).toBe(false)
+
+  await user.click(parent)
+  expect(join.disabled).toBe(false)
+  await user.click(join)
+  await screen.findByText('Successfully joined The Smiths!')
+  const joinCall = calls.find((c) => c.url === '/api/family/join')
+  expect(JSON.parse(joinCall!.body!)).toEqual({ inviteCode: 'K7QM-4XPD-2HNA', joinAs: 'parent' })
+})
+
+it('tells people that parents and kids both join here', () => {
+  renderJoin()
+  expect(screen.getByText(/Parents and kids both join here\./)).toBeTruthy()
+  expect(screen.queryByText(/Ready to join as a child or teen/)).toBeNull()
 })
 
 it('says nothing scary when a signed-out person opens a code link', async () => {
@@ -116,7 +151,8 @@ it('uses one Continue button: the first press checks the code, the next confirms
   expect((screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement).disabled).toBe(true)
   await user.type(screen.getByLabelText('Family Code'), 'K7QM-4XPD-2HNA')
   await user.click(screen.getByRole('button', { name: 'Continue' }))
-  await screen.findByText('Ready to join as a child or teen.')
+  await screen.findByText(READY)
+  await user.click(screen.getByRole('radio', { name: /child or teen/ }))
   expect(calls.some((c) => c.url === '/api/family/join')).toBe(false)
   // Still one button, now naming the family it joins.
   expect(screen.getAllByRole('button')).toHaveLength(1)
@@ -157,7 +193,8 @@ it('releases the pending guard before a signed-out code redirect', async () => {
   renderJoin()
   await user.type(screen.getByLabelText('Family Code'), 'K7QM-4XPD-2HNA')
   await user.click(screen.getByRole('button', { name: 'Continue' }))
-  await screen.findByText('Ready to join as a child or teen.')
+  await screen.findByText(READY)
+  await user.click(screen.getByRole('radio', { name: /child or teen/ }))
   await user.click(screen.getByRole('button', { name: 'Join The Smiths' }))
 
   expect(releaseBeforeNavigation).toHaveBeenCalledTimes(1)

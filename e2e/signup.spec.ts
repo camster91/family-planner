@@ -566,8 +566,11 @@ test.describe("new household sign-up journey", () => {
           .getByRole("button", { name: "Continue", exact: true })
           .click();
         await expect(
-          kid.getByText("Ready to join as a child or teen."),
+          kid.getByText(
+            "Who is joining? Your role in the family follows what you pick.",
+          ),
         ).toBeVisible();
+        await kid.getByRole("radio", { name: /child or teen/ }).check();
         await expect(
           kid.getByText(x.familyName, { exact: true }),
         ).toBeVisible();

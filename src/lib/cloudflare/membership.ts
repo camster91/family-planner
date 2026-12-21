@@ -37,6 +37,14 @@ export async function readD1FamilyMembers(db: D1Store, userId: string, generatio
 export interface D1JoinInput {
   userId: string; generation: number; expectedName: string; now: number; auditId: string
   code?: string; tokenHash?: string
+  /**
+   * Code joins only. 'parent' joins as a parent: the code is shared in person
+   * by a parent, the same trust as an emailed parent invite. Anything else
+   * keeps a teen a teen and joins everyone else as a child. Every new sign-up
+   * is stored as 'parent' before it has a family, so the stored role cannot
+   * tell a second parent from a child; the person's choice decides.
+   */
+  joinAs?: 'parent' | 'child'
   summaries: { parent: string; teen: string; child: string }
 }
 
@@ -54,9 +62,10 @@ export async function joinD1Family(db: D1Store, input: D1JoinInput) {
       AND i.token_hash=?4 AND i.email=lower(u.email) AND i.accepted_at IS NULL
       AND i.expires_at>?5 AND i.role IN ('parent','teen','child')`)
       .bind(input.userId, input.generation, input.expectedName, input.tokenHash, input.now)
-    : session.prepare(`UPDATE "User" AS u SET family_id=f.id,role=CASE WHEN u.role='teen' THEN 'teen' ELSE 'child' END
+    : session.prepare(`UPDATE "User" AS u SET family_id=f.id,
+      role=CASE WHEN ?5='parent' THEN 'parent' WHEN u.role='teen' THEN 'teen' ELSE 'child' END
       FROM "Family" f WHERE u.id=?1 AND u.token_version=?2 AND u.family_id IS NULL AND u.name=?3 AND f.invite_code=?4`)
-      .bind(input.userId, input.generation, input.expectedName, input.code ?? null)
+      .bind(input.userId, input.generation, input.expectedName, input.code ?? null, input.joinAs === 'parent' ? 'parent' : 'child')
   const statements = [update,
     session.prepare(`INSERT INTO "AuditLog" (id,family_id,actor_user_id,actor_kind,action,target_type,target_id,summary,created_at)
       SELECT ?1,family_id,id,'person','member.joined','member',id,

@@ -33,7 +33,7 @@ const en = {
   revokeFailed: "Could not cancel that invite. Try again.",
   inPerson: "In person instead",
   codeHelp:
-    "For another phone in the room. This code does not choose a role — they join as a child or teen.",
+    "For another phone in the room. When they join, they pick parent or guardian, or child or teen.",
   copied: "Copied",
   copyCode: "Copy code",
   copyLink: "Copy link",
@@ -90,7 +90,7 @@ const es: Record<keyof typeof en, string> = {
   revokeFailed: "No se pudo cancelar la invitación. Inténtalo de nuevo.",
   inPerson: "En persona",
   codeHelp:
-    "Para otro teléfono en la misma habitación. Este código no elige un rol: se une como niño o niña o adolescente.",
+    "Para otro teléfono en la misma habitación. Al unirse, la persona elige si es padre, madre o tutor, o niño, niña o adolescente.",
   copied: "Copiado",
   copyCode: "Copiar código",
   copyLink: "Copiar enlace",

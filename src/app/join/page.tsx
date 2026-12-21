@@ -49,6 +49,10 @@ export default function JoinFamilyPage() {
   const [error, setError] = useState<JoinRefusal | null>(null)
   const [success, setSuccess] = useState<{ kind: 'email' | 'code'; family: string | null } | null>(null)
   const [familyInfo, setFamilyInfo] = useState<{ name: string; code: string } | null>(null)
+  // Code joins only. Nothing is picked for the person: every new account is
+  // stored as a parent until it joins, so the account cannot tell a second
+  // parent from a child. The Join button waits for this choice.
+  const [joinAs, setJoinAs] = useState<'parent' | 'child' | null>(null)
   const [checking, setChecking] = useState(false)
   const lookupGeneration = useRef(0)
   const lookupRequest = useRef<AbortController | null>(null)
@@ -124,6 +128,7 @@ export default function JoinFamilyPage() {
   const startFamilyCodeCheck = () => {
     setChecking(true)
     setFamilyInfo(null)
+    setJoinAs(null)
     setSignedOutCode(false)
     setError(null)
   }
@@ -239,7 +244,7 @@ export default function JoinFamilyPage() {
       if (code.trim() && !checking) await checkFamilyCode(code)
       return
     }
-    if (submittingRef.current) return
+    if (!joinAs || submittingRef.current) return
     submittingRef.current = true
     const own = pageGeneration.current
     setLoading(true)
@@ -263,7 +268,7 @@ export default function JoinFamilyPage() {
       const joinRes = await fetch('/api/family/join', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ inviteCode: code.trim() }),
+        body: JSON.stringify({ inviteCode: code.trim(), joinAs }),
       })
       const joinData = await joinRes.json()
       if (own !== pageGeneration.current) return
@@ -417,6 +422,7 @@ export default function JoinFamilyPage() {
                     setError(null)
                     setCode(e.target.value)
                     setFamilyInfo(null)
+                    setJoinAs(null)
                     setSignedOutCode(false)
                   }}
                   className="input-field w-full font-mono tabular-nums tracking-wider"
@@ -436,9 +442,38 @@ export default function JoinFamilyPage() {
               </p>
             </div>
             {familyInfo && familyInfo.code === code.trim() && (
-              <div className="bg-[var(--accent-tint)] border border-[var(--accent-tint-strong)] rounded-lg p-4">
+              <div
+                role="radiogroup"
+                aria-labelledby="join-as-label"
+                aria-required="true"
+                className="bg-[var(--accent-tint)] border border-[var(--accent-tint-strong)] rounded-lg p-4 space-y-3"
+              >
                 <div className="font-medium text-foreground">{familyInfo.name}</div>
-                <div className="text-sm text-primary">{text('ready')}</div>
+                <p id="join-as-label" className="text-sm text-primary">{text('ready')}</p>
+                {(['parent', 'child'] as const).map(choice => (
+                  <label
+                    key={choice}
+                    className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-md bg-background p-3"
+                  >
+                    <input
+                      type="radio"
+                      name="joinAs"
+                      value={choice}
+                      checked={joinAs === choice}
+                      onChange={() => setJoinAs(choice)}
+                      disabled={busy}
+                      className="mt-1 h-5 w-5 shrink-0"
+                    />
+                    <span>
+                      <span className="block font-medium text-foreground">
+                        {text(choice === 'parent' ? 'joinAsParent' : 'joinAsChild')}
+                      </span>
+                      <span className="block text-sm text-muted-foreground">
+                        {text(choice === 'parent' ? 'joinAsParentHint' : 'joinAsChildHint')}
+                      </span>
+                    </span>
+                  </label>
+                ))}
               </div>
             )}
             {signedOutCode && (
@@ -464,7 +499,7 @@ export default function JoinFamilyPage() {
             {!signedOutCode && (
               <button
                 type="submit"
-                disabled={busy || checking || !code.trim()}
+                disabled={busy || checking || !code.trim() || (!!familyInfo && familyInfo.code === code.trim() && !joinAs)}
                 className="btn-primary min-h-[44px] w-full py-3 inline-flex items-center justify-center"
               >
                 {busy

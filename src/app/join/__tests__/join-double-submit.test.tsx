@@ -18,6 +18,8 @@ jest.mock('@/components/layout/pending-form-navigation', () => ({
 
 import JoinFamilyPage from '../page'
 
+const READY = 'Who is joining? Your role in the family follows what you pick.'
+
 const renderJoin = () => render(<I18nProvider locale="en"><JoinFamilyPage /></I18nProvider>)
 
 let joinCalls: number
@@ -54,7 +56,8 @@ it('keeps the join button disabled after a successful join until the redirect', 
 
   await user.type(screen.getByLabelText('Family Code'), 'ABC123')
   await user.click(screen.getByRole('button', { name: 'Continue' }))
-  await screen.findByText('Ready to join as a child or teen.')
+  await screen.findByText(READY)
+  await user.click(screen.getByRole('radio', { name: /child or teen/ }))
 
   const join = screen.getByRole('button', { name: 'Join The Smiths' })
   await user.click(join)
@@ -124,7 +127,8 @@ it('retries paused dashboard navigation without joining the household a second t
   renderJoin()
   await user.type(screen.getByLabelText('Family Code'), 'ABC123')
   await user.click(screen.getByRole('button', { name: 'Continue' }))
-  await screen.findByText('Ready to join as a child or teen.')
+  await screen.findByText(READY)
+  await user.click(screen.getByRole('radio', { name: /child or teen/ }))
   await user.click(screen.getByRole('button', { name: 'Join The Smiths' }))
   await screen.findByText('Successfully joined The Smiths!')
   await act(async () => { jest.advanceTimersByTime(2500); await Promise.resolve() })

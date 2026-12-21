@@ -10,7 +10,7 @@ import { findD1RegistrationInvite } from './accounts'
 import { findD1FamilyByCode, joinD1Family, readD1MembershipUser } from './membership'
 
 const already = () => NextResponse.json({ error: 'You already belong to a family. Leave your current family first.' }, { status: 400 })
-export async function joinD1FamilyHttp(payload: TokenPayload, input: { token?: string; inviteCode?: string }) {
+export async function joinD1FamilyHttp(payload: TokenPayload, input: { token?: string; inviteCode?: string; joinAs?: 'parent' | 'child' }) {
   const db = await getD1Database()
   const generation = payload.tv ?? 0
   const user = await readD1MembershipUser(db, payload.userId, generation)
@@ -31,6 +31,7 @@ export async function joinD1FamilyHttp(payload: TokenPayload, input: { token?: s
   const joined = await joinD1Family(db, {
     userId: user.id, generation, expectedName: user.name, now: Date.now(), auditId: randomUUID(),
     tokenHash: token ? hashInviteToken(token) : undefined, code: code ?? undefined,
+    joinAs: token ? undefined : input.joinAs,
     summaries: { parent: auditSummary.memberJoined(user.name, 'parent'), teen: auditSummary.memberJoined(user.name, 'teen'), child: auditSummary.memberJoined(user.name, 'child') },
   })
   if (!joined) {

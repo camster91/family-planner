@@ -175,6 +175,9 @@ export const joinFamilySchema = z
   .object({
     inviteCode: z.string().min(8).max(64).trim().optional(),
     token: z.string().length(64).optional(),
+    // Code joins only: the person's own choice on the join page. An emailed
+    // invite's role is set by the parent who sent it, so this is ignored there.
+    joinAs: z.enum(['parent', 'child']).optional(),
   })
   .refine((data) => Boolean(data.token || data.inviteCode), {
     message: 'inviteCode or token is required',

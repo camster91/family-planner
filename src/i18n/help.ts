@@ -29,7 +29,7 @@ const en = {
     "Invite someone by email for their own login, or add a name-only profile for a shared household screen when supported. A profile does not create an account or grant parent access. Inviting an account does not link an existing profile.",
   join: "Join with a family code",
   joinHelp:
-    "Open ‘In person instead’ on the Invite page. The other person signs in with their own account and enters the code on Join a family. Codes join people as a child or teen.",
+    "Open ‘In person instead’ on the Invite page. The other person signs in with their own account and enters the code on Join a family. When they join, they pick parent or guardian, or child or teen.",
   tasks: "Chores",
   routines: "Routines and habit stacks",
   routinesHelp:
@@ -108,7 +108,7 @@ const es: Record<HelpMessage, string> = {
     "Invita por correo a quien necesite su propia cuenta o añade un perfil con solo nombre para una pantalla compartida cuando esté disponible. Un perfil no crea una cuenta ni concede acceso de padre o madre. Invitar una cuenta no vincula un perfil existente.",
   join: "Unirse con un código familiar",
   joinHelp:
-    "Abre «En persona» en Invitaciones. La otra persona inicia sesión con su propia cuenta e introduce el código en Unirse a una familia. Los códigos permiten unirse como niño o niña o adolescente.",
+    "Abre «En persona» en Invitaciones. La otra persona inicia sesión con su propia cuenta e introduce el código en Unirse a una familia. Al unirse, eligen si son padre, madre o tutor, o niño, niña o adolescente.",
   tasks: "Tareas",
   routines: "Rutinas y hábitos encadenados",
   routinesHelp:
