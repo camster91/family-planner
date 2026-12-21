@@ -437,6 +437,14 @@ Every change here is additive: old request bodies stay valid and old response fi
 | `GET /api/chores?id=`, chore rows (O-39) | `GET ?id=` adds `rotation`: the series' order (`string[]`) or `null`, and `template` adds `rotation_member_ids`. Chore rows (list, create/PATCH responses) add `rotation_member_ids` (`string[]`, empty unless the row is a rotating template) and `rotation_index` (place in the order, nullable). A one-person list (left after a member was removed) means every new copy goes to that person; clients show it as not taking turns. | unchanged |
 | `GET /api/device/today`, the Today board DTO (#272) | Each `chores[]` item adds `icon`: a catalogue key or `null` (a stored key the build does not know is sent as `null`). Not the routine name or step. | unchanged |
 
+### Kids' paid jobs and payday (2026-12-20, source on `feat/kids-allowance`)
+
+`/api/allowance/jobs`, `/api/allowance/jobs/[id]` and `/api/allowance/payday`
+are additive; the existing `/api/allowance` ledger is unchanged. A paid job is
+a `Chore` with `kind: 'paid'` and `price_cents`; older clients see it as an
+ordinary chore, and approval/send-back is the unchanged `POST /api/chores/verify`.
+Full contract, error codes and roles: `docs/product/PAID_JOBS.md`.
+
 ## Account and household deletion (D-3)
 Behaviour and retention: `docs/product/ACCOUNT_DELETION.md`. Every route here refuses a paired shared device with
 403 `DEVICE_WRITE_NOT_ALLOWED` before person auth. Deletion errors are `{ error, code }` with

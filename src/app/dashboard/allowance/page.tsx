@@ -14,6 +14,7 @@ import { useTranslation } from "@/i18n";
 import { formatMoney } from "@/lib/money";
 import { allowanceCreateMessages } from "@/i18n/allowance-create";
 import { allowanceMessages, type AllowanceCopy } from "@/i18n/allowance";
+import { PaidJobsPanel } from "./PaidJobsPanel";
 
 interface AllowanceItem {
   id: string;
@@ -291,6 +292,8 @@ function AllowancePageInner() {
           </button>
         </div>
       )}
+      {/* Kids' paid jobs, payday and jars. The money ledger below stays as it was. */}
+      {role && <PaidJobsPanel locale={locale} role={role} />}
       {loading && items.length === 0 ? (
         <div className="list-inset" aria-busy="true">
           {[1, 2, 3].map((i) => (

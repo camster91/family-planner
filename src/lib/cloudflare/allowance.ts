@@ -69,6 +69,11 @@ function storedFeatures(value: unknown) {
   return normalizeFeatures(value);
 }
 
+/** Live session + household + `allowance` feature check, shared with paid jobs. */
+export async function allowanceAuthority(db: D1ReadClient, actor: D1AllowanceActor, parentOnly = false): Promise<EffectResult | null> {
+  return authority(db, actor, parentOnly);
+}
+
 async function authority(db: D1ReadClient, actor: D1AllowanceActor, parentOnly = false): Promise<EffectResult | null> {
   const [user, family] = await Promise.all([
     db.user.findUnique({ where: { id: actor.userId }, select: { family_id: true, role: true, token_version: true } }),

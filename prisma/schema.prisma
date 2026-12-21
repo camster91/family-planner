@@ -119,6 +119,8 @@ model User {
   pickups_created               Pickup[]           @relation("CreatedPickups")
   allowances_given              Allowance[]        @relation("AllowanceFrom")
   allowances_received           Allowance[]        @relation("AllowanceTo")
+  paydays_received              Payday[]           @relation("PaydayKid")
+  paydays_given                 Payday[]           @relation("PaydayPaidBy")
   emergency_cards               EmergencyContact[] @relation("EmergencyCards")
   handoffs_created              Handoff[]          @relation("HandoffCreator")
   wishlist_items_requested      WishlistItem[]     @relation("WishlistRequester")
@@ -191,6 +193,9 @@ model Family {
   /// Parent-selected personal Today defaults; does not configure paired displays.
   display_defaults          Json?
   display_defaults_revision Int @default(0)
+  /// Household payday, 0 = Sunday ... 6 = Saturday (kids' paid jobs, 0031).
+  /// Labels the earning week only; nothing is scheduled.
+  payday_weekday     Int       @default(0)
   travel_mode_active Boolean   @default(false)
   travel_start_date  DateTime?
   travel_end_date    DateTime?
@@ -257,6 +262,7 @@ model Family {
   locations          FamilyLocation[]
   pickups            Pickup[]
   allowances         Allowance[]
+  paydays            Payday[]
   emergency_contacts EmergencyContact[]
   handoffs           Handoff[]
   wishlist_items     WishlistItem[]
@@ -547,8 +553,17 @@ model Chore {
   /// UTC date-only weekday numbers (Sunday=0); empty preserves legacy weekly cadence.
   weekly_days         Int[] @default([])
 
+  // Kids' paid jobs (0031). 'family' = unpaid, expected (the default and
+  // every older row). 'paid' = a posted paid job priced from the one shared
+  // price list (25, 50 or 100 cents CAD). It earns only once verified;
+  // payday_id marks it paid out. Kind and price freeze once verified (SQL).
+  kind                String  @default("family")
+  price_cents         Int?
+  payday_id           String?
+
   // Relations
   family      Family            @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  payday      Payday?           @relation(fields: [payday_id], references: [id], onDelete: SetNull)
   assignee    User?             @relation("AssignedChores", fields: [assigned_to], references: [id], onDelete: Cascade)
   assigneeMember HouseholdMember? @relation("MemberChores", fields: [assigned_member_id, family_id], references: [id, family_id], onDelete: NoAction, onUpdate: NoAction, map: "Chore_member_subject_fkey")
   creator     User              @relation("CreatedChores", fields: [created_by], references: [id], onDelete: Cascade)
@@ -1689,6 +1704,29 @@ model Pickup {
   @@index([family_id, pickup_time])
   @@index([assigned_to])
   @@unique([id, family_id], map: "Pickup_id_family_id_key")
+}
+
+/// One payout of a kid's approved paid-job earnings (0031), split across the
+/// Spend / Save / Share jars. Jar balances are the sums of these parts; they
+/// are not stored anywhere else. spend + save + share = total (SQL CHECK).
+model Payday {
+  id          String   @id @default(cuid())
+  family_id   String
+  kid_id      String
+  total_cents Int
+  spend_cents Int
+  save_cents  Int
+  share_cents Int
+  paid_by     String?
+  paid_at     DateTime
+  created_at  DateTime @default(now())
+
+  family Family  @relation(fields: [family_id], references: [id], onDelete: Cascade)
+  kid    User    @relation("PaydayKid", fields: [kid_id], references: [id], onDelete: Cascade)
+  payer  User?   @relation("PaydayPaidBy", fields: [paid_by], references: [id], onDelete: SetNull)
+  chores Chore[]
+
+  @@index([family_id, kid_id, paid_at])
 }
 
 model Allowance {

@@ -2913,6 +2913,8 @@ const HOUSEHOLD_DELETE_ORDER = [
   "ChoreAssignment",
   "ResponsibilityState",
   "Chore",
+  // After Chore (Chore.payday_id points here), before User/Family.
+  "Payday",
   "RoutineStack",
   "ImportedRecord",
   "ImportJob",

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { ROUTINE_ICON_KEYS, ROUTINE_NAME_MAX, ROUTINE_ORDER_MAX, normalizeRoutineName } from '@/lib/routine-icons'
 import { parseDateOnly } from '@/lib/dates'
 import { ROTATION_MAX, ROTATION_MIN } from '@/lib/chore-rotation-shared'
+import { isListPrice } from '@/lib/paid-jobs'
 
 // Auth
 // Trimmed before the format check, so an autofilled trailing space does not
@@ -570,6 +571,56 @@ export const createAllowanceSchema = z.object(
       .refine((v) => TWO_DECIMALS.test(String(v)), 'Amount supports at most 2 decimal places'),
     reason: z.string({ error: 'reason must be a string' }).max(500).nullable().optional(),
   },
+  { error: 'Request body must be a JSON object' }
+)
+
+// Kids' paid jobs (allowance feature). Prices come only from the one shared
+// price list (src/lib/paid-jobs.ts); money is whole cents CAD.
+const paidJobTitle = z
+  .string({ error: 'Give the job a name' })
+  .trim()
+  .min(1, 'Give the job a name')
+  .max(120, 'Job names are 120 characters or fewer')
+const listPriceCents = z
+  .number({ error: 'Pick a price from the price list' })
+  .int('Pick a price from the price list')
+  .refine((value) => isListPrice(value), 'Pick a price from the price list')
+const wholeCents = z.number({ error: 'Amounts are whole cents' }).int('Amounts are whole cents').min(0).max(10_000_000)
+
+export const createPaidJobsSchema = z
+  .object(
+    {
+      kid_id: z.string({ error: 'Pick a kid' }).min(1, 'Pick a kid').max(64),
+      template: z
+        .enum(['younger', 'older'], { error: 'Pick a starter set' })
+        .optional(),
+      jobs: z
+        .array(z.object({ title: paidJobTitle, price_cents: listPriceCents }))
+        .min(1, 'Add at least one job')
+        .max(20, 'Add up to 20 jobs at a time')
+        .optional(),
+    },
+    { error: 'Request body must be a JSON object' }
+  )
+  .refine((value) => (value.template === undefined) !== (value.jobs === undefined), 'Send either a starter set or jobs')
+
+export const updatePaidJobSchema = z
+  .object({ title: paidJobTitle.optional(), price_cents: listPriceCents.optional() }, { error: 'Request body must be a JSON object' })
+  .refine((value) => value.title !== undefined || value.price_cents !== undefined, 'Nothing to change')
+
+export const paydaySchema = z.object(
+  {
+    kid_id: z.string({ error: 'Pick a kid' }).min(1, 'Pick a kid').max(64),
+    total_cents: wholeCents.min(1, 'Nothing to pay yet'),
+    spend_cents: wholeCents,
+    save_cents: wholeCents,
+    share_cents: wholeCents,
+  },
+  { error: 'Request body must be a JSON object' }
+)
+
+export const paydaySettingsSchema = z.object(
+  { payday_weekday: z.number({ error: 'Pick a day' }).int('Pick a day').min(0, 'Pick a day').max(6, 'Pick a day') },
   { error: 'Request body must be a JSON object' }
 )
 

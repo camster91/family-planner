@@ -95,6 +95,8 @@ Page: `/dashboard/handoff` is on the kid allowlist and read-only for teens and c
 |---|---|---|---|---|---|---|
 | Allowance | R | yes | own | own | no | `to_user_id = self`. |
 | Allowance | C / U (mark paid, cancel) | yes | no | no | no | |
+| Paid jobs, earnings, jars (`/api/allowance/jobs`) | R | yes | own | own | no | A kid reads only their own jobs, earnings and jars (`docs/product/PAID_JOBS.md`). |
+| Paid jobs (post, reprice, remove), payday, payday day | C / U / D | yes | no | no | no | Approve / send back is the existing parent-only chore check. |
 | Budget (categories, transactions, stats) | R / C / U / D | yes | no | no | no | Unchanged. |
 
 Page: `/dashboard/allowance` is on the kid allowlist; for kids it hides Add / Mark paid / Cancel.

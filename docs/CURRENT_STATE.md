@@ -20,6 +20,10 @@ One page. Update it when something here stops being true; put history in
   (a raw `Family` insert with the old default features gets `assistant` =
   false) and `0029_food_generation_fresh_insert` (food tables refuse a
   reused or retired `food_generation` on insert).
+- **Unmerged branch `feat/kids-allowance` (2026-12-20):** adds
+  `0031_kids_paid_jobs.sql` (paid jobs on `Chore`, `Payday` table,
+  `Family.payday_weekday`; additive). If merged, apply it to production D1
+  before deploying the code ([paid jobs](product/PAID_JOBS.md)).
 - **D1 parity fixes (2026-12-08):** a keyed project / project-task create
   replay answers 404 once its row is gone; inventory errors use the coded
   `{ error: { code, message, retryable } }` body; assistant confirmations

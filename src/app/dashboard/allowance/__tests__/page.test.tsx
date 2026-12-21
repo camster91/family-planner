@@ -25,6 +25,12 @@ function response(body: unknown, ok = true, status = 200) {
   return { ok, status, json: async () => body } as Response;
 }
 
+// The paid-jobs panel reads its own summary; these ledger tests answer it
+// with an empty household so the ledger behaviour is tested on its own.
+const isJobs = (url: string) => url.startsWith("/api/allowance/jobs");
+const emptyJobs = (role: "parent" | "kid") =>
+  response({ role, payday_weekday: 0, week_start: "2030-10-14", currency: "CAD", kids: [] });
+
 function renderPage() {
   return render(
     <ToastProvider>
@@ -35,6 +41,7 @@ function renderPage() {
 
 it("shows the parent-only Add link without mounting the creation form inline", async () => {
   global.fetch = jest.fn(async (url: string) => {
+    if (isJobs(url)) return emptyJobs("parent");
     if (url === "/api/auth/me") return response({ user: { role: "parent" } });
     if (url === "/api/allowance") return response({ items: [] });
     return response({});
@@ -52,6 +59,7 @@ it("recovers a failed role lookup without exposing write controls to a teen", as
   const user = userEvent.setup();
   let roleReads = 0;
   global.fetch = jest.fn(async (url: string) => {
+    if (isJobs(url)) return emptyJobs("kid");
     if (url === "/api/auth/me") {
       roleReads += 1;
       return roleReads === 1
@@ -82,6 +90,7 @@ it("keeps cancellation deliberate, retryable and protected until a canonical rec
   let finish!: (response: Response) => void;
   const writes: unknown[] = [];
   global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+    if (isJobs(url)) return emptyJobs("parent");
     if (url === "/api/auth/me") return response({ user: { role: "parent" } });
     if (init?.method === "PATCH") {
       writes.push(JSON.parse(init.body as string));
@@ -150,6 +159,7 @@ it("retains failed refresh recovery and closes when the server confirms an alrea
   const user = userEvent.setup();
   let reads = 0;
   global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+    if (isJobs(url)) return emptyJobs("parent");
     if (url === "/api/auth/me") return response({ user: { role: "parent" } });
     if (init?.method === "PATCH") throw new Error("Response lost");
     reads += 1;
@@ -189,6 +199,7 @@ it("marks a pending allowance paid once and uses the canonical payment date", as
   let finish!: (response: Response) => void;
   let writes = 0;
   global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+    if (isJobs(url)) return emptyJobs("parent");
     if (url === "/api/auth/me") return response({ user: { role: "parent" } });
     if (init?.method === "PATCH") {
       writes += 1;

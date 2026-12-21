@@ -81,6 +81,7 @@ If an active issue conflicts with a higher authority, reconcile the issue before
 - Calendar interoperability source/acceptance (#124): `docs/product/CALENDAR_INTEROPERABILITY.md`
 - Product measurement and learning (#140): `docs/product/PRODUCT_MEASUREMENT.md`
 - Chores (parent check, picture routines for young kids, taking turns): `docs/product/CHORES.md`
+- Kids' paid jobs, payday and Spend/Save/Share jars (allowance feature; source on `feat/kids-allowance`, not merged): `docs/product/PAID_JOBS.md`
 - Provider-free weekly reset (#123, source foundation; not activated): `docs/plans/weekly-reset-v1.md`
 - Schedule conflict review (#123, concrete-event planner/source/API/receipt/recovery/UI/weekly integration source; unverified): `docs/plans/schedule-conflict-review-v1.md`
 - Responsibility acceptance and backup (#123, consent/storage/API/recovery/canonical UI/weekly-review source; unverified): `docs/plans/responsibility-and-backup-v1.md`

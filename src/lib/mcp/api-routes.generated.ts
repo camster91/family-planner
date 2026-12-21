@@ -53,6 +53,27 @@ export const API_ROUTES: ApiRouteEntry[] = [
     load: () => import("@/app/api/allowance/[id]/route"),
   },
   {
+    path: "/api/allowance/jobs",
+    methods: ["GET","POST"],
+    summaries: {"GET":"GET /api/allowance/jobs?tz=<IANA> — kids' paid jobs, earnings and jars.","POST":"POST /api/allowance/jobs — a parent posts paid jobs to one kid."},
+    schemas: ["createPaidJobsSchema"],
+    load: () => import("@/app/api/allowance/jobs/route"),
+  },
+  {
+    path: "/api/allowance/jobs/[id]",
+    methods: ["PATCH","DELETE"],
+    summaries: {"PATCH":"PATCH /api/allowance/jobs/[id] — a parent renames or reprices a paid job not yet approved.","DELETE":"DELETE /api/allowance/jobs/[id] — a parent removes a paid job not yet approved."},
+    schemas: ["updatePaidJobSchema"],
+    load: () => import("@/app/api/allowance/jobs/[id]/route"),
+  },
+  {
+    path: "/api/allowance/payday",
+    methods: ["POST","PATCH"],
+    summaries: {"POST":"POST /api/allowance/payday — record payday for one kid.","PATCH":"PATCH /api/allowance/payday — a parent sets the household payday."},
+    schemas: ["paydaySchema","paydaySettingsSchema"],
+    load: () => import("@/app/api/allowance/payday/route"),
+  },
+  {
     path: "/api/analytics",
     methods: ["GET"],
     summaries: {"GET":"GET /api/analytics?tz=<IANA>|tzOffset=<minutes> Days (weekly trend, most active day, streak) are the viewer's local days (O-31: client local time, server UTC)."},
