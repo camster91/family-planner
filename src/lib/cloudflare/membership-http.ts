@@ -5,6 +5,7 @@ import { attachSessionCookie } from '@/lib/api-auth'
 import { normalizeInviteCode, normalizeInviteToken, hashInviteToken, normalizeEmail } from '@/lib/family-invite'
 import { auditSummary } from '@/lib/household-audit'
 import { recordBetaMetric } from '@/lib/beta-metrics'
+import { SAMPLE_FAMILY_ID } from '@/lib/sample-account'
 import { getD1Database } from './database'
 import { findD1RegistrationInvite } from './accounts'
 import { findD1FamilyByCode, joinD1Family, readD1MembershipUser } from './membership'
@@ -26,7 +27,9 @@ export async function joinD1FamilyHttp(payload: TokenPayload, input: { token?: s
     if (normalizeEmail(user.email) !== invite.email) return NextResponse.json({ error: 'This invite was sent to a different email address' }, { status: 403 })
   } else {
     if (!code) return NextResponse.json({ error: 'Valid invite code is required' }, { status: 400 })
-    if (!(await findD1FamilyByCode(db, code))) return NextResponse.json({ error: 'Family not found' }, { status: 404 })
+    const family = await findD1FamilyByCode(db, code)
+    // Deleting the sample household deletes its members, so no real account may join it.
+    if (!family || family.id === SAMPLE_FAMILY_ID) return NextResponse.json({ error: 'Family not found' }, { status: 404 })
   }
   const joined = await joinD1Family(db, {
     userId: user.id, generation, expectedName: user.name, now: Date.now(), auditId: randomUUID(),

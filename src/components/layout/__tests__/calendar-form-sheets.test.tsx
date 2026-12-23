@@ -16,7 +16,7 @@ it('uses localized sheet controls and preserves canonical event submission and p
   expect(screen.getByRole('dialog', { name: 'Nuevo evento' })).toBeInTheDocument()
   await user.type(screen.getByLabelText('Título'), 'Fixture meeting')
   await user.clear(screen.getByLabelText('Inicio'))
-  await user.type(screen.getByLabelText('Inicio'), '2026-12-15')
+  await user.type(screen.getByLabelText('Inicio'), '2099-12-15')
   await user.click(screen.getByRole('button', { name: 'Crear evento' }))
   expect(fetch).toHaveBeenCalledWith('/api/events', expect.objectContaining({ method: 'POST' }))
   expect(screen.queryByRole('button', { name: 'Cerrar y volver' })).not.toBeInTheDocument()

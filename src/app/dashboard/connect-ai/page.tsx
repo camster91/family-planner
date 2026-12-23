@@ -3,7 +3,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getServerActor } from '@/lib/supabase/server'
 import { getD1Database } from '@/lib/cloudflare/database'
-import { findMcpClient } from '@/lib/mcp/oauth-store'
+import { findMcpClient, scopeOfResource } from '@/lib/mcp/oauth-store'
 import { openPendingAuthorization, PENDING_COOKIE } from '@/lib/mcp/pending-authorization'
 import { isParentRole } from '@/lib/role-capabilities'
 import ConnectAiClient from './ConnectAiClient'
@@ -24,6 +24,7 @@ export default async function ConnectAiPage() {
   return (
     <ConnectAiClient
       appName={client?.name ?? null}
+      everyday={pending !== null && scopeOfResource(pending.resource) === 'directory'}
       expired={!pending || !client}
       isParent={isParentRole(actor.role) && Boolean(actor.family_id)}
     />

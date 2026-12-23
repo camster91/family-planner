@@ -87,11 +87,6 @@ export default function AiAppsSettings() {
       forceOpen={Boolean(error)}
     >
       <div className="space-y-4">
-        <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-          <li>{text('stepConnector')}</li>
-          <li>{text('stepPaste')}</li>
-          <li>{text('stepAllow')}</li>
-        </ol>
         <div>
           <label htmlFor="mcp-address" className="mb-2 block text-sm font-medium text-foreground">
             {text('addressLabel')}
@@ -103,6 +98,17 @@ export default function AiAppsSettings() {
             </button>
           </div>
         </div>
+        <div className="space-y-1 text-sm text-muted-foreground">
+          <h3 className="font-medium text-foreground">{text('stepOpen')}</h3>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>{text('stepClaude')}</li>
+            <li>{text('stepChatGpt')}</li>
+            <li>{text('stepOther')}</li>
+          </ul>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">{text('stepPaste')}</span> {text('stepAllow')}
+        </p>
         <div>
           <h3 className="text-sm font-semibold text-foreground">{text('connectedHeading')}</h3>
           {connections === null ? (

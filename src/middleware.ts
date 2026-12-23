@@ -150,6 +150,10 @@ async function handleMiddleware(request: NextRequest) {
 }
 
 async function handle(request: NextRequest, requestId: string): Promise<NextResponse> {
+  // Keys the owner saved in the app replace Worker secrets of the same name.
+  // Loaded like resolveSession below: a dynamic import inside its own error boundary.
+  await import('@/lib/platform-settings').then((settings) => settings.ensurePlatformSettings()).catch(() => {})
+
   // CSRF check: reject all state-changing /api/* requests without a valid token,
   // except for the auth endpoints listed above (where credentials are the second factor).
   //

@@ -1,5 +1,85 @@
 [
   {
+    "file": "src/app/ai-apps/page.tsx",
+    "text": ", open Settings, AI apps and copy the address.",
+    "count": 1
+  },
+  {
+    "file": "src/app/ai-apps/page.tsx",
+    "text": "A parent connects it once, and can disconnect it at any time.",
+    "count": 1
+  },
+  {
+    "file": "src/app/ai-apps/page.tsx",
+    "text": "Add milk and eggs to the grocery list.",
+    "count": 1
+  },
+  {
+    "file": "src/app/ai-apps/page.tsx",
+    "text": "and press Allow.",
+    "count": 1
+  },
+  {
+    "file": "src/app/ai-apps/page.tsx",
+    "text": "Ask the AI app you already use to check the calendar, add chores, fill the grocery list or plan dinner.",
+    "count": 1
+  },
+  {
+    "file": "src/app/ai-apps/page.tsx",
+    "text": "Claude: open claude.ai/customize/connectors, press + Add, then Add custom connector. ChatGPT: open chatgpt.com/plugins, press +, then Add custom MCP server.",
+    "count": 1
+  },
+  {
+    "file": "src/app/ai-apps/page.tsx",
+    "text": "Give Leo a chore to feed the cat every day.",
+    "count": 1
+  },
+  {
+    "file": "src/app/ai-apps/page.tsx",
+    "text": "In",
+    "count": 1
+  },
+  {
+    "file": "src/app/ai-apps/page.tsx",
+    "text": "Only a parent can connect an AI app, and it acts as that parent. The Allow page says what it will be able to see and change. It can&apos;t delete your account or change your password. What is shared is in the",
+    "count": 1
+  },
+  {
+    "file": "src/app/ai-apps/page.tsx",
+    "text": "Open Settings, AI apps and press Disconnect. It stops working right away.",
+    "count": 1
+  },
+  {
+    "file": "src/app/ai-apps/page.tsx",
+    "text": "Paste the address, sign in to",
+    "count": 1
+  },
+  {
+    "file": "src/app/ai-apps/page.tsx",
+    "text": "Plan tacos for dinner on Thursday.",
+    "count": 1
+  },
+  {
+    "file": "src/app/ai-apps/page.tsx",
+    "text": "Privacy Policy",
+    "count": 1
+  },
+  {
+    "file": "src/app/ai-apps/page.tsx",
+    "text": "Use",
+    "count": 1
+  },
+  {
+    "file": "src/app/ai-apps/page.tsx",
+    "text": "What is on our calendar this week?",
+    "count": 1
+  },
+  {
+    "file": "src/app/ai-apps/page.tsx",
+    "text": "with Claude or ChatGPT",
+    "count": 1
+  },
+  {
     "file": "src/app/dashboard/emergency/page.tsx",
     "text": "@media print { @page { margin: 0.5in; size: letter; } body * { visibility: hidden; } .print-card, .print-card * { visibility: visible; } .print-card { position: absolute; left: 0; top: 0; width: 100%; } .no-print { display: none !important; } }",
     "count": 1
@@ -65,6 +145,16 @@
     "count": 1
   },
   {
+    "file": "src/app/landing-page.tsx",
+    "text": "3:30",
+    "count": 1
+  },
+  {
+    "file": "src/app/landing-page.tsx",
+    "text": "5:00",
+    "count": 1
+  },
+  {
     "file": "src/app/not-found-actions.tsx",
     "text": "Go to the home page",
     "count": 1
@@ -90,18 +180,18 @@
     "count": 1
   },
   {
-    "file": "src/app/landing-page.tsx",
-    "text": "3:30",
-    "count": 1
-  },
-  {
-    "file": "src/app/landing-page.tsx",
-    "text": "5:00",
+    "file": "src/app/privacy/page.tsx",
+    "text": ". Nothing is shared until the parent signs in and presses Allow, and that page says what the app will be able to see and change. When the parent asks it something, the AI app reads or changes what it needs in the household, as that parent, and what it reads goes to the company that makes it. That company&apos;s own privacy terms apply.",
     "count": 1
   },
   {
     "file": "src/app/privacy/page.tsx",
     "text": "A parent can choose photos your household has already uploaded to show on the calm screen of the fridge board when it is left alone. They are shown only to signed-in members of your household, never on a paired shared tablet, and never sent to anyone else. No photos are shown unless a parent picks them, and the calm screen never shows ads.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "A parent can connect an AI app they already use, such as Claude or ChatGPT, to",
     "count": 1
   },
   {
@@ -401,7 +491,7 @@
   },
   {
     "file": "src/app/privacy/page.tsx",
-    "text": "Some optional features share limited information with other services (Anthropic or an AI provider a parent connects, Open-Meteo, Open Food Facts, Google, Microsoft or Apple). Each one is off unless it has been turned on.",
+    "text": "Some optional features share limited information with other services (Anthropic or an AI provider a parent connects, an AI app a parent connects, Open-Meteo, Open Food Facts, Google, Microsoft or Apple). Each one is off unless it has been turned on.",
     "count": 1
   },
   {
@@ -461,6 +551,11 @@
   },
   {
     "file": "src/app/privacy/page.tsx",
+    "text": "We keep the name of each connected app and when it was last used. We do not see your conversations with it. A parent can disconnect an app at any time in Settings, AI apps. Changing your password also disconnects them all.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
     "text": "We keep what you put into",
     "count": 1
   },
@@ -471,7 +566,7 @@
   },
   {
     "file": "src/app/privacy/page.tsx",
-    "text": "We may also offer AI from Anthropic (Claude) that we pay for, so no key is needed. It is turned off for everyone for now. When it is available, it stays off for your household until a parent turns on &quot;Smart helpers&quot; in Settings. Then parents and teens can type a line into the Add box to get suggested events, chores, groceries and meals. Before anything leaves our server, the names of the people in your household are replaced with placeholders such as &quot;Person A&quot;. Only the typed text, your local date, time and time zone, and the names of your shopping lists are sent: never photos, health, money or private messages.",
+    "text": "We may also offer AI from Anthropic (Claude) that we pay for, so no key is needed. When it is available, it stays off for your household until a parent turns on &quot;Smart helpers&quot; in Settings. Then parents and teens can type a line into the Add box to get suggested events, chores, groceries and meals. Before anything leaves our server, the names of the people in your household are replaced with placeholders such as &quot;Person A&quot;. Only the typed text, your local date, time and time zone, and the names of your shopping lists are sent: never photos, health, money or private messages.",
     "count": 1
   },
   {

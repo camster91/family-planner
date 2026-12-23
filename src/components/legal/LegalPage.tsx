@@ -10,7 +10,7 @@ export type LegalSection = {
 }
 
 /**
- * Shared frame for the privacy policy and terms: site navigation, a short
+ * Shared frame for the privacy policy, terms and the AI apps guide: site navigation, a short
  * plain-language summary, a table of contents and one `<main>` landmark.
  */
 export function LegalPage({
@@ -24,7 +24,7 @@ export function LegalPage({
   updated: string
   summary: React.ReactNode[]
   sections: LegalSection[]
-  current: 'privacy' | 'terms'
+  current: 'privacy' | 'terms' | 'ai-apps'
 }) {
   const navLink =
     'inline-flex min-h-[44px] items-center rounded-lg px-3 text-subhead font-medium text-label-primary hover:bg-[var(--surface-fill-secondary)] focus-visible:outline-none focus-visible:shadow-[var(--shadow-focus)]'

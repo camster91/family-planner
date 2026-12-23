@@ -169,8 +169,8 @@ const sections: LegalSection[] = [
         </p>
         <p>
           <strong>Smart helpers (AI we provide).</strong> We may also offer AI from Anthropic (Claude) that we pay
-          for, so no key is needed. It is turned off for everyone for now. When it is available, it stays off for
-          your household until a parent turns on &quot;Smart helpers&quot; in Settings. Then parents and teens can
+          for, so no key is needed. When it is available, it stays off for your household until a parent turns on
+          &quot;Smart helpers&quot; in Settings. Then parents and teens can
           type a line into the Add box to get suggested events, chores, groceries and meals. Before anything leaves
           our server, the names of the people in your household are replaced with placeholders such as &quot;Person
           A&quot;. Only the typed text, your local date, time and time zone, and the names of your shopping lists are
@@ -180,6 +180,26 @@ const sections: LegalSection[] = [
           For AI requests we may keep a usage record: which feature, who asked, when, its size and its estimated
           cost, but never the text, photos or answers. Records older than 90 days are deleted the next time your
           household uses AI, and all of them are deleted with the household.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'ai-apps',
+    title: 'AI apps you connect (optional)',
+    body: (
+      <>
+        <p>
+          A parent can connect an AI app they already use, such as Claude or ChatGPT, to {NAME}. Nothing is shared
+          until the parent signs in and presses Allow, and that page says what the app will be able to see and
+          change. When the parent asks it something, the AI app reads or changes what it needs in the household, as
+          that parent, and what it reads goes to the company that makes it. That company&apos;s own privacy terms
+          apply.
+        </p>
+        <p>
+          We keep the name of each connected app and when it was last used. We do not see your conversations with it.
+          A parent can disconnect an app at any time in Settings, AI apps. Changing your password also disconnects
+          them all.
         </p>
       </>
     ),
@@ -396,7 +416,7 @@ export default function PrivacyPage() {
         </>,
         <>
           Some optional features share limited information with other services (Anthropic or an AI provider a
-          parent connects, Open-Meteo, Open Food Facts, Google, Microsoft or Apple). Each one is off unless it has been turned on.
+          parent connects, an AI app a parent connects, Open-Meteo, Open Food Facts, Google, Microsoft or Apple). Each one is off unless it has been turned on.
         </>,
         <>Emails go through Mailgun, and we never send marketing email.</>,
         <>You can download your data or delete your account at any time in Settings, Privacy &amp; data.</>,

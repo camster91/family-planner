@@ -1,6 +1,7 @@
 import { PRODUCT_BRAND } from '@/lib/brand'
 import { escapeHtml } from '@/lib/escape-html'
 import { brandedEmailHtml, emailButton } from '@/lib/email-layout'
+import { isReservedEmail } from '@/lib/sample-account'
 
 const DEFAULT_FROM = `${PRODUCT_BRAND.wordmark} <noreply@ashbi.ca>`
 const DEFAULT_DOMAIN = 'ashbi.ca'
@@ -30,8 +31,11 @@ export async function sendMail(options: {
   /** Opt-in household delivery can bound its transport to a membership lock. */
   signal?: AbortSignal
 }): Promise<void> {
+  // The sample household's made-up addresses: nothing to deliver.
+  if (isReservedEmail(options.to)) return
   const apiKey = process.env.MAILGUN_API_KEY
   const domain = process.env.MAILGUN_DOMAIN || DEFAULT_DOMAIN
+  const base = process.env.MAILGUN_API_BASE || 'https://api.mailgun.net'
   const from = process.env.MAILGUN_FROM || process.env.FROM_EMAIL || DEFAULT_FROM
 
   const state = mailTransportState()
@@ -48,7 +52,7 @@ export async function sendMail(options: {
   try {
     // A revoked membership/cancelled caller must not start a provider send.
     signal.throwIfAborted()
-    const response = await fetch(`https://api.mailgun.net/v3/${domain}/messages`, {
+    const response = await fetch(`${base}/v3/${domain}/messages`, {
       method: 'POST',
       signal,
       headers: {

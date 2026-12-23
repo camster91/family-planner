@@ -1315,7 +1315,7 @@ export const API_ROUTES: ApiRouteEntry[] = [
   {
     path: "/api/mcp",
     methods: ["GET","POST","DELETE"],
-    summaries: {"GET":"GET - No server-to-client stream; this server answers each POST directly.","POST":"POST - MCP Streamable HTTP endpoint (JSON-RPC).","DELETE":"DELETE - No sessions to end (stateless server)."},
+    summaries: {"GET":"GET - No server-to-client stream; this server answers each POST directly.","POST":"POST - MCP endpoint with every feature: the address in Settings, AI apps.","DELETE":"DELETE - No sessions to end (stateless server)."},
     schemas: [],
     load: () => import("@/app/api/mcp/route"),
   },
@@ -1507,6 +1507,20 @@ export const API_ROUTES: ApiRouteEntry[] = [
     summaries: {},
     schemas: [],
     load: () => import("@/app/api/pickups/[id]/route"),
+  },
+  {
+    path: "/api/platform/sample-household",
+    methods: ["GET","POST","DELETE"],
+    summaries: {"GET":"GET - The sample household for app reviewers: its sign-in email and end date, never the password.","POST":"POST - Make the sample household, or start it over with a new password.","DELETE":"DELETE - Delete the sample household and end every session and AI connection it has."},
+    schemas: [],
+    load: () => import("@/app/api/platform/sample-household/route"),
+  },
+  {
+    path: "/api/platform/settings",
+    methods: ["GET","PUT","DELETE"],
+    summaries: {"GET":"GET - The owner's outside services: on or off, with a masked hint.","PUT":"PUT - The owner saves one service's key.","DELETE":"DELETE - The owner removes a service's saved key."},
+    schemas: [],
+    load: () => import("@/app/api/platform/settings/route"),
   },
   {
     path: "/api/projects",

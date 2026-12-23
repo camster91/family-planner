@@ -8,6 +8,7 @@ import { isSharedDeviceEnabled } from '@/lib/device-http'
 import { isCalendarSyncEnabled } from '@/lib/calendar-sync/config'
 import { isCaptureAiSettingsEnabled } from '@/lib/capture-settings-flag'
 import { claudeAiDeploymentReady } from '@/lib/ai/flags'
+import { isPlatformOwner } from '@/lib/platform-owner'
 import SettingsClient, { type SettingsViewerRole } from './SettingsClient'
 
 export const metadata: Metadata = { title: 'Settings' }
@@ -49,6 +50,7 @@ export default async function SettingsPage({ searchParams = Promise.resolve({}) 
     aiCaptureSettings={Boolean(parentFamilyId && (isCaptureAiSettingsEnabled() || seed.aiKeyStored || (await searchParams).setup === 'ai'))}
     aiUsage={parentFamilyId && isAiUsageAdopted() ? { userId: actor.id, familyId: parentFamilyId } : undefined}
     smartHelpers={Boolean(parentFamilyId) && claudeAiDeploymentReady()}
+    platformOwner={await isPlatformOwner(actor.id)}
   />
   // Two-way calendar sync (#264) is dormant unless configured; the section
   // is not even mounted while it is off (its API would answer 404).

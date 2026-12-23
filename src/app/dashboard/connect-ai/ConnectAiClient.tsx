@@ -9,7 +9,18 @@ import { useAiAppsText } from '@/i18n/ai-apps'
  * The Allow / Cancel card for connecting an AI app. On either choice the
  * server answers with the address to send the browser back to the AI app.
  */
-export default function ConnectAiClient({ appName, expired, isParent }: { appName: string | null; expired: boolean; isParent: boolean }) {
+export default function ConnectAiClient({
+  appName,
+  everyday = false,
+  expired,
+  isParent,
+}: {
+  appName: string | null
+  /** Connected from an app directory: everyday tools only. */
+  everyday?: boolean
+  expired: boolean
+  isParent: boolean
+}) {
   const text = useAiAppsText()
   const [busy, setBusy] = useState<null | 'allow' | 'deny'>(null)
   const [error, setError] = useState<string | null>(null)
@@ -70,8 +81,9 @@ export default function ConnectAiClient({ appName, expired, isParent }: { appNam
             <h1 id="connect-ai-title" className="text-title2 font-bold text-label-primary">
               {text('allowTitle', { app })}
             </h1>
-            <p className="mt-2 text-body text-muted-foreground">{text('allowBody', { app })}</p>
+            <p className="mt-2 text-body text-muted-foreground">{text(everyday ? 'allowEverydayBody' : 'allowBody', { app })}</p>
             <ul className="mt-4 list-disc space-y-1 pl-5 text-subhead text-muted-foreground">
+              {everyday && <li>{text('pointNoPrivate')}</li>}
               <li>{text('pointActsAsYou')}</li>
               <li>{text('pointNoAccount')}</li>
               <li>{text('pointDisconnect')}</li>

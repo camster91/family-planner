@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getD1Database } from '@/lib/cloudflare/database'
 import { findMcpClient, isValidCodeChallenge } from '@/lib/mcp/oauth-store'
 import { clientRedirect, PENDING_COOKIE, PENDING_TTL_MS, sealPendingAuthorization } from '@/lib/mcp/pending-authorization'
-import { mcpOrigin } from '@/lib/mcp/http'
+import { mcpResourceUrl } from '@/lib/mcp/http'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,8 +29,8 @@ export async function GET(request: NextRequest) {
   if (q.get('code_challenge_method') !== 'S256' || !isValidCodeChallenge(q.get('code_challenge'))) {
     return back('invalid_request', 'PKCE with S256 is required.')
   }
-  const resource = q.get('resource')
-  if (resource !== null && resource !== `${mcpOrigin(request)}/api/mcp`) return back('invalid_target', 'Unknown resource.')
+  const resource = q.get('resource')?.replace(/\/$/, '') ?? null
+  if (resource !== null && resource !== mcpResourceUrl(request, 'full') && resource !== mcpResourceUrl(request, 'directory')) return back('invalid_target', 'Unknown resource.')
 
   const sealed = sealPendingAuthorization({
     clientId: client.id,

@@ -8,11 +8,13 @@ import * as React from 'react'
 import { render, screen, within } from '@testing-library/react'
 import PrivacyPage from '../page'
 import TermsPage from '../../terms/page'
+import AiAppsPage from '../../ai-apps/page'
 import JoinLayout from '../../join/layout'
 
 describe.each([
   ['privacy', PrivacyPage, 'Privacy Policy'],
   ['terms', TermsPage, 'Terms of Service'],
+  ['AI apps', AiAppsPage, 'Use Herewoven with Claude or ChatGPT'],
 ] as const)('%s page', (_name, Page, title) => {
   it('has one main landmark, a summary, contents and a way back to the site', () => {
     render(<Page />)
@@ -54,7 +56,7 @@ describe('privacy page facts', () => {
       expect(text).toContain(fact)
     }
     // AI: household-connected providers and app-provided Claude, both off by default.
-    for (const fact of ['DeepSeek', 'Quick capture', 'The Assistant', 'Smart helpers', 'turned off for everyone for now']) {
+    for (const fact of ['DeepSeek', 'Quick capture', 'The Assistant', 'Smart helpers', 'stays off for your household until a parent turns on', 'A parent can connect an AI app they already use']) {
       expect(text).toContain(fact)
     }
     // What we keep: the sensitive categories the schema actually stores.

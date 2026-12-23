@@ -40,6 +40,7 @@ it('lists only public pages in the sitemap and keeps private app routes out of r
     'https://herewoven.com/',
     'https://herewoven.com/register',
     'https://herewoven.com/login',
+    'https://herewoven.com/ai-apps',
     'https://herewoven.com/privacy',
     'https://herewoven.com/terms',
   ])

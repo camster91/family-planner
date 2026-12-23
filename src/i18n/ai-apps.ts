@@ -15,6 +15,10 @@ export const aiAppsMessages = {
     allowTitle: "Let {app} use Herewoven?",
     allowBody:
       "{app} will be able to see and change everything you can in Herewoven: chores, calendar, lists, meals, messages, budget and settings.",
+    allowEverydayBody:
+      "{app} will be able to see and change your household’s chores, calendar, lists, notes and meals.",
+    pointNoPrivate:
+      "It can’t see messages, money, medicines, addresses you saved or emergency cards.",
     pointActsAsYou: "It acts as you, with the same rules as the app.",
     pointNoAccount: "It can’t delete your account or change your password.",
     pointDisconnect: "You can disconnect it any time in Settings → AI apps.",
@@ -24,13 +28,17 @@ export const aiAppsMessages = {
     genericError: "Something went wrong. Please try again.",
     offlineError:
       "Could not reach Herewoven. Check your connection and try again.",
+    stepOpen: "2. Add it to your AI app",
     settingsTitle: "AI apps",
     settingsDescription: "Use Herewoven from Claude, ChatGPT or any AI app",
-    stepConnector:
-      "In your AI app, add a custom connector (Claude: Settings → Connectors; ChatGPT: Settings → Connectors).",
-    stepPaste: "Paste this address.",
-    stepAllow: "Sign in to Herewoven and press Allow.",
-    addressLabel: "Connector address",
+    stepClaude:
+      "Claude: open claude.ai/customize/connectors, press + Add, then Add custom connector.",
+    stepChatGpt:
+      "ChatGPT: open chatgpt.com/plugins, press +, then Add custom MCP server.",
+    stepOther: "Any other AI app: add an MCP server.",
+    stepPaste: "3. Paste the address.",
+    stepAllow: "Sign in to Herewoven and press Allow. That’s it.",
+    addressLabel: "1. Copy this address",
     copy: "Copy",
     copied: "Copied",
     connectedHeading: "Connected",
@@ -53,6 +61,10 @@ export const aiAppsMessages = {
     allowTitle: "¿Permitir que {app} use Herewoven?",
     allowBody:
       "{app} podrá ver y cambiar todo lo que tú puedes en Herewoven: tareas, calendario, listas, comidas, mensajes, presupuesto y ajustes.",
+    allowEverydayBody:
+      "{app} podrá ver y cambiar las tareas, el calendario, las listas, las notas y las comidas de tu hogar.",
+    pointNoPrivate:
+      "No puede ver mensajes, dinero, medicinas, direcciones guardadas ni fichas de emergencia.",
     pointActsAsYou: "Actúa como tú, con las mismas reglas que la app.",
     pointNoAccount: "No puede borrar tu cuenta ni cambiar tu contraseña.",
     pointDisconnect:
@@ -63,14 +75,18 @@ export const aiAppsMessages = {
     genericError: "Algo salió mal. Inténtalo de nuevo.",
     offlineError:
       "No se pudo conectar con Herewoven. Revisa tu conexión e inténtalo de nuevo.",
+    stepOpen: "2. Añádela a tu app de IA",
     settingsTitle: "Apps de IA",
     settingsDescription:
       "Usa Herewoven desde Claude, ChatGPT o cualquier app de IA",
-    stepConnector:
-      "En tu app de IA, añade un conector personalizado (Claude: Ajustes → Conectores; ChatGPT: Ajustes → Conectores).",
-    stepPaste: "Pega esta dirección.",
-    stepAllow: "Inicia sesión en Herewoven y pulsa Permitir.",
-    addressLabel: "Dirección del conector",
+    stepClaude:
+      "Claude: abre claude.ai/customize/connectors, pulsa + Add y luego Add custom connector.",
+    stepChatGpt:
+      "ChatGPT: abre chatgpt.com/plugins, pulsa + y luego Add custom MCP server.",
+    stepOther: "Otra app de IA: añade un servidor MCP.",
+    stepPaste: "3. Pega la dirección.",
+    stepAllow: "Inicia sesión en Herewoven y pulsa Permitir. Listo.",
+    addressLabel: "1. Copia esta dirección",
     copy: "Copiar",
     copied: "Copiado",
     connectedHeading: "Conectadas",
