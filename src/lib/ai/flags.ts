@@ -4,7 +4,8 @@
  * client component; the browser only ever learns `available: true|false`.
  *
  * Everything is OFF unless every gate below is explicitly on:
- * - `FAMILY_CLAUDE_AI_READY` must be exactly "1" (unset, "0", "true" = off);
+ * - `FAMILY_CLAUDE_AI_READY` must be exactly "1" (unset, "0", "true" = off),
+ *   or the owner saved a Claude key on their page, which is the same decision;
  * - `FAMILY_AI_PROVIDER_DISABLED` is the global kill switch ("1" = paused);
  * - the AI usage meter must be ready (`FAMILY_AI_USAGE_READY` and
  *   `FAMILY_AI_USAGE_ROLLBACK_READY`), because every call reserves budget;
@@ -17,6 +18,8 @@ import { isAiUsageReady } from "@/lib/ai-usage-gates";
 import { canUseCapture } from "@/lib/role-capabilities";
 
 export const CLAUDE_AI_READY_ENV = "FAMILY_CLAUDE_AI_READY";
+/** Set by src/lib/platform-settings.ts when the owner saved a Claude key in the app. */
+export const CLAUDE_AI_KEY_SAVED_ENV = "FAMILY_CLAUDE_AI_KEY_SAVED";
 export const CLAUDE_AI_KEY_ENV = "FAMILY_AI_ANTHROPIC_API_KEY";
 export const AI_PROVIDER_DISABLED_ENV = "FAMILY_AI_PROVIDER_DISABLED";
 
@@ -36,7 +39,7 @@ export function claudeApiKey(env: Env = process.env): string | null {
 /** True only when the deployment may call Claude at all (before household opt-in). */
 export function claudeAiDeploymentReady(env: Env = process.env): boolean {
   return (
-    env[CLAUDE_AI_READY_ENV] === "1" &&
+    (env[CLAUDE_AI_READY_ENV] === "1" || env[CLAUDE_AI_KEY_SAVED_ENV] === "1") &&
     !aiProviderPaused(env) &&
     claudeApiKey(env) !== null &&
     (env === process.env ? isAiUsageReady() : usageReady(env))

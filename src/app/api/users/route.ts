@@ -22,6 +22,7 @@ import { nativeDeletionResponse } from "@/lib/account-deletion-http";
 import { ACCOUNT_DELETE_PHRASE } from "@/lib/account-deletion-shared";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
+import { refuseSampleAccount } from "@/lib/sample-account";
 
 export const dynamic = "force-dynamic";
 
@@ -140,6 +141,8 @@ export async function DELETE(request: NextRequest) {
 
     const [payload, error] = await authenticateRequest(request);
     if (error) return error;
+    const sample = refuseSampleAccount(payload.userId);
+    if (sample) return sample;
 
     const idem = readIdempotencyKey(request);
     if (idem.error) return idem.error;

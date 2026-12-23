@@ -18,6 +18,7 @@ import { deviceClock, deviceError, isSharedDeviceEnabled } from '@/lib/device-ht
 import { isPairedDeviceRequest } from '@/lib/device-session'
 import { logRouteError, logRouteWarning } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
+import { isReservedEmail } from '@/lib/sample-account'
 
 export async function POST(request: NextRequest) {
   const ip = getClientIp(request)
@@ -51,6 +52,7 @@ export async function POST(request: NextRequest) {
 
     const email = normalizeEmail(parsed.data.email) ?? parsed.data.email.trim().toLowerCase()
     const { password, name } = parsed.data
+    if (isReservedEmail(email)) return NextResponse.json({ error: 'Invalid email format' }, { status: 400 })
     const inviteToken = normalizeInviteToken(parsed.data.inviteToken)
 
     let invite: { id: string; family_id: string; role: string; email: string; family: { name: string } } | null = null

@@ -11,9 +11,19 @@
  * - Codes are single-use, short-lived and bound to the PKCE S256 challenge,
  *   the client and the redirect URI.
  * - Refresh tokens rotate; an old refresh token stops working.
+ * - A connection made for the app-directory address (`McpScope` 'directory')
+ *   never works at the full address (0031_platform_settings.sql).
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { D1Store } from '@/lib/cloudflare/database'
+
+/** What a connected AI app may reach: every feature, or only the everyday tools listed in app directories. */
+export type McpScope = 'full' | 'directory'
+
+/** The scope follows the address the AI app asked to use (OAuth `resource`). */
+export function scopeOfResource(resource: string | null): McpScope {
+  return resource !== null && !resource.endsWith('/api/mcp') ? 'directory' : 'full'
+}
 
 export const MCP_CODE_TTL_MS = 5 * 60 * 1000
 export const MCP_ACCESS_TTL_MS = 60 * 60 * 1000
@@ -204,9 +214,9 @@ export async function exchangeMcpAuthorizationCode(
     .run()
   if (claim.meta.changes !== 1) return invalid('The code is expired or was already used.')
   const row = await primary
-    .prepare('SELECT client_id, user_id, family_id, token_version, redirect_uri, code_challenge FROM "McpOAuthCode" WHERE code_hash = ?1')
+    .prepare('SELECT client_id, user_id, family_id, token_version, redirect_uri, code_challenge, resource FROM "McpOAuthCode" WHERE code_hash = ?1')
     .bind(codeHash)
-    .first<{ client_id: string; user_id: string; family_id: string; token_version: number; redirect_uri: string; code_challenge: string }>()
+    .first<{ client_id: string; user_id: string; family_id: string; token_version: number; redirect_uri: string; code_challenge: string; resource: string | null }>()
   if (!row) return invalid('Unknown code.')
   if (input.clientId !== row.client_id) {
     return { ok: false, error: 'invalid_client', description: 'The code was issued to another app.' }
@@ -221,8 +231,8 @@ export async function exchangeMcpAuthorizationCode(
   const refresh = token('hwr_')
   await primary
     .prepare(
-      `INSERT INTO "McpConnection" (id, client_id, user_id, family_id, token_version, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+      `INSERT INTO "McpConnection" (id, client_id, user_id, family_id, token_version, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at, scope)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
     )
     .bind(
       randomUUID(),
@@ -234,6 +244,7 @@ export async function exchangeMcpAuthorizationCode(
       now + MCP_ACCESS_TTL_MS,
       sha256Hex(refresh),
       now + MCP_REFRESH_TTL_MS,
+      scopeOfResource(row.resource),
     )
     .run()
   return { ok: true, tokens: tokenSet(access, refresh) }
@@ -282,6 +293,7 @@ export interface McpActor {
   email: string
   familyId: string
   tokenVersion: number
+  scope: McpScope
 }
 
 /** Resolve a Bearer access token to its parent, or null. */
@@ -290,7 +302,7 @@ export async function resolveMcpAccessToken(db: D1Store, accessToken: string, no
   const primary = db.withSession('first-primary')
   const row = await primary
     .prepare(
-      `SELECT c.id, c.user_id, c.family_id, c.token_version, c.last_used_at, u.email, u.role, u.family_id AS user_family_id, u.token_version AS user_token_version
+      `SELECT c.id, c.user_id, c.family_id, c.token_version, c.last_used_at, c.scope, u.email, u.role, u.family_id AS user_family_id, u.token_version AS user_token_version
        FROM "McpConnection" c JOIN "User" u ON u.id = c.user_id
        WHERE c.access_token_hash = ?1 AND c.revoked_at IS NULL AND c.access_expires_at > ?2`,
     )
@@ -301,6 +313,7 @@ export async function resolveMcpAccessToken(db: D1Store, accessToken: string, no
       family_id: string
       token_version: number
       last_used_at: number | null
+      scope: McpScope
       email: string
       role: string
       user_family_id: string | null
@@ -313,7 +326,7 @@ export async function resolveMcpAccessToken(db: D1Store, accessToken: string, no
   if (row.last_used_at === null || now - row.last_used_at > 60_000) {
     await primary.prepare('UPDATE "McpConnection" SET last_used_at = ?2 WHERE id = ?1').bind(row.id, now).run()
   }
-  return { connectionId: row.id, userId: row.user_id, email: row.email, familyId: row.family_id, tokenVersion: row.token_version }
+  return { connectionId: row.id, userId: row.user_id, email: row.email, familyId: row.family_id, tokenVersion: row.token_version, scope: row.scope }
 }
 
 export interface McpConnectionView {

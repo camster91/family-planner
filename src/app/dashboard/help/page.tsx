@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { getServerUser } from '@/lib/supabase/server'
 import { withD1ReadClient } from '@/lib/cloudflare/read-client'
-import { SUPPORT_EMAIL } from '@/lib/support'
+import { currentSupportEmail } from '@/lib/support'
 import HelpContent from './HelpContent'
 
 export const metadata: Metadata = { title: 'Help' }
@@ -18,5 +18,5 @@ export default async function HelpPage() {
     const current = await withD1ReadClient((db) => db.user.findUnique({ where: { id: sessionUser.id }, select: { role: true } }))
     role = current?.role ?? role
   }
-  return <HelpContent supportEmail={SUPPORT_EMAIL} role={role} userId={sessionUser?.id} />
+  return <HelpContent supportEmail={currentSupportEmail()} role={role} userId={sessionUser?.id} />
 }

@@ -8,11 +8,14 @@ import { changePasswordSchema } from '@/lib/validations'
 import { checkRateLimit } from '@/lib/rate-limit-db'
 import { logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
+import { refuseSampleAccount } from '@/lib/sample-account'
 
 export async function POST(request: NextRequest) {
   try {
     const [payload, authError] = await authenticateRequest(request)
     if (authError) return authError
+    const sample = refuseSampleAccount(payload.userId)
+    if (sample) return sample
 
     // A stolen session cookie must not become an unlimited current-password
     // oracle. Counted per account, like login's per-account failure limit.

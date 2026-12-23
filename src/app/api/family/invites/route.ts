@@ -8,6 +8,7 @@ import {
 } from '@/lib/family-invite'
 import { logRouteError } from '@/lib/api-error'
 import { getRequestId } from '@/lib/request-id'
+import { refuseSampleAccount } from '@/lib/sample-account'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,6 +31,8 @@ export async function POST(request: NextRequest) {
     if (error) return error
     const parentError = requireParent(auth.user.role)
     if (parentError) return parentError
+    const sample = refuseSampleAccount(auth.user.id)
+    if (sample) return sample
 
     const ip = getClientIp(request)
     const familyLimit = await checkRateLimit(`invite:${auth.user.family_id}`, 20, 60 * 60 * 1000)

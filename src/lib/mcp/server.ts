@@ -1,19 +1,24 @@
 /**
  * A stateless MCP server over Streamable HTTP: every request is one JSON-RPC
- * message (or batch) POSTed to /api/mcp and answered with JSON. No sessions,
+ * message (or batch) POSTed to /api/mcp or /mcp and answered with JSON. No sessions,
  * no server-sent events; tools are plain request/response.
  */
-import { findTool, isFailedApiResult, MCP_TOOLS, type ToolContext } from './tools'
+import { findTool, isFailedApiResult, toolsFor, type ToolContext } from './tools'
+import type { McpScope } from './oauth-store'
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
 export const SERVER_INFO = { name: 'herewoven', title: 'Herewoven', version: '1.0.0' }
 
-const INSTRUCTIONS = [
-  'Herewoven is a private family planner. You act as the signed-in parent, with the same rules as the app.',
-  'Start with get_household to learn member ids. Use the named tools for chores, calendar, lists, notes, messages and meals.',
-  'For anything else (budget, rewards, recipes, inventory, projects, pickups, medications, settings, and more) use list_api_endpoints, then describe_api_endpoint, then call_api.',
-  'Ask the user before sending messages, deleting anything or changing household settings.',
-].join(' ')
+const ABOUT = 'Herewoven is a private family planner. You act as the signed-in parent, with the same rules as the app. Start with get_household to learn member ids.'
+const INSTRUCTIONS: Record<McpScope, string> = {
+  directory: `${ABOUT} Use the tools for chores, calendar, lists, notes and meals. Ask the user before deleting anything.`,
+  full: [
+    ABOUT,
+    'Use the named tools for chores, calendar, lists, notes, messages and meals.',
+    'For anything else (budget, rewards, recipes, inventory, projects, pickups, medications, settings, and more) use list_api_endpoints, then describe_api_endpoint, then call_api.',
+    'Ask the user before sending messages, deleting anything or changing household settings.',
+  ].join(' '),
+}
 
 type JsonRpcId = string | number | null
 interface JsonRpcRequest {
@@ -50,14 +55,14 @@ async function handleOne(msg: unknown, ctx: ToolContext): Promise<JsonRpcRespons
         protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(asked) ? asked : SUPPORTED_PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
-        instructions: INSTRUCTIONS,
+        instructions: INSTRUCTIONS[ctx.scope],
       })
     }
     case 'ping':
       return ok(id, {})
     case 'tools/list':
       return ok(id, {
-        tools: MCP_TOOLS.map((t) => ({
+        tools: toolsFor(ctx.scope).map((t) => ({
           name: t.name,
           title: t.title,
           description: t.description,
@@ -66,7 +71,7 @@ async function handleOne(msg: unknown, ctx: ToolContext): Promise<JsonRpcRespons
         })),
       })
     case 'tools/call': {
-      const tool = findTool(params.name)
+      const tool = findTool(params.name, ctx.scope)
       if (!tool) return fail(id, -32602, `Unknown tool: ${String(params.name)}`)
       const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) ? (params.arguments as Record<string, unknown>) : {}
       try {

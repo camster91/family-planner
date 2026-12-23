@@ -74,6 +74,7 @@ const LazyCalendarSyncSection = lazy(() => import("./CalendarSyncSection"));
 const LazySharedDeviceSettings = lazy(() => import("./SharedDeviceSettings"));
 const LazySmartHelpersSettings = lazy(() => import("./SmartHelpersSettings"));
 const LazyAiAppsSettings = lazy(() => import("./AiAppsSettings"));
+const LazyOwnerLink = lazy(() => import("./OwnerLink"));
 const LazyAiUsagePanel = lazy(() =>
   import("@/components/assistant/AiUsagePanel").then(({ AiUsagePanel }) => ({
     default: AiUsagePanel,
@@ -231,6 +232,7 @@ export default function SettingsClient({
   aiCaptureSettings = false,
   aiUsage,
   smartHelpers = false,
+  platformOwner = false,
   calendarFeedReviewScope,
 }: {
   viewerRole: SettingsViewerRole;
@@ -240,6 +242,8 @@ export default function SettingsClient({
   aiCaptureSettings?: boolean;
   aiUsage?: { userId: string; familyId: string };
   smartHelpers?: boolean;
+  /** The person who runs this Herewoven: shows the link to their page. */
+  platformOwner?: boolean;
   calendarFeedReviewScope?: string;
 }) {
   const copy = useSettingsCopy();
@@ -1199,6 +1203,12 @@ export default function SettingsClient({
           {isParent && familyContentReady && (
             <Suspense fallback={null}>
               <LazyAiAppsSettings />
+            </Suspense>
+          )}
+
+          {platformOwner && familyContentReady && (
+            <Suspense fallback={null}>
+              <LazyOwnerLink />
             </Suspense>
           )}
 

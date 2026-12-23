@@ -54,7 +54,7 @@ describe('privacy page facts', () => {
       expect(text).toContain(fact)
     }
     // AI: household-connected providers and app-provided Claude, both off by default.
-    for (const fact of ['DeepSeek', 'Quick capture', 'The Assistant', 'Smart helpers', 'turned off for everyone for now']) {
+    for (const fact of ['DeepSeek', 'Quick capture', 'The Assistant', 'Smart helpers', 'stays off for your household until a parent turns on', 'A parent can connect an AI app they already use']) {
       expect(text).toContain(fact)
     }
     // What we keep: the sensitive categories the schema actually stores.

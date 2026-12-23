@@ -30,6 +30,7 @@ const BLOCKED: Array<{ test: (pattern: string) => boolean; reason: string }> = [
   { test: (p) => p === '/api/users/elevation-pin', reason: 'The tablet PIN can only be changed in the app.' },
   { test: (p) => p.startsWith('/api/device/'), reason: 'These routes are for the paired fridge tablet only.' },
   { test: (p) => p.startsWith('/api/cron/'), reason: 'Scheduled jobs are not callable.' },
+  { test: (p) => p.startsWith('/api/platform/'), reason: 'Service keys and the sample household are only available in the app.' },
   { test: (p) => p.startsWith('/api/mcp'), reason: 'AI connection routes are not callable from an AI app.' },
   { test: (p) => p === '/api/family/feed-token', reason: 'Calendar feed secrets are only shown in the app.' },
   { test: (p) => p === '/api/handoff/share/[token]', reason: 'Public share links are not for signed-in use.' },

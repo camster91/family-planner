@@ -12,8 +12,9 @@ One page. Update it when something here stops being true; put history in
   The VPS, Docker image and Coolify route were removed in #679.
 - **Live deploy state** (deployed revision, domains, rollback) is recorded in
   rollout registry #604, not here. A merge to `main` is not a deploy.
-- **D1 schema:** 29 migrations in `database/cloudflare/` (latest
-  `0029_food_generation_fresh_insert.sql`). Apply a migration to production
+- **D1 schema:** 31 migrations in `database/cloudflare/` (latest
+  `0031_platform_settings.sql`, which must be applied before the deploy that
+  contains it: it names the owner and adds `McpConnection.scope`). Apply a migration to production
   D1 **before** deploying code that reads its columns. Before the next
   deploy, apply in order: `0026_board_view` and `0027_calendar_sync_health`
   (#683) if not applied yet, then `0028_family_features_assistant_default`
@@ -84,11 +85,20 @@ One page. Update it when something here stops being true; put history in
 - The D1 read smoke and list smoke bundle React (lucide icons from
   `src/lib/features.ts`), so they build with `NODE_ENV=production`.
 
+## Service keys
+
+The owner pastes them in the app: **Settings → Herewoven owner**
+(`/dashboard/settings/owner`), one key each for Mailgun, Claude, Google
+Calendar and Outlook. Values are encrypted in D1 (`PlatformSetting`), checked
+with the service before they are saved, and win over a Worker secret of the
+same name (`src/lib/platform-settings.ts`). `JWT_SECRET` stays a Worker secret:
+it is what encrypts them.
+
 ## Feature switches that are off in `wrangler.jsonc`
 
 | Switch | What it holds back | To turn on |
 |---|---|---|
-| `FAMILY_CLAUDE_AI_READY` = `"0"` | Smart Add and Ask (Claude) | Set the `FAMILY_AI_ANTHROPIC_API_KEY` secret, then `"1"` |
+| `FAMILY_CLAUDE_AI_READY` = `"0"` | Smart Add and Ask (Claude) | Save a Claude key on the owner's page |
 | `SHARED_DEVICE_ENABLED` (unset) | Paired fridge tablets | Owner decision, then `"1"` |
 | `CALENDAR_AUTO_SYNC_ENABLED` (unset) | Daily sync of connected calendars in the existing cron | Owner decision, then `"1"` |
 

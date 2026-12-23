@@ -5,12 +5,14 @@ import { MCP_SCOPE } from '@/lib/mcp/oauth-store'
 export const dynamic = 'force-dynamic'
 
 /**
- * OAuth 2.0 Protected Resource Metadata (RFC 9728) for /api/mcp. Served at the
- * root and at the resource-specific path (/.well-known/oauth-protected-resource/api/mcp).
+ * OAuth 2.0 Protected Resource Metadata (RFC 9728). The root and
+ * /.well-known/oauth-protected-resource/api/mcp describe /api/mcp;
+ * /.well-known/oauth-protected-resource/mcp describes /mcp.
  */
-export function GET(request: NextRequest) {
+export async function GET(request: NextRequest) {
+  const scope = request.nextUrl.pathname.replace(/\/+$/, '').endsWith('/oauth-protected-resource/mcp') ? 'directory' : 'full'
   return mcpJson({
-    resource: mcpResourceUrl(request),
+    resource: mcpResourceUrl(request, scope),
     authorization_servers: [mcpOrigin(request)],
     scopes_supported: [MCP_SCOPE],
     bearer_methods_supported: ['header'],

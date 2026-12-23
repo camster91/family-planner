@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { appOrigin } from '@/lib/calendar-sync/config'
+import type { McpScope } from './oauth-store'
 
 /**
  * The public origin for OAuth metadata and links. The configured app URL wins
@@ -10,12 +11,15 @@ export function mcpOrigin(request: NextRequest): string {
   return appOrigin() ?? new URL(request.url).origin
 }
 
-export function mcpResourceUrl(request: NextRequest): string {
-  return `${mcpOrigin(request)}/api/mcp`
+/** The address of each MCP endpoint: every feature, or the one listed in app directories. */
+const RESOURCE_PATHS: Record<McpScope, string> = { full: '/api/mcp', directory: '/mcp' }
+
+export function mcpResourceUrl(request: NextRequest, scope: McpScope): string {
+  return `${mcpOrigin(request)}${RESOURCE_PATHS[scope]}`
 }
 
-export function protectedResourceMetadataUrl(request: NextRequest): string {
-  return `${mcpOrigin(request)}/.well-known/oauth-protected-resource`
+export function protectedResourceMetadataUrl(request: NextRequest, scope: McpScope): string {
+  return `${mcpOrigin(request)}/.well-known/oauth-protected-resource${scope === 'full' ? '' : RESOURCE_PATHS[scope]}`
 }
 
 /**

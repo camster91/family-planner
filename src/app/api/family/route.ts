@@ -24,6 +24,7 @@ import {
 } from "@/lib/cloudflare/account-deletion";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
+import { refuseSampleAccount } from "@/lib/sample-account";
 
 export const dynamic = "force-dynamic";
 
@@ -119,6 +120,8 @@ export async function DELETE(request: NextRequest) {
 
     const [auth, error] = await authenticateWithFamily(request);
     if (error) return error;
+    const sample = refuseSampleAccount(auth.user.id);
+    if (sample) return sample;
 
     const parentError = requireParent(auth.user.role);
     if (parentError) return parentError;
