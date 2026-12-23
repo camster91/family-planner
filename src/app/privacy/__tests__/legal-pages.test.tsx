@@ -8,11 +8,13 @@ import * as React from 'react'
 import { render, screen, within } from '@testing-library/react'
 import PrivacyPage from '../page'
 import TermsPage from '../../terms/page'
+import AiAppsPage from '../../ai-apps/page'
 import JoinLayout from '../../join/layout'
 
 describe.each([
   ['privacy', PrivacyPage, 'Privacy Policy'],
   ['terms', TermsPage, 'Terms of Service'],
+  ['AI apps', AiAppsPage, 'Use Herewoven with Claude or ChatGPT'],
 ] as const)('%s page', (_name, Page, title) => {
   it('has one main landmark, a summary, contents and a way back to the site', () => {
     render(<Page />)

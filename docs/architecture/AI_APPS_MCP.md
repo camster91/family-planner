@@ -22,6 +22,7 @@ The directories bar catch-all tools, so `/mcp` leaves out every tool marked `ful
 Everything is on the owner's page, **Settings → Herewoven owner** (`/dashboard/settings/owner`):
 
 - **Sample family for app reviewers** makes a made-up household with a password that is shown once and works for 90 days (`src/lib/sample-household.ts`). Its addresses end in `.invalid`, which `sendMail` never hands to the provider. It can't change its password, delete itself or invite people, and no real account can join it.
+- The public guide the directories link to is `/ai-apps` (`src/app/ai-apps/page.tsx`).
 - **ChatGPT domain code** is served at `/.well-known/openai-apps-challenge`.
 
 ## Pieces
