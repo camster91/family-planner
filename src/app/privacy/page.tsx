@@ -197,6 +197,12 @@ const sections: LegalSection[] = [
           apply.
         </p>
         <p>
+          <strong>This can include your children&apos;s details.</strong> An app added from Claude&apos;s or
+          ChatGPT&apos;s app directory can see names, chores, events, lists, notes and meals. An app added with the
+          address in Settings can see everything the parent can, including messages, medicines, sick days, emergency
+          contacts and money. Teens and children can&apos;t connect an AI app.
+        </p>
+        <p>
           We keep the name of each connected app and when it was last used. We do not see your conversations with it.
           A parent can disconnect an app at any time in Settings, AI apps. Changing your password also disconnects
           them all.

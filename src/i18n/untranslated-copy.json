@@ -216,6 +216,11 @@
   },
   {
     "file": "src/app/privacy/page.tsx",
+    "text": "An app added from Claude&apos;s or ChatGPT&apos;s app directory can see names, chores, events, lists, notes and meals. An app added with the address in Settings can see everything the parent can, including messages, medicines, sick days, emergency contacts and money. Teens and children can&apos;t connect an AI app.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
     "text": "blood type, allergies, medicines, medical conditions, doctor and dentist names and phone numbers, insurance company and policy number, and an emergency contact.",
     "count": 1
   },
@@ -537,6 +542,11 @@
   {
     "file": "src/app/privacy/page.tsx",
     "text": "the text you type or paste, or the photo or screenshot you choose, to turn it into suggested events and other drafts.",
+    "count": 1
+  },
+  {
+    "file": "src/app/privacy/page.tsx",
+    "text": "This can include your children&apos;s details.",
     "count": 1
   },
   {
