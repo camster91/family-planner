@@ -7,7 +7,7 @@
  * It ends after 90 days: `ensurePlatformSettings()` closes the account and
  * `readSampleHousehold()` deletes what is left.
  */
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomInt } from 'node:crypto'
 import { hashPassword } from '@/lib/auth'
 import type { D1Store } from '@/lib/cloudflare/database'
 import { createD1Family } from '@/lib/cloudflare/family-create'
@@ -51,15 +51,17 @@ export async function removeSampleHousehold(db: D1Store): Promise<void> {
 export async function createSampleHousehold(db: D1Store, origin: string, now = Date.now()): Promise<SampleHousehold & { password: string }> {
   await removeSampleHousehold(db)
   const password = randomBytes(15).toString('base64url')
+  // Same user id every time, so a new session number keeps an earlier reviewer's cookie out.
+  const tokenVersion = randomInt(1, 2 ** 31)
   const expiresAt = new Date(now + SAMPLE_DAYS * DAY_MS).toISOString()
   await db
-    .prepare(`INSERT INTO "User" (id, email, password, name, role, email_verified, created_at) VALUES (?1, ?2, ?3, 'Sam Rivera', 'parent', 1, ?4)`)
-    .bind(SAMPLE_USER_ID, SAMPLE_EMAIL, await hashPassword(password), now)
+    .prepare(`INSERT INTO "User" (id, email, password, name, role, email_verified, created_at, token_version) VALUES (?1, ?2, ?3, 'Sam Rivera', 'parent', 1, ?4, ?5)`)
+    .bind(SAMPLE_USER_ID, SAMPLE_EMAIL, await hashPassword(password), now, tokenVersion)
     .run()
   try {
     const family = await createD1Family(db, {
       userId: SAMPLE_USER_ID,
-      tokenVersion: 0,
+      tokenVersion,
       familyId: SAMPLE_FAMILY_ID,
       name: 'The Rivera Family (sample)',
       inviteCode: createFamilyInviteCode(),
@@ -80,7 +82,7 @@ export async function createSampleHousehold(db: D1Store, origin: string, now = D
           .bind(child.id, `${child.name.toLowerCase()}@${SAMPLE_EMAIL_DOMAIN}`, child.name, child.role, child.age, SAMPLE_FAMILY_ID, now),
       ),
     )
-    await fillSampleHousehold(origin, now)
+    await fillSampleHousehold(origin, now, tokenVersion)
     await writePlatformSettings(db, { SAMPLE_HOUSEHOLD_EXPIRES_AT: expiresAt })
   } catch (error) {
     await removeSampleHousehold(db)
@@ -90,9 +92,9 @@ export async function createSampleHousehold(db: D1Store, origin: string, now = D
 }
 
 /** Adds the made-up chores, events, list items, meals and notes through the app's own routes, as the sample parent. */
-async function fillSampleHousehold(origin: string, now: number): Promise<void> {
+async function fillSampleHousehold(origin: string, now: number, tokenVersion: number): Promise<void> {
   const { callApi } = await import('@/lib/mcp/dispatch')
-  const actor = { connectionId: 'sample', userId: SAMPLE_USER_ID, email: SAMPLE_EMAIL, familyId: SAMPLE_FAMILY_ID, tokenVersion: 0, scope: 'full' as const }
+  const actor = { connectionId: 'sample', userId: SAMPLE_USER_ID, email: SAMPLE_EMAIL, familyId: SAMPLE_FAMILY_ID, tokenVersion, scope: 'full' as const }
   const post = async (path: string, body: Record<string, unknown>) => {
     const result = await callApi(actor, { method: 'POST', path, body }, origin)
     if (!result.ok) throw new Error(`Sample household: ${path} answered ${result.status}`)

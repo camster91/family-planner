@@ -171,12 +171,17 @@ describe('owner page on D1', () => {
     expect(made.status).toBe(200)
     return (await json(made)) as { sample: { email: string; expiresAt: string }; password: string }
   }
+  const sessionNumber = (id: string) => (d1.get('SELECT token_version FROM "User" WHERE id = ?', id) as { token_version: number }).token_version
   const signIn = (password: string) => login.POST(routeRequest('/api/auth/login', { method: 'POST', body: { email: SAMPLE_EMAIL, password } }))
 
   it('makes a filled sample household with a one-time password, and replaces both on request', async () => {
     const first = await makeSample()
     expect(first.password.length).toBeGreaterThanOrEqual(20)
-    expect((await signIn(first.password)).status).toBe(200)
+    const signedIn = await signIn(first.password)
+    expect(signedIn.status).toBe(200)
+    const oldCookie = signedIn.headers.get('set-cookie')!.match(/session_token=[^;]+/)![0]
+    const withOldCookie = async () => (await family.GET(routeRequest('/api/family', { headers: { cookie: oldCookie } }))).status
+    expect(await withOldCookie()).toBe(200)
     expect(d1.count('User', 'family_id = ?', SAMPLE_FAMILY_ID)).toBe(3)
     expect(d1.count('Chore', 'family_id = ? AND title = ?', SAMPLE_FAMILY_ID, 'Tidy the playroom')).toBe(1)
     expect([d1.count('Event', 'family_id = ?', SAMPLE_FAMILY_ID), d1.count('FamilyMeal', 'family_id = ?', SAMPLE_FAMILY_ID), d1.count('PinnedNote', 'family_id = ?', SAMPLE_FAMILY_ID)]).toEqual([4, 4, 1])
@@ -185,6 +190,7 @@ describe('owner page on D1', () => {
 
     const second = await makeSample()
     expect((await signIn(first.password)).status).toBe(401)
+    expect(await withOldCookie()).toBe(401)
     expect((await signIn(second.password)).status).toBe(200)
     expect(d1.count('Event', 'family_id = ?', SAMPLE_FAMILY_ID)).toBe(4)
   })
@@ -192,11 +198,12 @@ describe('owner page on D1', () => {
   it('the sample account cannot lock others out, email people or pull real accounts in', async () => {
     const { password } = await makeSample()
     const as = SAMPLE_USER_ID
+    const tokenVersion = sessionNumber(SAMPLE_USER_ID)
     for (const response of [
-      await changePassword.POST(routeRequest('/api/auth/change-password', { as, method: 'POST', body: { currentPassword: password, newPassword: 'another-password' } })),
-      await invites.POST(routeRequest('/api/family/invites', { as, method: 'POST', body: { email: 'person@example.test', role: 'parent' } })),
-      await users.DELETE(routeRequest('/api/users', { as, method: 'DELETE', body: { password, confirmation: 'DELETE' } })),
-      await family.DELETE(routeRequest('/api/family', { as, method: 'DELETE', body: { familyId: SAMPLE_FAMILY_ID, password } })),
+      await changePassword.POST(routeRequest('/api/auth/change-password', { as, tokenVersion, method: 'POST', body: { currentPassword: password, newPassword: 'another-password' } })),
+      await invites.POST(routeRequest('/api/family/invites', { as, tokenVersion, method: 'POST', body: { email: 'person@example.test', role: 'parent' } })),
+      await users.DELETE(routeRequest('/api/users', { as, tokenVersion, method: 'DELETE', body: { password, confirmation: 'DELETE' } })),
+      await family.DELETE(routeRequest('/api/family', { as, tokenVersion, method: 'DELETE', body: { familyId: SAMPLE_FAMILY_ID, password } })),
     ]) {
       expect(response.status).toBe(403)
     }
@@ -206,7 +213,7 @@ describe('owner page on D1', () => {
     const reserved = await signup.POST(routeRequest('/api/auth/register', { method: 'POST', body: { email: SAMPLE_EMAIL, password: 'long-enough-password', name: 'X' } }))
     expect(reserved.status).toBe(400)
     // Its session is an ordinary parent's, so the owner page is closed to it too.
-    expect((await settings.GET(routeRequest('/api/platform/settings', { as }))).status).toBe(404)
+    expect((await settings.GET(routeRequest('/api/platform/settings', { as, tokenVersion }))).status).toBe(404)
   })
 
   async function connect(userId: string, resource: string) {
@@ -219,7 +226,7 @@ describe('owner page on D1', () => {
     expect(started.headers.get('location')).toContain('/dashboard/connect-ai')
     const cookie = started.headers.get('set-cookie')!.match(new RegExp(`${PENDING_COOKIE}=([^;]+)`))![1]
     const allowed = await json(
-      await consent.POST(routeRequest('/api/mcp/oauth/consent', { as: userId, method: 'POST', body: { decision: 'allow' }, headers: { cookie: `${PENDING_COOKIE}=${cookie}` } })),
+      await consent.POST(routeRequest('/api/mcp/oauth/consent', { as: userId, tokenVersion: sessionNumber(userId), method: 'POST', body: { decision: 'allow' }, headers: { cookie: `${PENDING_COOKIE}=${cookie}` } })),
     )
     const code = new URL(allowed.redirect).searchParams.get('code')!
     const exchanged = await token.POST(
