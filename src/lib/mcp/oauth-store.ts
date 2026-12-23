@@ -229,13 +229,14 @@ export async function exchangeMcpAuthorizationCode(
   }
   const access = token('hwa_')
   const refresh = token('hwr_')
-  await primary
+  const id = randomUUID()
+  const connection = primary
     .prepare(
-      `INSERT INTO "McpConnection" (id, client_id, user_id, family_id, token_version, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at, scope)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+      `INSERT INTO "McpConnection" (id, client_id, user_id, family_id, token_version, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
     )
     .bind(
-      randomUUID(),
+      id,
       row.client_id,
       row.user_id,
       row.family_id,
@@ -244,9 +245,13 @@ export async function exchangeMcpAuthorizationCode(
       now + MCP_ACCESS_TTL_MS,
       sha256Hex(refresh),
       now + MCP_REFRESH_TTL_MS,
-      scopeOfResource(row.resource),
     )
-    .run()
+  // Together, so a directory connection never exists without its limit.
+  await primary.batch(
+    scopeOfResource(row.resource) === 'directory'
+      ? [connection, primary.prepare('INSERT INTO "McpDirectoryConnection" (connection_id) VALUES (?1)').bind(id)]
+      : [connection],
+  )
   return { ok: true, tokens: tokenSet(access, refresh) }
 }
 
@@ -302,8 +307,9 @@ export async function resolveMcpAccessToken(db: D1Store, accessToken: string, no
   const primary = db.withSession('first-primary')
   const row = await primary
     .prepare(
-      `SELECT c.id, c.user_id, c.family_id, c.token_version, c.last_used_at, c.scope, u.email, u.role, u.family_id AS user_family_id, u.token_version AS user_token_version
+      `SELECT c.id, c.user_id, c.family_id, c.token_version, c.last_used_at, d.connection_id IS NOT NULL AS directory, u.email, u.role, u.family_id AS user_family_id, u.token_version AS user_token_version
        FROM "McpConnection" c JOIN "User" u ON u.id = c.user_id
+       LEFT JOIN "McpDirectoryConnection" d ON d.connection_id = c.id
        WHERE c.access_token_hash = ?1 AND c.revoked_at IS NULL AND c.access_expires_at > ?2`,
     )
     .bind(sha256Hex(accessToken), now)
@@ -313,7 +319,7 @@ export async function resolveMcpAccessToken(db: D1Store, accessToken: string, no
       family_id: string
       token_version: number
       last_used_at: number | null
-      scope: McpScope
+      directory: number
       email: string
       role: string
       user_family_id: string | null
@@ -326,7 +332,7 @@ export async function resolveMcpAccessToken(db: D1Store, accessToken: string, no
   if (row.last_used_at === null || now - row.last_used_at > 60_000) {
     await primary.prepare('UPDATE "McpConnection" SET last_used_at = ?2 WHERE id = ?1').bind(row.id, now).run()
   }
-  return { connectionId: row.id, userId: row.user_id, email: row.email, familyId: row.family_id, tokenVersion: row.token_version, scope: row.scope }
+  return { connectionId: row.id, userId: row.user_id, email: row.email, familyId: row.family_id, tokenVersion: row.token_version, scope: row.directory ? 'directory' : 'full' }
 }
 
 export interface McpConnectionView {

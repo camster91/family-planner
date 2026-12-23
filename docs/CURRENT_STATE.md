@@ -11,10 +11,11 @@ One page. Update it when something here stops being true; put history in
   `wrangler.jsonc` ([Cloudflare runtime](architecture/CLOUDFLARE_RUNTIME.md)).
   The VPS, Docker image and Coolify route were removed in #679.
 - **Live deploy state** (deployed revision, domains, rollback) is recorded in
-  rollout registry #604, not here. A merge to `main` is not a deploy.
+  rollout registry #604, not here. A merge to `main` deploys by
+  itself (Cloudflare Workers Builds, since Nov 3), so apply new migrations first.
 - **D1 schema:** 31 migrations in `database/cloudflare/` (latest
   `0031_platform_settings.sql`, which must be applied before the deploy that
-  contains it: it names the owner and adds `McpConnection.scope`). Apply a migration to production
+  contains it: it names the owner and marks directory connections). Apply a migration to production
   D1 **before** deploying code that reads its columns. Before the next
   deploy, apply in order: `0026_board_view` and `0027_calendar_sync_health`
   (#683) if not applied yet, then `0028_family_features_assistant_default`

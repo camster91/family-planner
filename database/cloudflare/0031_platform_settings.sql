@@ -6,10 +6,11 @@
 --   is no owner until a row is added by hand.
 -- * PlatformSetting: values the owner saved in the app. Every value is
 --   AES-256-GCM ciphertext bound to its key (src/lib/platform-settings.ts).
--- * McpConnection.scope: 'full' (the address in Settings) or 'directory' (the
---   address in Claude's and ChatGPT's app directories, everyday tools only).
+-- * McpDirectoryConnection: connections made at the address in Claude's and
+--   ChatGPT's app directories, which reach the everyday tools only. One not
+--   listed here was made with the address in Settings and has the full set.
 --
--- Additive and forward-only.
+-- Only adds tables; nothing that exists is changed.
 CREATE TABLE "PlatformOwner" (
     "user_id" TEXT NOT NULL PRIMARY KEY,
     "created_at" INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
@@ -24,4 +25,7 @@ CREATE TABLE "PlatformSetting" (
     "updated_at" INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
 );
 
-ALTER TABLE "McpConnection" ADD COLUMN "scope" TEXT NOT NULL DEFAULT 'full' CHECK ("scope" IN ('full', 'directory'));
+CREATE TABLE "McpDirectoryConnection" (
+    "connection_id" TEXT NOT NULL PRIMARY KEY,
+    CONSTRAINT "McpDirectoryConnection_connection_id_fkey" FOREIGN KEY ("connection_id") REFERENCES "McpConnection" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+);

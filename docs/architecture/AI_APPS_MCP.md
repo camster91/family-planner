@@ -15,7 +15,7 @@ A parent can connect Claude, ChatGPT or any MCP client to their household and us
 | `/api/mcp` | A parent who pastes the address from Settings | Everything, including the catch-all tools and messages |
 | `/mcp` | Claude's and ChatGPT's app directories | Named tools only: chores, calendar, lists, notes, meals, search |
 
-The directories bar catch-all tools, so `/mcp` leaves out every tool marked `fullOnly` in `tools.ts`. It also keeps back family messages, the activity feed, the family code and members' email addresses. The address the AI app asks for (OAuth `resource`) decides the connection's `scope` (`McpConnection.scope`), the Allow page says which it is, and a `directory` connection gets a 401 at `/api/mcp`.
+The directories bar catch-all tools, so `/mcp` leaves out every tool marked `fullOnly` in `tools.ts`. It also keeps back family messages, the activity feed, the family code and members' email addresses. The address the AI app asks for (OAuth `resource`) decides the connection's `scope` (`McpDirectoryConnection`), the Allow page says which it is, and a `directory` connection gets a 401 at `/api/mcp`.
 
 ## Listing Herewoven in the app directories
 
