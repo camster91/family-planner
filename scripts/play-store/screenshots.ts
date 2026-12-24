@@ -1,12 +1,13 @@
 /**
- * Google Play store screenshots from the fixture households (#138).
+ * Google Play and App Store screenshots from the fixture households (#138).
  *
  * Signs in with the synthetic #154 fixture accounts (src/lib/fixtures/dataset.ts,
  * no real people) against a LOCAL server and saves PNGs of the key screens at
- * Play's phone, 7-inch tablet and 10-inch tablet sizes. Every image is exactly
+ * Play's phone, 7-inch tablet and 10-inch tablet sizes. Every Play image is exactly
  * 16:9 or 9:16 with each side at least 1080 px, which meets Play's screenshot
  * rules (PNG/JPEG, sides 320-3840 px for phones and 1080-7680 px for tablets,
- * long side at most twice the short side).
+ * long side at most twice the short side). The iphone and ipad sets use Apple's
+ * own sizes instead (see docs/product/APP_STORE_LISTING.md).
  *
  * Usage (start the app first, in another terminal):
  *   npm run dev:d1                      # local D1 + fixtures, http://localhost:3000
@@ -21,7 +22,7 @@
  *                      a real deployment.
  *   --locale <en|es>   app language (sets the same browser storage key as
  *                      Settings > Language). Default en.
- *   --only <device>    phone | tablet7 | tablet10 (repeatable). Default all.
+ *   --only <device>    phone | tablet7 | tablet10 | iphone | ipad (repeatable). Default all.
  *   --out <dir>        default play-store-screenshots (gitignored).
  *   --channel <name>   browser channel, e.g. chrome, when Playwright's own
  *                      Chromium is not installed (PLAY_SCREENSHOTS_CHANNEL).
@@ -35,7 +36,7 @@ import path from 'node:path'
 import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { FIXTURE_EMAILS, FIXTURE_PASSWORD } from '../../src/lib/fixtures/dataset'
 
-type DeviceName = 'phone' | 'tablet7' | 'tablet10'
+type DeviceName = 'phone' | 'tablet7' | 'tablet10' | 'iphone' | 'ipad'
 type Who = 'parent' | 'child'
 
 interface Device {
@@ -62,6 +63,9 @@ const DEVICES: Device[] = [
   { name: 'phone', portrait: { width: 432, height: 768 }, landscape: { width: 768, height: 432 }, scale: 2.5, mobile: true, screens: 'portrait' },
   { name: 'tablet7', portrait: { width: 540, height: 960 }, landscape: { width: 960, height: 540 }, scale: 2, mobile: false, screens: 'portrait' },
   { name: 'tablet10', portrait: { width: 720, height: 1280 }, landscape: { width: 1280, height: 720 }, scale: 2, mobile: false, screens: 'landscape' },
+  // App Store: 1206x2622 (6.3-inch iPhone) and 2064x2752 (13-inch iPad).
+  { name: 'iphone', portrait: { width: 402, height: 874 }, landscape: { width: 874, height: 402 }, scale: 3, mobile: true, screens: 'portrait' },
+  { name: 'ipad', portrait: { width: 1032, height: 1376 }, landscape: { width: 1376, height: 1032 }, scale: 2, mobile: false, screens: 'portrait' },
 ]
 
 const SHOTS: Shot[] = [
@@ -225,7 +229,7 @@ async function main(): Promise<void> {
       const outDir = path.join(outRoot, locale, device.name)
       mkdirSync(outDir, { recursive: true })
       console.log(`${device.name} (${locale})`)
-      const eligible = SHOTS.filter((s) => !s.fridge || device.name !== 'phone')
+      const eligible = SHOTS.filter((s) => !s.fridge || !device.mobile)
       for (const who of ['parent', 'child'] as const) {
         const mine = eligible.filter((s) => s.who === who)
         if (mine.length) count += (await capture(browser, base, locale, device, mine, who, outDir)).length
