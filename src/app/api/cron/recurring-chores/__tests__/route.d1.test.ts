@@ -9,6 +9,7 @@ jest.mock('@/lib/cloudflare/calendar-auto-sync', () => {
 })
 
 import { refreshStaleD1CalendarConnections } from '@/lib/cloudflare/calendar-auto-sync'
+import { scheduledJobSecret } from '@/lib/scheduled-job-secret'
 import { POST } from '../route'
 
 const refresh = refreshStaleD1CalendarConnections as jest.MockedFunction<typeof refreshStaleD1CalendarConnections>
@@ -78,5 +79,21 @@ describe('POST /api/cron/recurring-chores calendar auto-sync switch', () => {
     const res = await POST(routeRequest('/api/cron/recurring-chores', { method: 'POST' }))
     expect(res.status).toBe(401)
     expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('without CRON_SECRET, takes only the value derived from JWT_SECRET', async () => {
+    delete process.env.CRON_SECRET
+    const priorJwt = process.env.JWT_SECRET
+    process.env.JWT_SECRET = ['jwt', 'test', 'value'].join('-')
+    try {
+      const call = (secret: string) =>
+        POST(routeRequest('/api/cron/recurring-chores', { method: 'POST', headers: { 'x-cron-secret': secret } }))
+      expect((await call(process.env.JWT_SECRET)).status).toBe(401)
+      expect((await call(CRON_VALUE)).status).toBe(401)
+      expect((await call(scheduledJobSecret({ JWT_SECRET: process.env.JWT_SECRET })!)).status).toBe(200)
+    } finally {
+      if (priorJwt === undefined) delete process.env.JWT_SECRET
+      else process.env.JWT_SECRET = priorJwt
+    }
   })
 })

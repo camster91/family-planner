@@ -1,7 +1,8 @@
 // Cloudflare cron triggers call the Worker's `scheduled` handler, not an HTTP
 // route. This turns each trigger into one request to the existing cron route,
 // sent through the same compute pool as public traffic, so the route keeps its
-// own CRON_SECRET check and runs exactly the code it runs when called by hand.
+// own secret check and runs exactly the code it runs when called by hand. The
+// secret is CRON_SECRET, or one derived from JWT_SECRET when that is unset.
 //
 // Only /api/cron/recurring-chores is scheduled. It creates the day's recurring
 // chores and does the retention clean-up the privacy page promises (legacy
@@ -10,10 +11,13 @@
 // route also syncs stale calendar connections. The morning-summary
 // route sends email and stays unscheduled until the owner decides otherwise.
 
+import { scheduledJobSecret } from "../lib/scheduled-job-secret";
+
 export const SCHEDULED_CRON_PATH = "/api/cron/recurring-chores";
 
 export type ScheduledJobsEnvironment = {
   CRON_SECRET?: string;
+  JWT_SECRET?: string;
   NEXT_PUBLIC_APP_URL?: string;
 };
 
@@ -49,7 +53,7 @@ export async function runScheduledJobs<Env extends ScheduledJobsEnvironment>(
   env: Env,
   log: ScheduledLog = defaultLog,
 ): Promise<{ ran: boolean; status?: number }> {
-  const secret = env.CRON_SECRET?.trim();
+  const secret = scheduledJobSecret(env);
   if (!secret) {
     // Fail closed and quietly: the route would answer 500 without a secret.
     log("warn", "scheduled_jobs.skipped", { reason: "cron_secret_unset" });

@@ -5,8 +5,7 @@ export { nextDueDate, startOfDay } from '@/lib/chore-recurrence-dates'
  * fair path resumes a household-owned attempted position across visits.
  * Neither a bounded visit nor an inserted count proves every series is full.
  *
- * Besides the daily cron (`/api/cron/recurring-chores`, 09:00 UTC once
- * CRON_SECRET is set), a series is only extended when it is created or when
+ * Besides the daily cron (`/api/cron/recurring-chores`, 09:00 UTC), a series is only extended when it is created or when
  * one of its chores is completed (the D1 completion adapter). A series nobody ticks for a few weeks would run out. The chores page
  * and the Today board call this before they read, so the window is refilled
  * whenever someone looks.

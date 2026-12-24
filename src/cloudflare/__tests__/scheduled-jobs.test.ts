@@ -4,7 +4,7 @@ import {
   scheduledOrigin,
 } from "../scheduled-jobs";
 
-type Env = { CRON_SECRET?: string; NEXT_PUBLIC_APP_URL?: string };
+type Env = { CRON_SECRET?: string; JWT_SECRET?: string; NEXT_PUBLIC_APP_URL?: string };
 
 function recordingRouter(response: Response | Error) {
   const requests: Request[] = [];
@@ -42,7 +42,7 @@ describe("scheduled cron jobs", () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain("s3cret");
   });
 
-  it("does nothing when CRON_SECRET is unset or blank", async () => {
+  it("does nothing when neither secret is set", async () => {
     for (const secret of [undefined, "", "   "]) {
       const { router, requests } = recordingRouter(new Response("{}"));
       const log = jest.fn();
@@ -53,6 +53,21 @@ describe("scheduled cron jobs", () => {
         reason: "cron_secret_unset",
       });
     }
+  });
+
+  it("derives the secret from JWT_SECRET when CRON_SECRET is unset", async () => {
+    const base = ["jwt", "test", "value"].join("-");
+    const { router, requests } = recordingRouter(new Response("{}"));
+    const log = jest.fn();
+    const result = await runScheduledJobs(router, { JWT_SECRET: base }, log);
+    expect(result).toEqual({ ran: true, status: 200 });
+    const sent = requests[0].headers.get("x-cron-secret");
+    expect(sent).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(sent);
+
+    const own = recordingRouter(new Response("{}"));
+    await runScheduledJobs(own.router, { CRON_SECRET: "own", JWT_SECRET: base }, log);
+    expect(own.requests[0].headers.get("x-cron-secret")).toBe("own");
   });
 
   it("logs a failed route status without the body", async () => {
