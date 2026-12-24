@@ -1,13 +1,9 @@
 // Beta support contact (#146).
 //
-// The support address is not decided yet. It is the `<SUPPORT_EMAIL>`
-// placeholder in docs/product/BETA_OPERATIONS.md and docs/LAUNCH_CHECKLIST.md
-// (item 5). When the owner picks one, set it here and nowhere else; the Help
-// page (/dashboard/help) reads it. The owner's page can also save one, which
-// wins (currentSupportEmail). While it is empty, the page shows
-// SUPPORT_EMAIL_PENDING_TEXT instead of an address. Do not put a made-up
-// address here.
-export const SUPPORT_EMAIL: string = ''
+// The same address the Terms page gives. The Help page (/dashboard/help) reads
+// it. The owner's page can save another one, which wins (currentSupportEmail).
+// If both were empty, Help would show SUPPORT_EMAIL_PENDING_TEXT instead.
+export const SUPPORT_EMAIL: string = 'support@ashbi.ca'
 
 export const SUPPORT_EMAIL_PENDING_TEXT = 'Support email coming soon'
 

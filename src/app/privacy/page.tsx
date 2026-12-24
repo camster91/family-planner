@@ -399,8 +399,8 @@ const sections: LegalSection[] = [
     body: (
       <p>
         For privacy questions, or for help with any of the choices above, email{' '}
-        <a href="mailto:privacy@ashbi.ca" className={link}>
-          privacy@ashbi.ca
+        <a href="mailto:support@ashbi.ca" className={link}>
+          support@ashbi.ca
         </a>
         .
       </p>

@@ -24,7 +24,7 @@ const sections: LegalSection[] = [
         <Link href="/privacy#where-it-lives" className={link}>
           Privacy Policy
         </Link>
-        . A free tier is available.
+        . It is free during the beta.
       </p>
     ),
   },
@@ -77,7 +77,7 @@ const sections: LegalSection[] = [
     body: (
       <p>
         We&apos;re not liable for any indirect damages from using {NAME}. Our total liability is limited to what
-        you&apos;ve paid us (which is currently $0 for the free tier).
+        you&apos;ve paid us (which is $0 while it is free).
       </p>
     ),
   },
@@ -108,9 +108,9 @@ export default function TermsPage() {
     <LegalPage
       current="terms"
       title="Terms of Service"
-      updated="November 2026"
+      updated="December 2026"
       summary={[
-        <>{NAME} is a hosted family organizer that we run for you on Cloudflare. A free tier is available.</>,
+        <>{NAME} is a hosted family organizer that we run for you on Cloudflare. It is free during the beta.</>,
         <>Use it lawfully and kindly. You are responsible for what you and your family post.</>,
         <>Keep your password safe. You can delete your account at any time in Settings.</>,
         <>The service is provided as-is, and our liability is limited.</>,

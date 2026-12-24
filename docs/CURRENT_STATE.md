@@ -32,8 +32,8 @@ One page. Update it when something here stops being true; put history in
   moving a routine step to an account keeps its household member.
 - **Daily cron:** a Cloudflare cron trigger in `wrangler.jsonc` (09:00 UTC)
   calls `/api/cron/recurring-chores` through the Worker's `scheduled`
-  handler (`src/cloudflare/scheduled-jobs.ts`). It needs the `CRON_SECRET`
-  secret. It syncs stale calendar connections only when
+  handler (`src/cloudflare/scheduled-jobs.ts`). Without the
+  `CRON_SECRET` secret it uses a value derived from `JWT_SECRET`. It syncs stale calendar connections only when
   `CALENDAR_AUTO_SYNC_ENABLED` is exactly `1` (off; not in `wrangler.jsonc`).
 
 ## Local development and CI

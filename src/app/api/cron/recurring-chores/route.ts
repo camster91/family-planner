@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqualStr } from "@/lib/constant-time";
 import { logRouteError } from "@/lib/api-error";
 import { getRequestId } from "@/lib/request-id";
+import { scheduledJobSecret } from "@/lib/scheduled-job-secret";
 import { getD1Database } from "@/lib/cloudflare/database";
 import { expandAllD1RecurringChores } from "@/lib/cloudflare/recurring-chores";
 import { pruneAllD1LegacyAnalytics } from "@/lib/cloudflare/legacy-analytics";
@@ -21,10 +22,14 @@ export const dynamic = "force-dynamic";
 // privacy page promises both. When CALENDAR_AUTO_SYNC_ENABLED is exactly "1"
 // it also refreshes stale two-way calendar connections
 // (src/lib/cloudflare/calendar-auto-sync.ts); off by default.
-// Requires x-cron-secret header matching CRON_SECRET env var
+// Requires an x-cron-secret header matching CRON_SECRET, or the value derived
+// from JWT_SECRET when CRON_SECRET is unset (src/lib/scheduled-job-secret.ts).
 export async function POST(request: NextRequest) {
   try {
-    const cronSecret = process.env.CRON_SECRET;
+    const cronSecret = scheduledJobSecret({
+      CRON_SECRET: process.env.CRON_SECRET,
+      JWT_SECRET: process.env.JWT_SECRET,
+    });
     if (!cronSecret) {
       return NextResponse.json(
         { error: "Cron not configured" },

@@ -59,7 +59,7 @@ export default {
   },
 
   // The daily cron trigger in wrangler.jsonc. It calls the existing cron route
-  // with CRON_SECRET; with no secret set it logs and does nothing.
+  // with CRON_SECRET, or a value derived from JWT_SECRET when that is unset.
   async scheduled(_controller, env, ctx) {
     ctx.waitUntil(runScheduledJobs(appRouter, env));
   },

@@ -431,7 +431,7 @@
   },
   {
     "file": "src/app/privacy/page.tsx",
-    "text": "privacy@ashbi.ca",
+    "text": "support@ashbi.ca",
     "count": 1
   },
   {
@@ -621,12 +621,12 @@
   },
   {
     "file": "src/app/terms/page.tsx",
-    "text": ". A free tier is available.",
+    "text": ". It is free during the beta.",
     "count": 1
   },
   {
     "file": "src/app/terms/page.tsx",
-    "text": ". Our total liability is limited to what you&apos;ve paid us (which is currently $0 for the free tier).",
+    "text": ". Our total liability is limited to what you&apos;ve paid us (which is $0 while it is free).",
     "count": 1
   },
   {
@@ -651,7 +651,7 @@
   },
   {
     "file": "src/app/terms/page.tsx",
-    "text": "is a hosted family organizer that we run for you on Cloudflare. A free tier is available.",
+    "text": "is a hosted family organizer that we run for you on Cloudflare. It is free during the beta.",
     "count": 1
   },
   {
