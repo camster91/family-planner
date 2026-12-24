@@ -35,7 +35,7 @@ completion checklist. #473/#138 and original per-platform acceptance remain open
 
 Android and iOS use Capacitor 8.5.2 and the same live HTTPS application, `https://family.ashbi.ca`. Adding these native projects does not deploy any of the accumulated web changes. An installed native app still shows the deployed web version. This is a hybrid app with native capabilities, not an entirely Swift/Kotlin interface. Do not advertise full native parity yet.
 
-The generated iOS project uses Swift Package Manager, iOS 15 minimum, iPhone/iPad orientation support, scene lifecycle and stable bundle ID `com.ashbi.familyplanner`. Its display name is Herewoven. Signing team and distribution credentials are deliberately unset. Version/build defaults are developer-only; supply the release version and unique increasing build number from the release pipeline before distribution. Generated Capacitor icon/splash artwork is scaffolding and must be replaced with approved correctly sized Herewoven artwork before distribution.
+The generated iOS project uses Swift Package Manager, iOS 15 minimum, iPhone/iPad orientation support, scene lifecycle and stable bundle ID `com.ashbi.familyplanner`. Its display name is Herewoven. Signing team and distribution credentials are deliberately unset. Version/build defaults are developer-only; supply the release version and unique increasing build number from the release pipeline before distribution. Generated Capacitor icon/splash artwork is scaffolding and must be replaced with approved correctly sized Herewoven artwork before distribution (done 2026-12-24: the woven H replaces it on iOS, and the old house icon on Android).
 
 Shared native plugins:
 
