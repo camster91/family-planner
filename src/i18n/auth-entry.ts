@@ -3,7 +3,7 @@ import { loginNoticeFor } from "@/lib/safe-redirect";
 /** Presentation only: canonical query precedence and English helper identity stay unchanged. */
 export const authEntryEnglish = {
   emailPlaceholder: "you@example.com",
-  namePlaceholder: "John Doe",
+  namePlaceholder: "Your name",
   showPassword: "Show password",
   hidePassword: "Hide password",
   resend: "Resend verification email",
@@ -33,7 +33,7 @@ export const authEntryEnglish = {
 export type AuthEntryMessage = keyof typeof authEntryEnglish;
 export const authEntrySpanish: Record<AuthEntryMessage, string> = {
   emailPlaceholder: "tu@example.com",
-  namePlaceholder: "Nombre de ejemplo",
+  namePlaceholder: "Tu nombre",
   showPassword: "Mostrar contraseña",
   hidePassword: "Ocultar contraseña",
   resend: "Reenviar correo de verificación",

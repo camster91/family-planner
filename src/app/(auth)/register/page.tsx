@@ -425,12 +425,6 @@ export default function RegisterPage() {
             )}
           </div>
         </div>
-
-        <div className="text-center mt-6">
-          <p className="text-[13px] text-[var(--label-tertiary)]">
-            {t("auth.bySigningUp")}
-          </p>
-        </div>
       </div>
     </div>
   );
