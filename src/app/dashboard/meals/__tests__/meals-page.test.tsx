@@ -1165,10 +1165,11 @@ describe("/dashboard/meals", () => {
   });
 
   it("navigates URL-backed seven-day windows and returns to the viewer current week", async () => {
+    // A past week over New Year, so it can never be the week the test runs in.
     window.history.replaceState(
       {},
       "",
-      "/dashboard/meals?start=2026-12-28&keep=yes",
+      "/dashboard/meals?start=2020-12-28&keep=yes",
     );
     const user = userEvent.setup();
     const { calls } = setup({ meals: [] });
@@ -1176,31 +1177,31 @@ describe("/dashboard/meals", () => {
       expect(
         calls.some(
           (c) =>
-            c.url === "/api/meals?start=2026-12-28&end=2027-01-04&limit=100",
+            c.url === "/api/meals?start=2020-12-28&end=2021-01-04&limit=100",
         ),
       ).toBe(true),
     );
     expect(
       (await screen.findAllByTestId("meal-day"))[0].getAttribute("data-day"),
-    ).toBe("2026-12-28");
+    ).toBe("2020-12-28");
     expect(screen.queryByText("Today")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Next week" }));
     await waitFor(() =>
       expect(
         calls.some(
           (c) =>
-            c.url === "/api/meals?start=2027-01-04&end=2027-01-11&limit=100",
+            c.url === "/api/meals?start=2021-01-04&end=2021-01-11&limit=100",
         ),
       ).toBe(true),
     );
     expect(new URLSearchParams(window.location.search).get("start")).toBe(
-      "2027-01-04",
+      "2021-01-04",
     );
     expect(new URLSearchParams(window.location.search).get("keep")).toBe("yes");
     await user.click(screen.getByRole("button", { name: "Previous week" }));
     await waitFor(() =>
       expect(new URLSearchParams(window.location.search).get("start")).toBe(
-        "2026-12-28",
+        "2020-12-28",
       ),
     );
     await user.click(screen.getByRole("button", { name: "Current week" }));
