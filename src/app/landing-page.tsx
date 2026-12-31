@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import { useTranslation } from '@/i18n'
 import { PRODUCT_BRAND } from '@/lib/brand'
+import { SUPPORT_EMAIL } from '@/lib/support'
 import { BrandIllustration, BrandMark } from '@/components/ui/brand-illustration'
 import { ILLUSTRATIONS } from '@/lib/brand-illustrations'
 import { FamilyCodeEntry } from '@/components/auth/FamilyCodeEntry'
@@ -79,7 +80,7 @@ export default function LandingPage() {
       <footer className="marketing-footer marketing-width">
         <span className="brand-wordmark">{PRODUCT_BRAND.wordmark}</span>
         <p>{t('landing.footerDescription')}</p>
-        <nav aria-label={t('landing.footerNavigation')}><Link href="/privacy">{t('auth.privacyPolicy')}</Link><Link href="/terms">{t('auth.termsOfService')}</Link><Link href="/login">{t('landing.signIn')}</Link></nav>
+        <nav aria-label={t('landing.footerNavigation')}><Link href="/privacy">{t('auth.privacyPolicy')}</Link><Link href="/terms">{t('auth.termsOfService')}</Link><a href={`mailto:${SUPPORT_EMAIL}`}>{t('landing.contact')}</a><Link href="/login">{t('landing.signIn')}</Link></nav>
       </footer>
     </div>
   )
