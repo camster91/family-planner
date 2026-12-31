@@ -50,7 +50,7 @@ The old `/og-image.jpg` contains a baked-in legacy name and remains excluded fro
 
 Browser/PWA and recovery theme colors follow Woven Grove. The offline cache version is bumped to `v2` so changed recovery/favicon bytes refresh, but the `fp-offline-` prefix, three public precache URLs and network-first routing/privacy behavior remain unchanged.
 
-No routes, origin, Android applicationId (`com.ashbi.familyplanner`), cookies, storage keys, schema, APIs, role/device privacy checks, canonical data flows, feature flags, idempotency or Undo contracts are migrated. Native icons/store releases are outside this web display scope.
+No routes, origin, Android applicationId (`com.ashbi.familyplanner`), cookies, storage keys, schema, APIs, role/device privacy checks, canonical data flows, feature flags, idempotency or Undo contracts are migrated. The native app icons and launch screens use the same approved symbol on Chalk; Android's themed icon is its one-colour silhouette, which Android requires. Store releases are outside this display scope.
 
 The unrelated canonical brandbook exporter refuses six primary colors; no palette was dropped/reclassified and no fake PPTX/PDF was supplied. That export limitation does not block this web source adoption.
 

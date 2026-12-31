@@ -10,7 +10,7 @@ Prepared in the repo, no owner account needed:
 - [x] Data Safety draft with code evidence: `PLAY_STORE_LISTING.md` section 4.
 - [x] Target audience / Families policy options: `PLAY_STORE_LISTING.md` section 5.
 - [ ] Fix the privacy page mismatches listed in `PLAY_STORE_LISTING.md` section 4 ("Privacy page vs code") before the Data Safety form is filed.
-- [ ] Feature graphic (1024 x 500) and 512 x 512 icon export: original artwork still needed.
+- [x] Feature graphic (1024 x 500) and 512 x 512 icon: `design/store/`, made from the approved Woven Grove artwork.
 
 Owner-only steps that remain (Cameron; agents must not do these):
 1. **Play Console account**: create or confirm the developer account, verify identity, and accept the Developer Distribution Agreement.

@@ -3,6 +3,7 @@
 - `COMPETITIVE_SUCCESS_CRITERIA.md`
 - `PLAY_STORE_READINESS.md`
 - `PLAY_STORE_LISTING.md` (store text EN/ES, screenshots, content rating, Data Safety draft, target audience)
+- `APP_STORE_LISTING.md` (App Store text, screenshots, reviewer notes, what is left before submitting)
 - `DATA_INVENTORY.md`
 - `CHORES.md` (parent check, picture routines #272)
 - `AGENT_HANDOFF.md`

@@ -138,8 +138,8 @@ in production (see section 4). Add them only when they are on for real users.
 | Website | `https://herewoven.com` | Confirm it is live |
 | Privacy policy URL | `https://herewoven.com/privacy` (`src/app/privacy/page.tsx`) | Must be public, not behind sign-in, and match the Data Safety answers (fix the mismatches in section 4 first) |
 | Account deletion URL (Data Safety asks for it) | `https://herewoven.com/privacy#your-choices` explains in-app deletion and the email route | Play wants a web page where someone can ask for deletion without the app. The privacy section plus the email address satisfies that; a dedicated `/delete-account` page would be clearer |
-| Feature graphic (1024 x 500) | Not made yet | Needs original artwork (BRAND.md, Woven Grove) |
-| App icon (512 x 512) | Export from the adaptive launcher icon | Check it matches `android/app/src/main/res/mipmap-*` |
+| Feature graphic (1024 x 500) | `design/store/play-feature-1024x500.png` (approved logo and woven graphic) | Look at it before upload |
+| App icon (512 x 512) | `design/store/play-icon-512.png` | Same woven H as `android/app/src/main/res/mipmap-*` |
 | Screenshots | `npm run play:screenshots` (section 2) | Review every image before upload |
 
 ## 2. Screenshots
